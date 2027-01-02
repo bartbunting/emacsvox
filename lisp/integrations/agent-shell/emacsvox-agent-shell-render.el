@@ -532,11 +532,12 @@ the original characters in the buffer."
         (setq position next)))
     result))
 
-(defun emacsvox-agent-shell--agent-answer-from-response (response)
+(defun emacsvox-agent-shell--agent-answer-from-response (response &optional locate)
   "Return only rendered agent answer bodies from interaction RESPONSE.
 Preserve their speech properties and order while excluding thoughts, plans,
 tools, and other semantic fragments.  Use the complete text as a compatibility
-fallback only when RESPONSE has no agent-shell semantic fragment properties."
+fallback only when RESPONSE has no agent-shell semantic fragment properties.
+If given, call LOCATE with each body offset and its trimmed text."
   (when (stringp response)
     (let ((position 0)
           ;; A restored exchange can include the live prompt and its draft.
@@ -568,13 +569,16 @@ fallback only when RESPONSE has no agent-shell semantic fragment properties."
                              response
                              (car body-range) (cdr body-range))))
                           ((not (string-empty-p body))))
+                (when locate (funcall locate (car body-range) body))
                 (push body bodies))))
           (setq position next)))
       (cond
        (bodies (string-join (nreverse bodies) "\n"))
        ((not semantic-p)
         (let ((plain (string-trim (substring response 0 end))))
-          (unless (string-empty-p plain) plain)))))))
+          (unless (string-empty-p plain)
+            (when locate (funcall locate 0 plain))
+            plain)))))))
 
 (provide 'emacsvox-agent-shell-render)
 ;;; emacsvox-agent-shell-render.el ends here

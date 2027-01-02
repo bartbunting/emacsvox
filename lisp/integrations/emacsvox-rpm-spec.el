@@ -32,6 +32,12 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-messages)
+(require 'emacsvox-advice-search)
+
+(defvar compilation-start-hook)
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
 
 ;;;  Advice insertion commands:
 
@@ -44,6 +50,7 @@
     rpm-insert-docdir 
     rpm-insert 
     rpm-insert-n
+    rpm-insert-group
     rpm-insert-tag
     rpm-insert-packager)
   "List of rpm-spec insertion commands to speech-enable.")
@@ -65,14 +72,67 @@
       (push (list target :after advice-function)
             emacsvox-rpm-spec--advice))))
 
-(defun emacsvox-rpm-spec--insertion-feedback (target)
-  "Announce the RPM entry inserted by TARGET."
-  (message "Inserted %s entry"
-           (car (last (split-string (symbol-name target) "-")))))
+(defun emacsvox-rpm-spec--tag-value (original &rest args)
+  "Keep speech marks on the tag or option read by ORIGINAL with ARGS."
+  (let ((emacsvox-replace--value-depth (1+ (minibuffer-depth))))
+    (apply original args)))
 
-(emacsvox-rpm-spec--register-after-group
- emacsvox-rpm-spec-insertion-commands
- #'emacsvox-rpm-spec--insertion-feedback)
+(push '(rpm-change :around emacsvox-rpm-spec--tag-value) emacsvox-rpm-spec--advice)
+
+(defun emacsvox-rpm-spec--option (target option original &rest args)
+  "Confirm a change to OPTION by TARGET through ORIGINAL with ARGS."
+  (let* ((report (and (ems-interactive-p target) (boundp option)))
+         (before (and report (symbol-value option))))
+    (prog1 (apply #'emacsvox-rpm-spec--tag-value original args)
+      (when (and report (not (equal before (symbol-value option))))
+        (emacsvox-icon 'modified-object)))))
+
+(pcase-dolist (`(,target . ,option)
+               '((rpm-change-buildroot-option . rpm-spec-buildroot)
+                 (rpm-change-target-option . rpm-spec-target)
+                 (rpm-change-timecheck-option . rpm-spec-timecheck)))
+  (push (list target :around (apply-partially #'emacsvox-rpm-spec--option target option))
+        emacsvox-rpm-spec--advice))
+
+(defun emacsvox-rpm-spec--completed-value (original &rest args)
+  "Keep the speech marks on the value completed by ORIGINAL with ARGS."
+  ;; Change Group uses the original match again after completion.
+  (save-match-data
+    (emacsvox-replace--read-template
+     (lambda () (emacsvox-replace--mark-template (apply original args))))))
+
+(push '(rpm-completing-read :around emacsvox-rpm-spec--completed-value)
+      emacsvox-rpm-spec--advice)
+
+(defvar emacsvox-rpm-spec--editing-entry nil
+  "Non-nil while an outer command will report the resulting entry.")
+
+(defun emacsvox-rpm-spec--insert (target original &rest args)
+  "Report an entry inserted or replaced by TARGET through ORIGINAL with ARGS."
+  (if (or emacsvox-rpm-spec--editing-entry (not (ems-interactive-p target)))
+      (apply original args)
+    (let* ((emacsvox-rpm-spec--editing-entry t)
+           (tag (eq target 'rpm-insert-tag))
+           (tick (buffer-chars-modified-tick))
+           ;; Accepting the old value also deletes and reinserts the tag.
+           (before (and (or (and tag current-prefix-arg)
+                            (memq target '(rpm-change-tag rpm-change-packager
+                                           rpm-change-group)))
+                        (buffer-hash))))
+      (prog1 (if tag (apply #'emacsvox-rpm-spec--tag-value original args)
+               (apply original args))
+        (when (and (/= tick (buffer-chars-modified-tick))
+                   (or (not before) (not (equal before (buffer-hash)))))
+          (emacsvox-speak--echo-result
+           'rpm-spec
+           (if before "Changed tag entry"
+             (format "Inserted %s entry" (car (last (split-string (symbol-name target) "-")))))
+           '(:role code-construct :events (object-changed)) 'edit 'modified-object))))))
+
+(dolist (target (append emacsvox-rpm-spec-insertion-commands
+                        '(rpm-change-tag rpm-change-packager rpm-change-group)))
+  (push (list target :around (apply-partially #'emacsvox-rpm-spec--insert target))
+        emacsvox-rpm-spec--advice))
 
 ;;;  Advice navigation 
 (defvar emacsvox-rpm-spec-navigation-commands
@@ -81,14 +141,12 @@
                          rpm-end-of-section 
                          rpm-goto-section)
   "Navigation commands in rpm-spec to speech-enable.")
-(defun emacsvox-rpm-spec--navigation-feedback (_target)
-  "Speak after navigating an RPM spec."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
 
-(emacsvox-rpm-spec--register-after-group
- emacsvox-rpm-spec-navigation-commands
- #'emacsvox-rpm-spec--navigation-feedback)
+(dolist (target emacsvox-rpm-spec-navigation-commands)
+  (push (list target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'rpm-spec target 'large-movement 'before))
+        emacsvox-rpm-spec--advice))
 
 ;;;  Advice build commands 
 
@@ -97,15 +155,26 @@
     rpm-build-install rpm-build-binary rpm-build-source rpm-build-all)
   "Build commands from rpm-spec that are speech-enabled.")
 
-(defun emacsvox-rpm-spec--build-feedback (target)
-  "Announce the RPM build launched by TARGET."
-  (emacsvox-icon 'task-done)
-  (message "Launched build %s"
-           (car (last (split-string (symbol-name target) "-")))))
+(defun emacsvox-rpm-spec--build (target original &rest args)
+  "Confirm TARGET when ORIGINAL with ARGS starts an RPM process.
+Several commands return normally after refusing a short circuit build."
+  (if (not (eq target ems--interactive-fn-name))
+      (apply original args)
+    (let* ((started
+            (lambda (process)
+              (when (and (derived-mode-p 'rpmbuild-mode)
+                         (processp process) (process-live-p process)
+                         (ems-interactive-p target))
+                (emacsvox--report-process-start
+                 (format "Launched build %s"
+                         (car (last (split-string (symbol-name target) "-"))))
+                 'compile '(:role code-operation :code-operation-kind compile)))))
+           (compilation-start-hook (cons started compilation-start-hook)))
+      (apply original args))))
 
-(emacsvox-rpm-spec--register-after-group
- emacsvox-rpm-spec-build-commands
- #'emacsvox-rpm-spec--build-feedback)
+(dolist (target emacsvox-rpm-spec-build-commands)
+  (push (list target :around (apply-partially #'emacsvox-rpm-spec--build target))
+        emacsvox-rpm-spec--advice))
 
 ;;;  advice toggles 
 (defvar emacsvox-rpm-spec-toggle-commands
@@ -113,6 +182,8 @@
     rpm-toggle-rmsource 
     rpm-toggle-clean 
     rpm-toggle-nobuild
+    rpm-toggle-quiet
+    rpm-toggle-nodeps
     rpm-toggle-sign-gpg 
     rpm-toggle-add-attr)
   "Toggle commands from rpm-spec that are speech-enabled.")

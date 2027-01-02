@@ -131,6 +131,40 @@
            (kill-buffer buffer)))
        (delete-directory directory t))))
 
+(ert-deftest emacsvox-settings-reading-protects-pattern-labels-and-spelling ()
+  "Mask concealed patterns and keep public names around a marked character."
+  (let* ((marked (concat "*" (propertize "%" 'secret t) "!"))
+         (first (propertize "Peach" 'eww-form '(:type "password" :value "Peach")))
+         (second (propertize "Berry" 'emacsvox-aural--password-source 'concealed-text))
+         (tts-cleanup-repeats (list marked first second))
+         choices)
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (_prompt items &rest _)
+                 (should-not (string-match-p "Peach\\|Berry" (prin1-to-string items)))
+                 (setq choices (all-completions "" items))
+                 (nth 2 choices))))
+      (should (eq second (emacsvox-settings-workflows--repeat-choice))))
+    (should (equal (length (delete-dups (copy-sequence choices))) 3))
+    (dolist (label (cdr choices))
+      (should (string-search "hidden" label))
+      (should-not (string-match-p "Peach\\|Berry\\|latin" (prin1-to-string label))))
+    (let* ((label (car choices)) (saved (emacsvox-aural--history-string label)))
+      (should (string-prefix-p "\"*%!\"" label))
+      (should (string-search "percent sign" label))
+      (should-not (string-match-p "%\\|percent sign" saved))
+      (should (string-search "asterisk" saved))
+      (should (string-search "exclamation mark" saved)))
+    (should (equal tts-cleanup-repeats '("*%!" "Peach" "Berry")))))
+
+(ert-deftest emacsvox-settings-reading-separator-label-keeps-marks ()
+  "Read the source's actual syntax classes without printing their properties."
+  (with-temp-buffer
+    (setq-local tts-chunk-separator-syntax (concat "." (propertize "w" 'secret t) "_"))
+    (cl-letf (((symbol-function 'emacsvox-settings-workflows--reading-source) #'current-buffer))
+      (let ((label (emacsvox-settings-workflows--chunk-label)))
+        (should (equal label "Separator syntax: \".w_\""))
+        (should-not (string-search ".w_" (emacsvox-aural--history-string label)))))))
+
 (ert-deftest emacsvox-settings-reading-repeats-global-preview-and-recovery ()
   "Pattern changes are global, literal, reversible, and use actual cleanup rules."
   (emacsvox-test--with-reading-store
@@ -2223,9 +2257,9 @@
        (should (eq (default-value 'emacsvox-info-select-node-speak-chunk) 'node))
        ;; The saved choice reaches the existing node reader; local values survive.
        (let (read)
-         (cl-letf (((symbol-function 'emacsvox-speak-buffer) (lambda () (setq read 'node)))
+         (cl-letf (((symbol-function 'emacsvox-speak--buffer) (lambda (&rest _) (setq read 'node)))
                    ((symbol-function 'emacsvox-info-speak-current-window) (lambda () (setq read 'screenfull)))
-                   ((symbol-function 'emacsvox-speak-line) (lambda () (setq read 'line))))
+                   ((symbol-function 'emacsvox--present-code-line) (lambda (&rest _) (setq read 'line))))
            (with-temp-buffer (emacsvox-info-visit-node))
            (should (eq read 'node))
            (with-current-buffer source (emacsvox-info-visit-node))
@@ -2526,6 +2560,56 @@
         (makunbound symbol)
         (setplist symbol old-plist)))))
 
+(ert-deftest emacsvox-settings-changes-protects-unfinished-editor-names ()
+  "Keep a marked part of an editor name live across draft views."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (rename-buffer "Blue Pears Pie" t)
+    (setq-local header-line-format (propertize "Pears" 'secret t))
+    (let ((draft (current-buffer)) (emacsvox-aural-history-record-interface-presentations t)
+          names opened)
+      (with-temp-buffer
+        (cl-letf (((symbol-function 'emacsvox-aural-home--pending-drafts)
+                   (lambda () (list draft (current-buffer))))
+                  ((symbol-function 'emacsvox-aural-voice-workbench--dirty-buffer) (lambda () draft))
+                  ((symbol-function 'completing-read)
+                   (lambda (_prompt choices &rest _)
+                     (setq names (mapcar #'car choices))
+                     (buffer-name draft)))
+                  ((symbol-function 'emacsvox-aural-ui-pop-to-buffer)
+                   (lambda (buffer) (setq opened buffer))))
+          (emacsvox-aural-home-drafts)
+          (should (eq draft opened))
+          (let ((warning (should-error (emacsvox-aural-voice-workbench--ensure-clean) :type 'user-error)))
+            (dolist (text (list (car names) (cadr warning)))
+              (should (string-search "Pears" text))
+              (should-not (string-search "Pears" (emacsvox-aural--history-string text)))))
+          (emacsvox-settings-changes-mode)
+          (setq tabulated-list-entries (emacsvox-settings-changes--drafts))
+          (tabulated-list-print)
+          (should (emacsvox-aural-ui-goto-row (list 'draft (buffer-name draft))))
+          (emacsvox-test--check-live-only
+           (emacsvox-test--command-output (key-binding (kbd "RET"))) "Pears"))))))
+
+(ert-deftest emacsvox-settings-changes-route-restart-advice-matches-worker ()
+  "Distinguish a live route, a lost reply and a worker needing restart."
+  (let ((tts-program "omnivox") (tts-notification-device "left")
+        (tts-speaker-process (make-pipe-process :name "route-state" :noquery t))
+        (omnivox-audio-channels--pending nil))
+    (unwind-protect
+        (cl-flet ((state () (aref (cadr (emacsvox-settings-changes--option
+                                         'tts-notification-device (current-buffer))) 4)))
+          (should (string-search "restart speech" (state)))
+          (process-put tts-speaker-process 'omnivox--control-capabilities
+                       '(:features ("audio_channel_selection_v1")))
+          (should (omnivox-audio-channels--live-p))
+          (should-not (string-search "restart speech" (state)))
+          (setq omnivox-audio-channels--pending '(("omnivox" :channel "right")))
+          (should (string-search "unconfirmed" (state)))
+          (should (equal tts-notification-device "left"))
+          (should omnivox-audio-channels--pending))
+      (delete-process tts-speaker-process))))
+
 (ert-deftest emacsvox-settings-changes-speech-and-saved-nil ()
   "Saved nil is distinct from no save, and row speech names each scope."
   (emacsvox-test--with-settings
@@ -2543,6 +2627,66 @@
       (execute-kbd-macro (kbd "q"))
       (should (eq (oref transient--prefix command) 'emacsvox-settings-buffer))
       (should-not (file-exists-p custom-file)))))
+
+(ert-deftest emacsvox-settings-changes-protects-printed-values-and-speech ()
+  "Keep visible values in the row, including marked parts of a saved list."
+  (require 'emacsvox-test-speech)
+  (let* ((symbol (make-symbol "emacsvox-sample"))
+         (current (concat "Blue " (propertize "Pears" 'secret t)
+                          (propertize " Mute" 'personality 'inaudible) " Pie"))
+         (saved (list "Plum" (propertize "Lemon" 'secret t)))
+         (global (concat "Red " (propertize "Peach" 'eww-form '(:type "password" :value "Peach"))))
+         (emacsvox-aural-history-record-interface-presentations t))
+    (put symbol 'custom-type 'sexp)
+    (put symbol 'standard-value '(nil))
+    (put symbol 'saved-value (list (list 'quote saved)))
+    (set-default symbol global)
+    (with-temp-buffer
+      (set (make-local-variable symbol) current)
+      (let ((source (current-buffer)))
+        (with-temp-buffer
+          (emacsvox-settings-changes-mode)
+          (setq-local voice-lock-mode t)
+          (setq emacsvox-settings-changes--source source
+                tabulated-list-entries (list (emacsvox-settings-changes--option symbol source)))
+          (tabulated-list-print)
+          (goto-char (point-min))
+          (let ((row (tabulated-list-get-entry)))
+            (should (equal (aref row 1) "\"Blue Pears Mute Pie\""))
+            (should (equal (aref row 2) "\"Red hidden password\""))
+            (should (equal (aref row 3) "(\"Plum\" \"Lemon\")"))
+            (should-not (string-search "Peach" (prin1-to-string row))))
+          (let ((out (emacsvox-test--command-output (key-binding (kbd "RET")))))
+            (emacsvox-test--check-live-only out "Pears")
+            (emacsvox-test--check-live-only out "Lemon")
+            (should-not (string-search "Mute" (car out)))
+            (should-not (string-search "Peach" (prin1-to-string out)))
+            (dolist (word '("Blue" "Pie" "Plum"))
+              (should (string-search word (nth 2 out))))))))
+    (should (get-text-property 5 'secret current))
+    (should (string-search "Peach" global))
+    (should (get-text-property 0 'secret (cadr saved)))))
+
+(ert-deftest emacsvox-settings-changes-bounds-marked-expressions ()
+  "Keep quoting and abbreviation from exposing the original string."
+  (let* ((marked (propertize "Blue \"Pears\"" 'secret t))
+         (plain '((a b . c) (quote (one two))))
+         (symbol (make-symbol "emacsvox-sample"))
+         (form (propertize "Peach" 'emacsvox-aural--password-source 'concealed-text)))
+    (should (equal (emacsvox-settings-changes--print symbol plain) (prin1-to-string plain)))
+    (let ((text (emacsvox-settings-changes--print symbol (vector (cons 'sample marked)))))
+      (should (equal text "[(sample . \"Blue \\\"Pears\\\"\")]"))
+      (should (equal (emacsvox-aural--history-string text) "[(sample . \"hidden password\")]")))
+    (dotimes (_ 6) (setq form (list 'quote form)))
+    (put symbol 'saved-value (list form))
+    (should-not (string-search "Peach" (emacsvox-settings-changes--saved symbol)))
+    (should-not (string-search "Pears" (emacsvox-settings-changes--print
+                                        symbol (append (make-list 12 nil) (list marked)))))
+    (let ((cycle (list marked)))
+      (setcdr cycle cycle)
+      (let ((text (emacsvox-settings-changes--print symbol cycle)))
+        (should (string-search "..." text))
+        (should-not (string-search "Pears" (emacsvox-aural--history-string text)))))))
 
 (ert-deftest emacsvox-settings-changes-keeps-api-keys-out-of-rows-and-speech ()
   "Keep the scope of each API key visible without disclosing its value."

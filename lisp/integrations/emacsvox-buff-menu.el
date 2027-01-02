@@ -47,8 +47,10 @@
 ;;;   list buffers
 
 (declare-function emacsvox-speak--format-status "emacsvox-speak-status")
+(declare-function emacsvox-speak--protect-path "emacsvox-speak-status")
 
 (advice-add 'Buffer-menu--pretty-name :filter-return #'emacsvox--protect-buffer-name)
+(advice-add 'Buffer-menu--pretty-file-name :filter-return #'emacsvox-speak--protect-path)
 
 (defun emacsvox-buff-menu--notice (text &optional icon)
   "Read TEXT for a Buffer Menu boundary or result, with optional ICON."
@@ -93,7 +95,7 @@
                            (if (and noninteractive (stringp mode-name))
                                mode-name
                              (emacsvox-speak--format-status mode-name))
-                           (if file (format " visiting %s" file) "")
+                           (if file (format " visiting %s" (emacsvox-speak--protect-path file)) "")
                            (buffer-size))))))
     (emacsvox-aural-submit
      (if label (concat label ". " summary) summary)
@@ -314,14 +316,14 @@
 (emacsvox-buff-menu--define-advice Buffer-menu-visit-tags-table :before
   (message "Visiting tags table on current line"))
 
+(declare-function emacsvox--quit-window "emacsvox-advice-windows")
+
 (defun emacsvox--advice-buffer-menu-quit-window-around
     (original &rest arguments)
   "Call ORIGINAL and report an interactive quit from Buffer Menu."
-  (let ((interactive-p (and (eq major-mode 'Buffer-menu-mode)
-                            (ems-interactive-p 'quit-window))))
-    (prog1 (apply original arguments)
-      (when interactive-p
-        (emacsvox-speak--destination 'close-object)))))
+  (if (and (eq major-mode 'Buffer-menu-mode) (ems-interactive-p 'quit-window))
+      (emacsvox--quit-window original arguments)
+    (apply original arguments)))
 
 (advice-add
  'quit-window :around

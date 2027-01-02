@@ -27,6 +27,7 @@
 ;; Link focused menus to existing editors, retaining their persistence semantics.
 ;;; Code:
 (require 'emacsvox-aural-menu)
+(require 'emacsvox-input-protection)
 (autoload 'emacsvox-reading-settings "emacsvox-reading-settings" nil t)
 (autoload 'emacsvox-caps-lock-mode "emacsvox-caps-lock" nil t)
 (autoload 'emacsvox-caps-lock-settings "emacsvox-caps-lock-settings" nil t)
@@ -1050,21 +1051,34 @@ This does not edit text, move source point or remember new settings."
   (format "Browse and preview patterns: %d active"
           (length (default-value 'tts-cleanup-repeats))))
 
+(defun emacsvox-settings-workflows--pattern-label (pattern index)
+  "Describe PATTERN, using INDEX to distinguish concealed choices.
+Keep each spoken character name under the same marks as its character."
+  (let ((label (emacsvox--quoted-choice pattern)))
+    (if (emacsvox-aural--private-printed-value-p pattern t t)
+        (format "%d. %s" index label)
+      (let ((text (emacsvox--plain-yank-choice pattern)))
+        (concat label ": "
+                (string-join
+                 (cl-loop for char across text for pos from 0
+                          for name = (or (get-char-code-property char 'name)
+                                         (format "character %d" char))
+                          collect (apply #'propertize (downcase name) (text-properties-at pos text)))
+                 ", "))))))
+
 (defun emacsvox-settings-workflows--repeat-choice ()
   "Choose a literal pattern by its text or spoken character names."
-  (let ((choices
-         (mapcar
-          (lambda (pattern)
-            (cons (format "%S: %s" pattern
-                          (mapconcat (lambda (char)
-                                       (downcase (or (get-char-code-property char 'name)
-                                                     (format "character %d" char))))
-                                     pattern ", ")) pattern))
-          (default-value 'tts-cleanup-repeats))))
+  ;; Keep original strings out of the completion data, including the values
+  ;; attached to each label.  Use the list captured when the picker opened.
+  (let* ((patterns (default-value 'tts-cleanup-repeats))
+         (choices (cl-loop for pattern in patterns for index from 0
+                           collect (cons (emacsvox-settings-workflows--pattern-label
+                                          pattern (1+ index))
+                                         index))))
     (unless choices (user-error "No active repeat patterns; add one first"))
-    (cdr (assoc (emacsvox-transient--read
-                 #'emacsvox-aural-ui--read-choice "Pattern (Tab lists choices): " choices)
-                choices))))
+    (let ((label (emacsvox-transient--read
+                  #'emacsvox-aural-ui--read-choice "Pattern (Tab lists choices): " choices)))
+      (nth (cdr (assoc label choices)) patterns))))
 
 (defun emacsvox-settings-workflows--repeat-browse ()
   "Browse active patterns without editing; select one to hear four repetitions.
@@ -1290,8 +1304,9 @@ navigating leave the stored ranges unchanged."
 
 (defun emacsvox-settings-workflows--chunk-label ()
   "Describe the source's syntax-class separators without changing them."
-  (format "Separator syntax: %S"
-          (buffer-local-value 'tts-chunk-separator-syntax (emacsvox-settings-workflows--reading-source))))
+  (concat "Separator syntax: "
+          (emacsvox--quoted-choice
+           (buffer-local-value 'tts-chunk-separator-syntax (emacsvox-settings-workflows--reading-source)))))
 
 (defun emacsvox-settings-workflows--chunk-whitespace-p ()
   "Return non-nil when source chunking includes whitespace."

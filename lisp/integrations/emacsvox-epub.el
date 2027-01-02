@@ -189,6 +189,7 @@
   (require 'subr-x))
 (require 'dom)
 (require 'dom-addons)
+(declare-function emacsvox--save-generated-settings "emacsvox-speak" (file generate))
 ;;; Executables:
 ;; unzip, wget, zipinfo
 (defconst emacsvox-epub-find (executable-find "find") "Find utility")
@@ -308,20 +309,26 @@ shell-quoted filename at %s; do not add quotes around that placeholder.")
    file emacsvox-epub-toc-command emacsvox-epub--default-toc-command
    emacsvox-epub-toc-path-pattern))
 
-(defun emacsvox-epub-get-contents (epub element)
-  "Return buffer containing contents of element from epub."
-  
-  (unless   (emacsvox-epub-p epub) (error "Not an EPub object."))
+(defun emacsvox-epub--member-text (epub element)
+  "Read ELEMENT from EPUB without reusing a buffer by name."
+  (unless (emacsvox-epub-p epub) (error "Not an EPub object."))
   (unless (member element (emacsvox-epub-ls epub))
     (error "Element not found in EPub. "))
-  (let ((buffer (get-buffer-create emacsvox-epub-scratch)))
+  (let ((path (emacsvox-epub--filename (emacsvox-epub-path epub))))
+    (emacsvox-epub--archive-output
+     path emacsvox-epub-unzip "-p" path (emacsvox-epub--member-pattern element))))
+
+(defun emacsvox-epub-get-contents (epub element)
+  "Return buffer containing contents of element from epub."
+  (let ((contents (emacsvox-epub--member-text epub element))
+        (buffer (generate-new-buffer
+                 (if (bufferp emacsvox-epub-scratch)
+                     (buffer-name emacsvox-epub-scratch)
+                   emacsvox-epub-scratch))))
     (with-current-buffer buffer
-      (setq buffer-undo-list  t)
-      (erase-buffer)
-      (let ((path (emacsvox-epub--filename (emacsvox-epub-path epub))))
-        (insert (emacsvox-epub--archive-output
-                 path emacsvox-epub-unzip "-p" path
-                 (emacsvox-epub--member-pattern element)))))
+      (buffer-disable-undo)
+      (insert contents)
+      (set-buffer-modified-p nil))
     buffer))
 
 (defun emacsvox-epub-nav-files (this-epub)
@@ -332,9 +339,9 @@ shell-quoted filename at %s; do not add quotes around that placeholder.")
          (toc (emacsvox-epub-toc this-epub))
          (base (emacsvox-epub-base this-epub))
          (ncx nil))
-    (with-current-buffer (emacsvox-epub-get-contents this-epub toc)
-      (setq ncx (libxml-parse-xml-region (point-min) (point-max)))
-      (kill-buffer))
+    (with-temp-buffer
+      (insert (emacsvox-epub--member-text this-epub toc))
+      (setq ncx (libxml-parse-xml-region (point-min) (point-max))))
     (cl-loop
      for n in (dom-by-tag ncx 'content)
      do
@@ -515,7 +522,8 @@ No shell expansions or commands are evaluated.  Reject other shell syntax."
 A saved POSITION takes precedence over the start of the chapter."
   (let ((emacsvox-xslt-options "--nonet --novalid")
         (emacsvox-we-xsl-p nil))
-    (with-current-buffer (emacsvox-epub-get-contents epub element)
+    (with-temp-buffer
+      (insert (emacsvox-epub--member-text epub element))
       (when style
         (emacsvox-xslt-region style (point-min) (point-max)))
       ;; Keep relative links intact.  Resolving them against a temporary
@@ -531,7 +539,8 @@ A saved POSITION takes precedence over the start of the chapter."
          (if position
              (emacsvox-eww--read-mark position)
            (emacsvox-epub--goto-fragment fragment)
-           (emacsvox-speak--read-from-point 'epub)))))))
+           (emacsvox-speak--read-from-point 'epub)))
+       nil t))))
 
 (defun emacsvox-epub-browse-files (epub)
   "Browse list of HTML files in  EPub.
@@ -548,8 +557,7 @@ Useful if table of contents in toc.ncx is empty."
 (defun emacsvox-epub--browse-files (epub position)
   "Open the file list of EPUB, restoring POSITION when present."
   (let ((files (emacsvox-epub-html epub)))
-    (with-current-buffer (get-buffer-create emacsvox-epub-scratch)
-      (erase-buffer)
+    (with-temp-buffer
       (insert "<base href=\"epub:\"><ol>\n")
       (cl-loop for f in files
                do
@@ -563,7 +571,8 @@ Useful if table of contents in toc.ncx is empty."
          (if position
              (emacsvox-eww--read-mark position)
            (let ((emacsvox-aural-module 'epub))
-             (emacsvox-speak-buffer))))))))
+             (emacsvox-speak-buffer))))
+       nil t))))
 
 (defconst epub-toc-xsl (emacsvox-xslt-get "epub-toc.xsl")
   "XSL to process .ncx file.")
@@ -707,6 +716,21 @@ A nil member in a page mark identifies the file list."
    :module 'epub :occasion occasion :facts (list :events (list event))
    :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
 
+(defun emacsvox-epub--shelf-selection ()
+  "Keep the current file, then prefer a surviving book below it or above it."
+  (when-let* ((key (get-text-property (point) 'epub)))
+    (if (gethash key emacsvox-epub-db)
+        key
+      ;; A refresh can remove several consecutive entries.
+      (cl-loop for backward in '(nil t)
+               thereis
+               (save-excursion
+                 (cl-loop for row = (emacsvox-epub--adjacent-book backward)
+                          while row
+                          do (goto-char (prop-match-beginning row))
+                          when (gethash (prop-match-value row) emacsvox-epub-db)
+                          return (prop-match-value row)))))))
+
 (defun emacsvox-epub-bookshelf-redraw (&optional author-first)
   "Redraw Bookshelf.
 Optional interactive prefix arg author-first prints author at the
@@ -714,6 +738,7 @@ Optional interactive prefix arg author-first prints author at the
   (interactive "P")
   
   (let ((inhibit-read-only t)
+        (selection (emacsvox-epub--shelf-selection))
         (formatter (if author-first
                        #'emacsvox-epub-insert-author-title
                      #'emacsvox-epub-insert-title-author)))
@@ -725,21 +750,44 @@ Optional interactive prefix arg author-first prints author at the
     (goto-char (point-min))
     (sort-subr nil #'ignore
                (lambda ()
-                 (goto-char (next-single-property-change (point) 'epub nil (point-max))))))
+                 (goto-char (next-single-property-change (point) 'epub nil (point-max)))))
+    (goto-char (point-min))
+    (when-let* ((selection)
+                (row (text-property-search-forward 'epub selection t)))
+      (goto-char (prop-match-beginning row))))
   (when (ems-interactive-p 'emacsvox-epub-bookshelf-redraw)
     (emacsvox-epub--shelf-cue 'task-done 'notification 'refresh-completed)))
+
+(defun emacsvox-epub--refresh-shelf (&optional delete-key)
+  "Prepare the updated list before deleting the confirmed file DELETE-KEY."
+  (unless (eq major-mode 'emacsvox-epub-mode)
+    (error "Not in the EPub Bookshelf."))
+  (emacsvox-epub--shelf-editor)
+  (let* ((books (or (emacsvox-epub--saved-books) (copy-hash-table emacsvox-epub-db)))
+         (before (when delete-key (copy-hash-table books))))
+    (let ((emacsvox-epub-db books))
+      (emacsvox-epub--update-books)
+      (when delete-key
+        (unless (gethash delete-key books)
+          (user-error "Book missing from the shelf. Refresh the shelf"))
+        (remhash delete-key books))
+      ;; A failed save must leave both the book and the displayed rows intact.
+      (emacsvox-epub-bookshelf-save)
+      (when delete-key
+        (condition-case err
+            (delete-file (emacsvox-epub-shell-unquote delete-key))
+          ((error quit)
+           (let ((emacsvox-epub-db before))
+             (emacsvox-epub-bookshelf-save))
+           (signal (car err) (cdr err))))))
+    (setq emacsvox-epub-db books)
+    (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first)))
 
 (defun emacsvox-epub-bookshelf-refresh ()
   "Reload the current shelf, remove missing books and redraw it.
 Only the default shelf adds new books from the library directory."
   (interactive)
-  (unless (eq major-mode 'emacsvox-epub-mode)
-    (error "Not in the EPub Bookshelf."))
-  (emacsvox-epub--shelf-editor)
-  (emacsvox-epub-bookshelf-load)
-  (emacsvox-epub-bookshelf-update)
-  (emacsvox-epub-bookshelf-redraw)
-  (emacsvox-epub-bookshelf-save)
+  (emacsvox-epub--refresh-shelf)
   (when (ems-interactive-p 'emacsvox-epub-bookshelf-refresh)
     (emacsvox-epub--shelf-cue 'task-done 'notification 'refresh-completed)))
 
@@ -829,12 +877,12 @@ Letters do not insert themselves; instead, they are commands.
     (cl-remove-if-not #'file-regular-p
                       (directory-files directory t "\\.[Ee][Pp][Uu][Bb]\\'"))))
 
-(defun emacsvox-epub--add-books (files)
-  "Read FILES before changing the shelf and return the number added."
+(defun emacsvox-epub--add-books (files shelf)
+  "Read FILES before changing SHELF and return the number added."
   (let (books)
     (dolist (file files)
       (let ((key (shell-quote-argument file)))
-        (unless (gethash key emacsvox-epub-db)
+        (unless (gethash key shelf)
           (let ((book (emacsvox-epub-make-epub file)))
             (push (cons key (make-emacsvox-epub-metadata
                              :title (emacsvox-epub-title book)
@@ -842,19 +890,33 @@ Letters do not insert themselves; instead, they are commands.
                   books)))))
     ;; A broken archive must not leave earlier books waiting for a later save.
     (dolist (entry books)
-      (puthash (car entry) (cdr entry) emacsvox-epub-db))
+      (puthash (car entry) (cdr entry) shelf))
     (length books)))
+
+(defun emacsvox-epub--update-books ()
+  "Drop missing files and return the number of new books."
+  (let ((added (emacsvox-epub--add-books
+                (unless emacsvox-epub--named-shelf
+                  (emacsvox-epub--directory-books emacsvox-epub-library-directory))
+                emacsvox-epub-db)))
+    (cl-loop for key being the hash-keys of emacsvox-epub-db
+             unless (file-exists-p (emacsvox-epub-shell-unquote key))
+             do (remhash key emacsvox-epub-db))
+    added))
 
 (defun emacsvox-epub-bookshelf-update ()
   "Update bookshelf metadata."
   (emacsvox-epub--shelf-editor)
-  (let ((added (emacsvox-epub--add-books
-                (unless emacsvox-epub--named-shelf
-                  (emacsvox-epub--directory-books emacsvox-epub-library-directory)))))
-    (cl-loop for key being the hash-keys of emacsvox-epub-db
-             unless (file-exists-p (emacsvox-epub-shell-unquote key))
-             do (remhash key emacsvox-epub-db))
-    (when (> added 0) (emacsvox-epub-bookshelf-save))))
+  (when (> (emacsvox-epub--update-books) 0)
+    (emacsvox-epub-bookshelf-save)))
+
+(defun emacsvox-epub--write-shelf (file generate)
+  "Write the shelf prepared by GENERATE to FILE, reporting conflicts once."
+  (require 'emacsvox-speak)
+  (let ((inhibit-message t))
+    (pcase (emacsvox--save-generated-settings file generate)
+      ('unsaved-edits (user-error "Shelf has unsaved edits"))
+      ('file-changed (user-error "Shelf changed on disk")))))
 
 (defun emacsvox-epub-bookshelf-rename (name &optional overwrite)
   "Copy the current shelf to NAME without switching to the copy.
@@ -864,19 +926,30 @@ A prefix argument OVERWRITE replaces an existing copy."
          (target (expand-file-name filename emacsvox-epub-bookshelf-directory)))
     (when (file-equal-p emacsvox-epub-db-file target)
       (user-error "Already the current shelf"))
-    (emacsvox-epub--shelf-editor target)
     (make-directory emacsvox-epub-bookshelf-directory t)
-    ;; A failed copy must leave the previous list intact.
-    (let ((temp (make-temp-file (expand-file-name ".shelf-" (file-name-directory target)))))
-      (unwind-protect
-          (progn
-            (copy-file emacsvox-epub-db-file temp t)
-            (rename-file temp target (and overwrite t)))
-        (when (file-exists-p temp) (delete-file temp))))
+    (if (emacsvox-epub--shelf-editor target)
+        (let ((source emacsvox-epub-db-file))
+          (when (and (not overwrite) (file-exists-p target))
+            (signal 'file-already-exists (list "File already exists" target)))
+          (emacsvox-epub--write-shelf target (lambda () (insert-file-contents source))))
+      ;; A failed copy must leave the previous list intact.
+      (let ((temp (make-temp-file (expand-file-name ".shelf-" (file-name-directory target)))))
+        (unwind-protect
+            (progn
+              (copy-file emacsvox-epub-db-file temp t)
+              (rename-file temp target (and overwrite t)))
+          (when (file-exists-p temp) (delete-file temp)))))
     (message "Copied current bookshelf to %s" filename)))
 
-(defun emacsvox-epub--shelf-result (count operation interactivep)
-  "Save COUNT changes for OPERATION and announce the result if INTERACTIVEP."
+(defun emacsvox-epub--save-changes (books)
+  "Replace the current shelf with BOOKS only after a successful save."
+  (let ((emacsvox-epub-db books))
+    (emacsvox-epub-bookshelf-save))
+  (setq emacsvox-epub-db books)
+  (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first))
+
+(defun emacsvox-epub--shelf-result (books count operation interactivep)
+  "Save BOOKS after COUNT changes for OPERATION and announce if INTERACTIVEP."
   (let* ((changed (> count 0))
          (calibre (eq operation 'calibre))
          (remove (eq operation 'remove))
@@ -886,8 +959,7 @@ A prefix argument OVERWRITE replaces an existing copy."
                 (remove "No books removed")
                 (t "No new books"))))
     (when changed
-      (emacsvox-epub-bookshelf-save)
-      (emacsvox-epub-bookshelf-redraw))
+      (emacsvox-epub--save-changes books))
     (when (or changed interactivep calibre)
       (let ((emacsvox-speak-messages (and emacsvox-speak-messages
                                           (not interactivep) (not calibre))))
@@ -909,26 +981,30 @@ Interactive prefix arg searches recursively in directory."
   (interactive "DAdd books from Directory: \nP")
   
   (emacsvox-epub--shelf-editor)
-  (let ((updated (emacsvox-epub--add-books
-                  (emacsvox-epub--directory-books directory recursive))))
+  (let* ((books (copy-hash-table emacsvox-epub-db))
+         (files (emacsvox-epub--directory-books directory recursive)))
     (emacsvox-epub--shelf-result
-     updated 'add (ems-interactive-p 'emacsvox-epub-bookshelf-add-directory))))
+     books (emacsvox-epub--add-books files books)
+     'add (ems-interactive-p 'emacsvox-epub-bookshelf-add-directory))))
 
 (defun emacsvox-epub--add-to-shelf (file)
   "Add FILE, select its row in the sorted bookshelf and return the book."
   (let* ((book (emacsvox-epub-make-epub file))
+         (books (copy-hash-table emacsvox-epub-db))
          (key (shell-quote-argument (emacsvox-epub-path book)))
          (title (emacsvox-epub-title book)))
     (emacsvox-epub--shelf-editor)
     (puthash key (make-emacsvox-epub-metadata
                   :title title :author (emacsvox-epub-author book))
-             emacsvox-epub-db)
-    (emacsvox-epub-bookshelf-save)
-    (emacsvox-epub-bookshelf-redraw)
+             books)
+    (emacsvox-epub--save-changes books)
     ;; A title can occur on another row or in an author's name.
     (goto-char (point-min))
     (let ((row (text-property-search-forward 'epub key t)))
-      (goto-char (+ (prop-match-beginning row) (length title))))
+      (goto-char (prop-match-beginning row))
+      (if emacsvox-epub--author-first
+          (end-of-line)
+        (forward-char (length title))))
     book))
 
 (defun emacsvox-epub--read-book (occasion &optional icon)
@@ -961,14 +1037,25 @@ Interactive prefix arg searches recursively in directory."
   (interactive "DRemove Directory: \nP")
   
   (emacsvox-epub--shelf-editor)
-  (let ((updated 0))
+  (let ((books (copy-hash-table emacsvox-epub-db)) (updated 0))
     (dolist (file (emacsvox-epub--directory-books directory recursive))
       (let ((key (shell-quote-argument file)))
-        (when (gethash key emacsvox-epub-db)
+        (when (gethash key books)
           (cl-incf updated)
-          (remhash key emacsvox-epub-db))))
+          (remhash key books))))
     (emacsvox-epub--shelf-result
-     updated 'remove (ems-interactive-p 'emacsvox-epub-bookshelf-remove-directory))))
+     books updated 'remove (ems-interactive-p 'emacsvox-epub-bookshelf-remove-directory))))
+
+(defun emacsvox-epub--after-removal (icon)
+  "Present ICON and the new selection or the empty bookshelf."
+  (if (get-text-property (point) 'epub)
+      (emacsvox-epub--read-book 'state-change icon)
+    (emacsvox-aural-submit
+     "No books" :module 'epub :occasion 'inspection
+     :facts '(:role field :field-kind summary :states (empty)
+              :events (operation-completed))
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))
 
 (defun emacsvox-epub-bookshelf-remove-this-book ()
   "Remove the book on current line from this bookshelf.
@@ -977,22 +1064,10 @@ No book files are deleted."
   (when-let* ((book (get-text-property (point) 'epub))
               ((gethash book emacsvox-epub-db)))
     (emacsvox-epub--shelf-editor)
-    (let ((neighbour (or (emacsvox-epub--adjacent-book nil)
-                         (emacsvox-epub--adjacent-book t))))
-      (remhash book emacsvox-epub-db)
-      (emacsvox-epub-bookshelf-save)
-      (emacsvox-epub-bookshelf-redraw emacsvox-epub--author-first)
-      (goto-char (point-min))
-      (if neighbour
-          (let ((row (text-property-search-forward 'epub (prop-match-value neighbour) t)))
-            (goto-char (prop-match-beginning row))
-            (emacsvox-epub--read-book 'state-change 'task-done))
-        (emacsvox-aural-submit
-         "No books" :module 'epub :occasion 'inspection
-         :facts '(:role field :field-kind summary :states (empty)
-                  :events (operation-completed))
-         :interruption-policy (if tts-stop-immediately 'lane 'none)
-         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'task-done)))))))
+    (let ((books (copy-hash-table emacsvox-epub-db)))
+      (remhash book books)
+      (emacsvox-epub--save-changes books))
+    (emacsvox-epub--after-removal 'task-done)))
 
 (defun emacsvox-epub-bookshelf-clear ()
   "Clear all books from bookshelf."
@@ -1002,9 +1077,7 @@ No book files are deleted."
       (or (not (called-interactively-p 'interactive))
           (y-or-n-p "Clear bookshelf?"))
     (emacsvox-epub--shelf-editor)
-    (clrhash emacsvox-epub-db)
-    (emacsvox-epub-bookshelf-save)
-    (emacsvox-epub-bookshelf-redraw)
+    (emacsvox-epub--save-changes (make-hash-table :test #'equal))
     (message "Cleared bookshelf.")))
 
 (defun emacsvox-epub--shelf-editor (&optional file)
@@ -1018,33 +1091,42 @@ No book files are deleted."
   "Read the saved bookshelf in FILE without disturbing a visiting buffer."
   (with-temp-buffer
     (insert-file-contents file)
-    (read (current-buffer))))
+    (let ((books (condition-case nil
+                     (read (current-buffer))
+                   ((end-of-file invalid-read-syntax)
+                    (user-error "Cannot read bookshelf %s" (file-name-nondirectory file))))))
+      (skip-chars-forward " \t\r\n\f")
+      (unless (and (hash-table-p books) (eobp))
+        (user-error "Expected one bookshelf in %s" (file-name-nondirectory file)))
+      (maphash
+       (lambda (key book)
+         (unless (and (stringp key) (emacsvox-epub-metadata-p book)
+                      (stringp (or (emacsvox-epub-metadata-title book) ""))
+                      (stringp (or (emacsvox-epub-metadata-author book) "")))
+           (user-error "Invalid book in %s" (file-name-nondirectory file))))
+       books)
+      books)))
 
 (defun emacsvox-epub-bookshelf-save ()
   "Save bookshelf metadata."
   (interactive)
-  (let* ((editor (emacsvox-epub--shelf-editor))
-         (books emacsvox-epub-db)
-         (inhibit-message t)
-         (print-length nil)
-         (print-level nil)
-         (buffer (or editor (find-file-noselect emacsvox-epub-db-file))))
-    (with-current-buffer buffer
-      (save-restriction
-        (widen)
-        (atomic-change-group
-          (erase-buffer)
-          (print books (current-buffer))
-          (save-buffer))))
-    (unless editor (kill-buffer buffer)))
+  (emacsvox-epub--shelf-editor)
+  (let ((books emacsvox-epub-db))
+    (emacsvox-epub--write-shelf
+     emacsvox-epub-db-file (lambda () (print books (current-buffer)))))
   (when (ems-interactive-p 'emacsvox-epub-bookshelf-save)
     (emacsvox-epub--shelf-cue 'save-object 'state-change 'operation-completed)))
+
+(defun emacsvox-epub--saved-books ()
+  "Return the current shelf from disk or nil for a new library."
+  (when (or emacsvox-epub--named-shelf (file-exists-p emacsvox-epub-db-file))
+    (emacsvox-epub--read-shelf emacsvox-epub-db-file)))
 
 (defun emacsvox-epub-bookshelf-load ()
   "Load bookshelf metadata from disk."
   (interactive)
-  (when (or emacsvox-epub--named-shelf (file-exists-p emacsvox-epub-db-file))
-    (setq emacsvox-epub-db (emacsvox-epub--read-shelf emacsvox-epub-db-file))))
+  (when-let* ((books (emacsvox-epub--saved-books)))
+    (setq emacsvox-epub-db books)))
 
 (defvar emacsvox-speak--header-leading-icon)
 
@@ -1320,16 +1402,12 @@ A prefix gives the number of books to move.  Zero reviews the current book."
 (defun emacsvox-epub-delete ()
   "Delete EPub under point."
   (interactive)
-  (let ((file (get-text-property (point) 'epub)))
-    (cond
-     ((null file) (error "No EPub under point."))
-     (t (when (y-or-n-p
-               (format "Delete %s" file))
-          (emacsvox-epub--shelf-editor)
-          (delete-file (emacsvox-epub-shell-unquote file))
-          (emacsvox-epub-bookshelf-refresh)
-          (emacsvox-epub--shelf-cue
-           'delete-object 'state-change 'operation-completed))))))
+  (let* ((key (or (get-text-property (point) 'epub)
+                  (user-error "No EPub under point.")))
+         (file (emacsvox-epub-shell-unquote key)))
+    (when (y-or-n-p (format "Delete %s" file))
+      (emacsvox-epub--refresh-shelf key)
+      (emacsvox-epub--after-removal 'delete-object))))
 
 ;;;  Gutenberg Hookup:
 
@@ -1543,8 +1621,9 @@ Searches for matches in both  Title and Author."
                        (expand-file-name (emacsvox-epub-calibre-record-path row) root))
                      results)))
            (files (cl-mapcan #'emacsvox-epub--directory-books directories))
-           (added (emacsvox-epub--add-books (delete-dups files))))
-      (prog1 (emacsvox-epub--shelf-result added 'calibre interactivep)
+           (books (copy-hash-table emacsvox-epub-db))
+           (added (emacsvox-epub--add-books (delete-dups files) books)))
+      (prog1 (emacsvox-epub--shelf-result books added 'calibre interactivep)
         (setq emacsvox-epub-calibre-results results
               emacsvox-epub--calibre-results-origin (cons results root))))))
 
@@ -1597,6 +1676,9 @@ Letters do not insert themselves; instead, they are commands.
 (define-key emacsvox-calibre-mode-map "\C-m"
             'emacsvox-epub-calibre-dired-at-point)
 
+(defvar emacsvox-epub--calibre-buffer nil
+  "Last Calibre results buffer and its character modification tick.")
+
 (defun emacsvox-epub-calibre-results ()
   "Show most recent Calibre search results."
   (interactive)
@@ -1605,7 +1687,8 @@ Letters do not insert themselves; instead, they are commands.
        "No Calibre results" :module 'epub :occasion 'inspection
        :facts '(:role field :field-kind summary :states (empty))
        :interruption-policy (if tts-stop-immediately 'lane 'none))
-    (let ((buffer (get-buffer-create "*Calibre Results*"))
+    (let ((buffer (emacsvox-eww--listing-buffer
+                   emacsvox-epub--calibre-buffer "*Calibre Results*" 'emacsvox-calibre-mode))
           (root (if (eq emacsvox-epub-calibre-results
                         (car emacsvox-epub--calibre-results-origin))
                     (cdr emacsvox-epub--calibre-results-origin)
@@ -1624,6 +1707,9 @@ Letters do not insert themselves; instead, they are commands.
               (put-text-property
                start (point) 'path
                (expand-file-name (emacsvox-epub-calibre-record-path row) root))))
+          (set-buffer-modified-p nil)
+          (setq emacsvox-epub--calibre-buffer
+                (cons buffer (buffer-chars-modified-tick)))
           (emacsvox-calibre-mode)))
       ;; Reusing a window can restore its old position in this buffer.
       (switch-to-buffer buffer)

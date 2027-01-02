@@ -36,6 +36,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;   map faces to voices:
 
@@ -77,21 +78,43 @@
             (,feedback ',target))))
       (push (list target :after advice-function) emacsvox-js2--advice))))
 
-(defun emacsvox-js2--movement-feedback (_target)
-  "Speak after moving through JavaScript source."
-  (let ((emacsvox-show-point t))
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
+(declare-function emacsvox-compile--take-next-error "emacsvox-compile")
+(declare-function emacsvox-speak--present-source-line "emacsvox-speak")
+(declare-function js2-errors-and-warnings "js2-mode")
 
-(emacsvox-js2--register-after-group
- '(js2-jump-to-definition js2-mode-forward-sexp
-   js2-mode-backward-sibling js2-next-error)
- #'emacsvox-js2--movement-feedback)
+(defun emacsvox-js2--move (target original &rest arguments)
+  "Read the destination of TARGET, leaving misses and repeats to JS2."
+  (let ((start (point)) (source (current-buffer)))
+    (prog1 (apply original arguments)
+      (let ((arrived (or (not (eq source (current-buffer))) (/= start (point)))))
+        (cond
+         ;; JS2 returns normally for an empty parse or a wrap to the
+         ;; same error.  Narrowing can also clamp an inaccessible jump.
+         ((and (eq target 'js2-next-error)
+               (not (and arrived
+                         (cl-find (point) (js2-errors-and-warnings) :key #'cadr))))
+          (unless (ems-interactive-p target)
+            (when (fboundp 'emacsvox-compile--take-next-error)
+              (emacsvox-compile--take-next-error))))
+         ((and (eq target 'js2-next-error)
+               (not (eq (current-buffer) (window-buffer)))
+               (fboundp 'emacsvox-compile--take-next-error)
+               (emacsvox-compile--take-next-error))
+          ;; Next Error can run JS2 in another buffer without selecting
+          ;; its window.  Read the preview before Emacs restores the caller.
+          (emacsvox-speak--present-source-line 'js2 t))
+         ((and (ems-interactive-p target) arrived)
+          (let ((emacsvox-show-point t))
+            (emacsvox--present-code-line 'js2 'large-movement))))))))
+
+(dolist (target '(js2-jump-to-definition js2-mode-forward-sexp
+                  js2-mode-backward-sibling js2-next-error))
+  (push (list target :around (apply-partially #'emacsvox-js2--move target))
+        emacsvox-js2--advice))
 
 (defun emacsvox-js2--mark-feedback (_target)
   "Speak the marked JavaScript definition."
-  (emacsvox-icon 'mark-object)
-  (emacsvox-speak-line))
+  (emacsvox--present-code-line 'js2 'mark-object))
 
 (emacsvox-js2--register-after-group
  '(js2-mark-defun)

@@ -392,7 +392,7 @@ annotation is inserted into the working buffer when complete."
 (cl-eval-when (load)
   (condition-case nil
       (unless (file-exists-p emacsvox-user-directory)
-        (make-directory emacsvox-user-directory))
+        (with-file-modes #o700 (make-directory emacsvox-user-directory)))
     (error (message "Make sure you have an Emacsvox resource directory %s"
                     emacsvox-user-directory))))
 
@@ -403,49 +403,58 @@ The emacsvox clipboard provides a convenient mechanism for exchanging
 information between different Emacs sessions."
   :group 'emacsvox-speak
   :type 'string)
+
+(declare-function emacsvox--save-generated-settings "emacsvox-speak" (file generate))
+
 ;;;###autoload
 (defun emacsvox-clipfile-copy (start end &optional prompt)
-  "Use file-based Emacsvox Clipboard ---
-dis a convenient way of sharing information between independent
-Emacsvox sessions running on  different machines. "
+  "Copy the text from START to END to the Emacsvox clipboard file.
+With a prefix argument PROMPT, choose a different file for this copy.
+The file stores plain text for other sessions that share it.  If you
+have unsaved edits in that file, the copy leaves them untouched."
   (interactive "r\nP")
-  
+  (require 'emacsvox-speak)
   (let ((clip (buffer-substring-no-properties start end))
+        (lines (count-lines start end))
         (clipboard-file
          (if prompt
              (read-file-name "Copy region to clipboard file: "
                              emacsvox-user-directory
                              emacsvox-clipfile-file)
-           emacsvox-clipfile-file))
-        (clipboard nil))
-    (setq clipboard (find-file-noselect clipboard-file))
-    (ems-with-messages-silenced
-     (save-current-buffer
-       (set-buffer clipboard)
-       (erase-buffer)
-       (insert clip)
-       (save-buffer)))
-    (message "Copied %s lines to Emacsvox clipboard %s"
-             (count-lines start end)
-             clipboard-file)))
+           emacsvox-clipfile-file)))
+    (pcase (ems-with-messages-silenced
+             (emacsvox--save-generated-settings clipboard-file (lambda () (insert clip))))
+      ('unsaved-edits
+       (user-error "Save skipped. %s has unsaved edits" (file-name-nondirectory clipboard-file)))
+      ('file-changed
+       (user-error "Save skipped. %s changed on disk" (file-name-nondirectory clipboard-file))))
+    (message "Copied %d %s to Emacsvox clipboard %s"
+             lines (if (= 1 lines) "line" "lines") clipboard-file)))
 
-(declare-function emacsvox-table-paste-from-clipboard "emacsvox-extras" t)
+(declare-function emacsvox-table-paste-from-clipboard "emacsvox-table-ui" ())
 
 ;;;###autoload
 (defun emacsvox-clipfile-paste (&optional paste-table)
-  "Yank contents of the Emacsvox clipboard at point. "
+  "Insert the saved Emacsvox clipboard file at point.
+Leave point after the inserted text and the mark at its start.
+With a prefix argument PASTE-TABLE, insert the current session's
+table clipboard instead, using the destination mode's markup."
   (interactive "P")
-  
   (let ((start (point))
         (clipboard-file emacsvox-clipfile-file))
-    (cond
-     (paste-table (emacsvox-table-paste-from-clipboard))
-     (t (insert-file-contents clipboard-file)
-        (exchange-point-and-mark)))
-    (message "Yanked %s lines from  Emacsvox clipboard %s"
-             (count-lines start (point))
-             (if paste-table "table clipboard"
-               clipboard-file))))
+    (if paste-table
+        (progn
+          (require 'emacsvox-table-ui)
+          (emacsvox-table-paste-from-clipboard))
+      (let ((size (cadr (insert-file-contents clipboard-file))))
+        (when (zerop size) (user-error "The Emacsvox clipboard file is empty"))
+        (push-mark start t)
+        (goto-char (+ start size))))
+    (let ((lines (count-lines start (point))))
+      (message "Yanked %d %s from Emacsvox %s"
+               lines (if (= 1 lines) "line" "lines")
+               (if paste-table "table clipboard"
+                 (concat "clipboard " clipboard-file))))))
 
 (provide 'emacsvox-extras)
 

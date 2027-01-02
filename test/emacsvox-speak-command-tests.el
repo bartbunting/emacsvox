@@ -300,6 +300,71 @@
       (emacsvox-speak-microseconds-since-epoch 3000000)
       (should (equal seconds '(3 2))))))
 
+(ert-deftest emacsvox-speak-epoch-reports-interactive-results-once ()
+  "Read the requested conversion once even with automatic message speech off."
+  (require 'emacsvox-test-speech)
+  (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (emacsvox-speak-time-format "Moment %s")
+         (inhibit-message nil))
+    (dolist (messages '(nil t))
+      (let ((emacsvox-speak-messages messages))
+        (pcase-dolist
+            (`(,command ,value ,expected)
+             '((emacsvox-speak-seconds-since-epoch 123 "Moment 123")
+               (emacsvox-speak-milliseconds-since-epoch 123000 "Moment 123")
+               (emacsvox-speak-microseconds-since-epoch 123000000 "Moment 123")
+               (emacsvox-speak-date-as-seconds "1970-01-01 00:02:03 +0000" "123.0")))
+          (let ((speech (emacsvox-test--command-output
+                         (lambda () (interactive)
+                           (funcall-interactively command value)) nil 2))
+                (quiet (emacsvox-test--command-output
+                        (lambda () (interactive) (funcall command value)))))
+            (should (length= (split-string (car speech) (regexp-quote expected)) 3))
+            (should-not (string-search expected (car quiet)))))))))
+
+(ert-deftest emacsvox-speak-epoch-offers-the-full-number ()
+  "Keep a leading minus sign and both sides of the decimal point in the prompt."
+  (dolist (call '(emacsvox-speak-seconds-since-epoch
+                  emacsvox-speak-milliseconds-since-epoch
+                  emacsvox-speak-microseconds-since-epoch))
+    (with-temp-buffer
+      (insert "Time -123.25 seconds")
+      (goto-char 12)
+      (let ((emacsvox-speak-messages nil) offered)
+        (cl-letf (((symbol-function 'read-minibuffer)
+                   (lambda (_prompt initial &rest _) (setq offered initial) 1)))
+          (call-interactively call))
+        (should (equal offered "-123.25"))))))
+
+(ert-deftest emacsvox-speak-epoch-keeps-fractions-and-literal-percent ()
+  "Keep subsecond precision on either side of the epoch."
+  (let ((emacsvox-speak-time-format "%s.%6N 100%%")
+        (emacsvox-speak-messages nil))
+    (should (equal (emacsvox-speak-seconds-since-epoch 1.25) "1.250000 100%"))
+    (should (equal (emacsvox-speak-milliseconds-since-epoch 1001) "1.001000 100%"))
+    (should (equal (emacsvox-speak-microseconds-since-epoch 1704067200123456)
+                   "1704067200.123456 100%"))
+    (let ((emacsvox-speak-time-format "%6N"))
+      (should (equal (emacsvox-speak-milliseconds-since-epoch -1) "999000"))
+      (should (equal (emacsvox-speak-microseconds-since-epoch -1) "999999")))))
+
+(ert-deftest emacsvox-speak-date-as-seconds-copies-the-reading ()
+  "Keep a numeric return value and place the same value as text on the kill ring."
+  (let* ((kill-ring (list "Older"))
+         (kill-ring-yank-pointer kill-ring)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (emacsvox-speak-messages nil))
+    (dolist (pair (list (cons "1970-01-01 00:00:00 +0000" 0)
+                        (cons "1970-01-01 11:00:01 +1100" 1)
+                        (cons "2024-02-29" (float-time (encode-time 0 0 0 29 2 2024)))))
+      (let ((seconds (emacsvox-speak-date-as-seconds (car pair))))
+        (should (= seconds (cdr pair)))
+        (should (equal (car kill-ring) (number-to-string seconds)))))
+    (let ((before (copy-sequence kill-ring)))
+      (should-error (emacsvox-speak-date-as-seconds "not a date"))
+      (should (equal kill-ring before)))))
+
 (ert-deftest emacsvox-speak-windows-graphical-reading-preserves-focus ()
   "Read actual visible window bounds and preserve focus when reading elsewhere."
   (skip-unless (display-graphic-p))
@@ -387,6 +452,47 @@
             (should (memq 'unmodified-object cues)))
         (with-current-buffer buffer (set-buffer-modified-p nil))
         (kill-buffer buffer)))))
+
+(ert-deftest emacsvox-speak-status-graphical-styled-fields-keep-speech-marks ()
+  "Keep only the indicated spans private or silent when Emacs styles a field."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((voice-lock-mode t))
+        (dolist (prefix '("" "North " "%3b%% "))
+          (let* ((text (concat prefix (propertize "Pears" 'secret t) " South "
+                               (propertize "Muted" 'personality 'inaudible) " West"))
+                 (field (list :propertize text 'face 'bold))
+                 (original (copy-sequence text)))
+            (dolist (form (list field (list "East " field)
+                                (list 'emacs-version (list 80 field))
+                                (list :propertize (list "Start " text) 'face 'italic)))
+              (let* ((header-line-format form) (frame-title-format form)
+                     (mode-line-format form) (expected (format-mode-line form))
+                     (out (emacsvox-test--command-output #'emacsvox-speak-header-line)))
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (string-search "Muted" (car out)))
+                (dolist (word '("South" "West"))
+                  (should (string-search word (car out)))
+                  (should (string-search word (nth 2 out))))
+                (dolist (label (list (emacsvox-speak--formatted-header)
+                                     (emacsvox-speak--format-frame-title)
+                                     (emacsvox-speak--format-status mode-line-format)))
+                  (should (equal expected label))
+                  (should-not (string-search "Pears" (emacsvox-aural--feedback-copy label)))
+                  (should (eq 'inaudible
+                              (get-text-property (string-search "Muted" label)
+                                                 'personality label)))
+                  (should-not (get-text-property (string-search "West" label)
+                                                 'personality label)))
+                (should (equal-including-properties text original))))))
+        (let* ((code (concat "%" (propertize "b" 'secret t) " South"))
+               (header-line-format (list :propertize code 'face 'italic))
+               (header (emacsvox-speak--formatted-header)))
+          (should (equal header (format-mode-line header-line-format)))
+          (should (equal "hidden password South" (emacsvox-aural--feedback-copy header))))))))
 
 (ert-deftest emacsvox-speak-status-battery-crossing-alerts-once ()
   "Start with fresh hook state and follow real battery updates across charges."
@@ -2196,6 +2302,50 @@
           (should (eq (nth 3 (car calls)) 'all)))
         (should (eq tts-punctuation-mode 'none))))))
 
+(ert-deftest emacsvox-speak-status-filename-preserves-path-properties ()
+  "Reading the basename preserves its marked and muted words for a later paste."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let* ((leaf (concat (propertize "Quiet" 'personality 'inaudible) " "
+                         (propertize "Garden" 'secret t) ".txt"))
+           (buffer-file-name (concat temporary-file-directory leaf))
+           (voice-lock-mode t)
+           (kill-ring nil) (kill-ring-yank-pointer nil)
+           (interprogram-cut-function nil) (interprogram-paste-function nil)
+           (out (emacsvox-test--command-output #'emacsvox-speak-buffer-filename '(4))))
+      (should (equal-including-properties leaf (car kill-ring)))
+      (should-not (string-search "Quiet" (car out)))
+      (emacsvox-test--check-live-only out "Garden"))))
+
+(ert-deftest emacsvox-speak-status-graphical-protected-path ()
+  "Read and copy a matching filename without recording marked words."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer "Garden Pears.txt" t)
+      (setq-local header-line-format (list (propertize "Pears" 'secret t))
+                  buffer-file-name (expand-file-name (buffer-name) temporary-file-directory))
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (path buffer-file-name))
+        (dolist (prefix '(nil (4)))
+          (let ((out (emacsvox-test--command-output #'emacsvox-speak-buffer-filename prefix)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (equal (car kill-ring) (if prefix (buffer-name) path)))
+            (should-not (string-search "Pears" (emacsvox-aural--feedback-copy (car kill-ring))))
+            (should (equal-including-properties path (substring-no-properties buffer-file-name)))))
+        (setq buffer-file-name
+              (concat temporary-file-directory "Garden "
+                      (propertize "Pears" 'emacsvox-aural--password-source 'concealed) ".txt"))
+        (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-buffer-filename '(4)))))
+          (should (string-search "Garden" wire))
+          (should-not (string-search "Pears" wire)))
+        (setq buffer-file-name (expand-file-name "Pears/Other Pears.txt" temporary-file-directory))
+        (emacsvox-test--command-output #'emacsvox-speak-buffer-filename)
+        (should (equal-including-properties (car kill-ring) buffer-file-name))))))
+
 (ert-deftest emacsvox-speak-status-missing-directory-keeps-last-copy ()
   "An unavailable location has no path to copy."
   (with-temp-buffer
@@ -3647,6 +3797,32 @@
                                    (apply #'concat (nreverse packets))))))))))
       (kill-buffer emacsvox-notifications-buffer)
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-speak-status-visited-path-follows-the-file-and-qualified-title ()
+  "Preserve visible suffixes and stop marking an unrelated file with the same name."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil)
+          (source (concat "/src/" (propertize "Peach" 'secret t)
+                          "/./" (propertize "Pears" 'secret t) ".txt")))
+      (setq-local buffer-file-name (expand-file-name source))
+      (rename-buffer "Pears.txt" t)
+      (emacsvox-speak--remember-visited-path source)
+      (should-not (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))
+      (rename-buffer "Pears.txt<Peach>" t)
+      (dolist (prefix '(nil (4)))
+        (let* ((out (emacsvox-test--command-output 'emacsvox-speak-buffer-filename prefix))
+               (copy (emacsvox-aural--feedback-copy (car kill-ring))))
+          (emacsvox-test--check-live-only out "Pears")
+          (unless prefix (emacsvox-test--check-live-only out "Peach"))
+          (should (string-suffix-p ".txt" copy))
+          (should-not (string-search "Pears" copy))
+          (should-not (string-search "Peach" copy))))
+      (setq-local buffer-file-name "/other/Peach/Pears.txt")
+      (should (equal (emacsvox-aural--feedback-buffer-name) (buffer-name)))
+      (emacsvox-test--command-output 'emacsvox-speak-buffer-filename)
+      (should (equal-including-properties (car kill-ring) buffer-file-name)))))
 
 (provide 'emacsvox-speak-command-tests)
 ;;; emacsvox-speak-command-tests.el ends here

@@ -202,6 +202,7 @@ Markdown renderer."
           (setq offset (+ offset (length cells)))
           (push cells grid)))
       (append (list :starts (vconcat starts)
+                    :source-value #'emacsvox-agent-shell--table-value
                     :row-offsets (vconcat (nreverse offsets))
                     :column-titles-p (plist-get parsed :column-titles-p))
               (emacsvox-table-reader--index-rows region rows (vconcat (nreverse grid)) starts)))))
@@ -285,6 +286,48 @@ lines use their bordered column and the preceding logical row's markers."
                 (forward-line 1))
               (list :index index :spans (nreverse spans)))))))))
 
+(defun emacsvox-agent-shell--table-source-text (start end &optional copy)
+  "Read START through END for speech or COPY, without renderer metadata."
+  (let ((text (if copy (emacsvox-table-reader--copy-span start end)
+                (emacsvox-aural-source-substring start end))))
+    ;; The renderer can store the entire source block on each character.
+    (remove-list-of-text-properties
+     0 (length text) '(agent-shell-markdown-table-source agent-shell-markdown-source
+                       agent-shell-ui-state yank-handler) text)
+    text))
+
+(defun emacsvox-agent-shell--table-phrase (text)
+  "Describe masks and folds in TEXT for word movement or a table exit."
+  (let ((words (emacsvox-aural--describe-folds
+                (emacsvox-aural--describe-passwords text t))))
+    (if (eq 'cue-only (get-text-property 0 'emacsvox-aural--folded words))
+        (propertize " " 'emacsvox-aural--folded t)
+      words)))
+
+(defun emacsvox-agent-shell--table-value (cell row column value action)
+  "Read displayed spans for ROW and COLUMN of CELL for ACTION.
+Use logical VALUE only to recover spaces omitted at wrap points."
+  (let* ((positions (aref (plist-get cell :source-positions) row))
+         (pos (and (< column (length positions)) (aref positions column)))
+         (offset 0) pieces)
+    (when (and pos (<= (point-min) pos) (< pos (point-max)))
+      (save-match-data
+        (save-excursion
+          (goto-char pos)
+          (let ((layout (emacsvox-agent-shell--table-cell-layout
+                         (plist-get cell :region) (plist-get cell :starts))))
+            (pcase-dolist (`(,start . ,end) (plist-get layout :spans))
+              (let* ((part (emacsvox-agent-shell--table-source-text start end (eq action 'copy)))
+                     ;; Speech may already have replaced letters with stars.
+                     (match (and value (string-search (buffer-substring-no-properties start end)
+                                                      value offset))))
+                (when (and pieces (not (equal offset match)))
+                  (let ((gap (and match (substring-no-properties value offset match))))
+                    (push (if (and gap (string-blank-p gap)) gap " ") pieces)))
+                (push part pieces)
+                (when match (setq offset (+ match (length part))))))))))
+    (apply #'concat (nreverse pieces))))
+
 (defun emacsvox-agent-shell--table-cell-text-map (cell)
   "Return logical text and buffer positions for rendered CELL.
 Join hard word breaks directly.  A whitespace break uses one padding space
@@ -305,6 +348,29 @@ as a navigable space between the two rendered fragments."
     (when previous-end
       (list text (vconcat (nreverse (cons previous-end positions)))))))
 
+(defun emacsvox-agent-shell--table-wrap-space-p (text positions index)
+  "Check for a logical space at INDEX spanning a gap in rendered POSITIONS."
+  (and (= (aref text index) ?\s)
+       (> (aref positions (1+ index)) (1+ (aref positions index)))))
+
+(defun emacsvox-agent-shell--table-word (text positions start end)
+  "Read TEXT between START and END from its displayed POSITIONS.
+Find word boundaries before capturing speech so masks do not change
+movement.  Skip the other columns between wrapped fragments."
+  (let (parts)
+    (while (< start end)
+      (if (emacsvox-agent-shell--table-wrap-space-p text positions start)
+          (progn (push " " parts) (cl-incf start))
+        (let* ((first (aref positions start))
+               (limit (1+ first)))
+          (cl-incf start)
+          (while (and (< start end) (= limit (aref positions start))
+                      (not (emacsvox-agent-shell--table-wrap-space-p text positions start)))
+            (cl-incf start)
+            (cl-incf limit))
+          (push (emacsvox-agent-shell--table-source-text first limit) parts))))
+    (emacsvox-agent-shell--table-phrase (apply #'concat (nreverse parts)))))
+
 (defun emacsvox-agent-shell--table-text-motion (target direction count word-p)
   "Handle interactive TARGET movement through the current logical cell.
 DIRECTION and COUNT determine movement; WORD-P selects words rather than
@@ -321,7 +387,7 @@ characters.  Return non-nil only when this function owns the movement."
                  (positions (cadr mapping))
                  (offset 0)
                  (delta (* (if (eq direction 'forward) 1 -1) count))
-                 (syntax (syntax-table)) destination speech)
+                 (syntax (syntax-table)) destination word-end)
             (dotimes (index (length positions))
               (when (<= (aref positions index) (point))
                 (setq offset index)))
@@ -333,10 +399,8 @@ characters.  Return non-nil only when this function owns the movement."
                   (forward-word delta)
                   (when (> delta 0) (skip-syntax-forward " "))
                   (setq destination (1- (point)))
-                  (unless (eobp)
-                    (let ((start (point)))
-                      (forward-word 1)
-                      (setq speech (buffer-substring-no-properties start (point))))))
+                  (forward-word 1)
+                  (setq word-end (1- (point))))
               (setq destination (max 0 (min (length text) (+ offset delta)))))
             (goto-char (aref positions destination))
             (cond
@@ -345,15 +409,18 @@ characters.  Return non-nil only when this function owns the movement."
              ((= destination (length text))
               (emacsvox-agent-shell--table-boundary-feedback "End of cell."))
              (word-p
-              (emacsvox-agent-shell--submit-text-feedback
-               speech (emacsvox-agent-shell--table-cell-facts cell 'focus-entered)
-               'navigation))
+              (emacsvox-table-reader--submit-source
+               (emacsvox-agent-shell--table-word text positions destination word-end)
+               'agent-shell
+               (emacsvox-agent-shell--table-cell-facts cell 'focus-entered)
+               'navigation nil))
              (t
               (and tts-stop-immediately (tts-stop))
               (let ((emacsvox-aural-submission-occasion 'navigation))
-                ;; A wrap space may occupy pixel padding with a display
-                ;; property.  Speak the text, without its layout cue.
-                (emacsvox-speak-this-char (aref text destination))))))
+                ;; A logical space between spans may sit on pixel padding.
+                (if (emacsvox-agent-shell--table-wrap-space-p text positions destination)
+                    (emacsvox-speak-this-char ?\s)
+                  (emacsvox-speak-char t))))))
         (emacsvox-agent-shell--table-boundary-feedback "Blank cell."))
       t)))
 
@@ -425,8 +492,8 @@ characters.  Return non-nil only when this function owns the movement."
 (defun emacsvox-agent-shell--table-submit (text occasion presentation icon)
   "Submit shared-reader TEXT with Agent Shell's existing semantic facts.
 OCCASION, PRESENTATION and ICON identify inspection, movement or copying."
-  (emacsvox-agent-shell--submit-text-feedback
-   text
+  (emacsvox-table-reader--submit-source
+   text 'agent-shell
    (cond
     ((eq occasion 'state-change)
      (emacsvox-agent-shell--presentation-facts
@@ -505,8 +572,9 @@ When WHOLE-ROW is non-nil, speak its entire logical row."
       (when (bound-and-true-p emacsvox-agent-shell--tree-speech-context)
         (setq text (car (emacsvox-text-tree--describe text emacsvox-agent-shell--tree-speech-context))
               emacsvox-agent-shell--tree-speech-context nil))
-      (emacsvox-agent-shell--submit-text-feedback
-       text (emacsvox-agent-shell--presentation-facts 'agent-table 'agent-table-entered)
+      (emacsvox-table-reader--submit-source
+       text 'agent-shell
+       (emacsvox-agent-shell--presentation-facts 'agent-table 'agent-table-entered)
        'navigation 'open-object)))
   t)
 
@@ -600,14 +668,15 @@ Separate cells with newlines and omit Markdown separator syntax."
         (emacsvox-agent-shell--table-track-region nil)
         (setq emacsvox-agent-shell--table-navigation-active nil
               emacsvox-agent-shell--table-navigation-table-start nil)
-        (let ((line
-               (string-trim
-                (buffer-substring-no-properties
-                 (line-beginning-position) (line-end-position)))))
-          (emacsvox-agent-shell--submit-text-feedback
+        (let ((line (emacsvox-agent-shell--table-phrase
+                     (string-trim
+                      (emacsvox-agent-shell--table-source-text
+                       (line-beginning-position) (line-end-position))))))
+          (emacsvox-table-reader--submit-source
            (format "%s table.%s"
                    (if (eq direction 'backward) "Before" "After")
                    (if (string-empty-p line) "" (concat " " line)))
+           'agent-shell
            (emacsvox-agent-shell--presentation-facts
             'agent-table 'agent-table-exited)
            'navigation 'close-object)))

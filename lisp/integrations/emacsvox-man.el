@@ -55,8 +55,11 @@
 
 ;;;   advice interactive commands 
 
+(defvar emacsvox-man--opening nil
+  "Non-nil when the command will present the result after formatting.")
+
 (defun emacsvox--advice-Man-mode-after (&rest _)
-  "Fixup variables paragraph-start and paragraph-separate.\nAlso provide an auditory icon"
+  "Set up a manual page and cue direct mode entry."
   (setq paragraph-start "^[     \n\f]*$" paragraph-separate
         "^[     \n\f]*$")
   (modify-syntax-entry 10 " ")
@@ -64,81 +67,106 @@
         '((nil "\n\\([A-Z].*\\)" 1)
           ("*Subsections*" "^   \\([A-Z].*\\)" 1)))
   (tts-apply-punctuation-mode-policy)
-  (emacsvox-pronounce-refresh-pronunciations) (emacsvox-icon 'help))
+  (emacsvox-pronounce-refresh-pronunciations)
+  (unless emacsvox-man--opening (emacsvox-icon 'help)))
 
 (advice-add 'Man-mode :after #'emacsvox--advice-Man-mode-after)
 
-(defun emacsvox--advice-Man-goto-section-after (&rest _)
-  "Speak the line"
-  (when (ems-interactive-p 'Man-goto-section)
-    (emacsvox-icon 'section) (emacsvox-speak-line)))
+(declare-function emacsvox--code-movement-around "emacsvox-advice-editing")
+(declare-function emacsvox--quit-window "emacsvox-advice-windows")
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
 
-(advice-add 'Man-goto-section :after
-            #'emacsvox--advice-Man-goto-section-after)
+(dolist (group '((section Man-goto-section Man-next-section Man-previous-section)
+                 (large-movement Man-goto-page Man-next-manpage
+                                 Man-previous-manpage Man-goto-see-also-section)))
+  (dolist (target (cdr group))
+    (advice-add target :around
+                (apply-partially #'emacsvox--code-movement-around
+                                 'man target (car group) 'before)
+                '((name . emacsvox)))))
 
-(defun emacsvox--advice-Man-goto-page-after (&rest _)
-  "Speak the line"
-  (when (ems-interactive-p 'Man-goto-page)
-    (emacsvox-icon 'large-movement) (emacsvox-speak-line)))
+(defun emacsvox-man--quit (original &rest args)
+  "Report a manual window actually dismissed by ORIGINAL with ARGS."
+  (if (ems-interactive-p 'Man-kill)
+      (emacsvox--quit-window original args)
+    (apply original args)))
 
-(advice-add 'Man-goto-page :after
-            #'emacsvox--advice-Man-goto-page-after)
+(advice-add 'Man-kill :around #'emacsvox-man--quit '((name . emacsvox)))
 
-(defun emacsvox--advice-Man-next-manpage-after (&rest _)
-  "Speak the line"
-  (when (ems-interactive-p 'Man-next-manpage)
-    (emacsvox-icon 'large-movement) (emacsvox-speak-line)))
+(defvar-local emacsvox-man--failed-tick nil
+  "Revision containing an error left by the manual formatter.")
 
-(advice-add 'Man-next-manpage :after
-            #'emacsvox--advice-Man-next-manpage-after)
+(defun emacsvox-man--displayed (buffer window)
+  "Read BUFFER's status if WINDOW still displays the formatted page."
+  (when (and (window-live-p window) (eq buffer (window-buffer window)))
+    (with-selected-window window
+      (when (and Man-page-list
+                 (not (equal emacsvox-man--failed-tick (buffer-chars-modified-tick))))
+        (emacsvox-speak--destination 'help)))))
 
-(defun emacsvox--advice-Man-previous-manpage-after (&rest _)
-  "Speak the line"
-  (when (ems-interactive-p 'Man-previous-manpage)
-    (emacsvox-icon 'large-movement) (emacsvox-speak-line)))
+(defvar emacsvox--message-presenter)
+(declare-function emacsvox--announce-new-message "emacsvox-advice-messages")
 
-(advice-add 'Man-previous-manpage :after
-            #'emacsvox--advice-Man-previous-manpage-after)
+(defun emacsvox-man--ready (original process &rest args)
+  "Check PROCESS after ORIGINAL handles its output and ARGS.
+Man can keep a failed formatter's output as a page.  Synchronous
+calls pass a buffer name and message in Emacs 30, or a buffer
+and exit status in Emacs 31."
+  (let* ((buffer (cond ((processp process) (process-buffer process))
+                       ((stringp process) (get-buffer process))
+                       (t (car process))))
+         (success (cond ((processp process)
+                         (and (eq (process-status process) 'exit)
+                              (zerop (process-exit-status process))))
+                        ((stringp process) (equal (car args) ""))
+                        (t (equal (cdr process) 0))))
+         (outer emacsvox--message-presenter)
+         ;; Man can replace the process error with its formatting message.
+         (emacsvox--message-presenter
+          (if success outer
+            (lambda (arguments text)
+              (or (and outer (funcall outer arguments text))
+                  (when (and (equal (car arguments) "%s") (stringp text)
+                             (string-match (rx " man page " (or "formatted" "cleaned up")
+                                               string-end) text))
+                    (when (and emacsvox-speak-messages (not inhibit-message))
+                      (emacsvox--announce-new-message
+                       (concat (substring text 0 (match-beginning 0))
+                               " process " (string-trim (car args)))))
+                    t))))))
+    (prog1 (apply original process args)
+      (when (buffer-live-p buffer)
+        (unless success
+          (with-current-buffer buffer
+            (setq emacsvox-man--failed-tick (buffer-chars-modified-tick))))
+        (when (and success (processp process))
+          (emacsvox-man--displayed buffer (process-get process 'emacsvox-man-window)))))))
 
-(defun emacsvox--advice-Man-next-section-after (&rest _)
-  "Speak the line"
-  (when (ems-interactive-p 'Man-next-section)
-    (emacsvox-icon 'section) (emacsvox-speak-line)))
+(advice-add 'Man-bgproc-sentinel :around #'emacsvox-man--ready '((name . emacsvox)))
 
-(advice-add 'Man-next-section :after
-            #'emacsvox--advice-Man-next-section-after)
+(defun emacsvox-man--visit (original &rest args)
+  "Read the page returned by ORIGINAL without taking focus from its caller.
+Pass ARGS through.  Man can display an empty buffer while formatting,
+reuse a page, or leave a result undisplayed."
+  (let* ((emacsvox-man--opening t)
+         (visit (seq-some #'ems-interactive-p
+                          '(man manual-entry man-follow Man-follow-manual-reference Man-at-mouse)))
+         (buffer (apply original args)))
+    (when-let* ((visit)
+                ((memq Man-notify-method '(newframe pushy bully aggressive friendly thrifty)))
+                ((buffer-live-p buffer))
+                (window (get-buffer-window buffer 'visible)))
+      (if-let* ((process (get-buffer-process buffer))
+                ((null (buffer-local-value 'Man-page-list buffer))))
+          (process-put process 'emacsvox-man-window window)
+        (emacsvox-man--displayed buffer window)))
+    buffer))
 
-(defun emacsvox--advice-Man-previous-section-after (&rest _)
-  "Speak the line"
-  (when (ems-interactive-p 'Man-previous-section)
-    (emacsvox-icon 'section) (emacsvox-speak-line)))
-
-(advice-add 'Man-previous-section :after
-            #'emacsvox--advice-Man-previous-section-after)
-
-(defun emacsvox--advice-Man-goto-see-also-section-after (&rest _)
-  "Speak the line"
-  (when (ems-interactive-p 'Man-goto-see-also-section)
-    (emacsvox-icon 'large-movement) (emacsvox-speak-line)))
-
-(advice-add 'Man-goto-see-also-section :after
-            #'emacsvox--advice-Man-goto-see-also-section-after)
-
-(defun emacsvox--advice-Man-kill-after (&rest _)
-  "Announce buffer that is current"
-  (when (ems-interactive-p 'Man-kill)
-    (emacsvox-icon 'close-object) (emacsvox-speak-mode-line)))
-
-(advice-add 'Man-kill :after #'emacsvox--advice-Man-kill-after)
-
-(defun emacsvox--advice-man-after (&rest _)
-  "Speak the displayed manual page's mode line."
-  (when (ems-interactive-p 'man)
-    (emacsvox-speak-mode-line)))
-
-(advice-add 'man :after #'emacsvox--advice-man-after)
+(advice-add 'Man-getpage-in-background :around #'emacsvox-man--visit '((name . emacsvox)))
 
 ;;;   Additional commands
+
+(defvar emacsvox-speak--passage-icon)
 
 (defun emacsvox-man-speak-this-section ()
   "Speak current section"
@@ -151,8 +179,8 @@
             (Man-next-section 1)
             (setq end (point)))
         (error (setq end (point-max))))
-      (emacsvox-icon 'section)
-      (emacsvox-speak-region start end))))
+      (let ((emacsvox-speak--passage-icon 'section))
+        (emacsvox-speak-region start end)))))
 
 (defun emacsvox-man-browse-man-page ()
   "Browse the man page --read it a paragraph at a time"

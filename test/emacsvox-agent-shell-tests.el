@@ -137,7 +137,7 @@
 (declare-function emacsvox-agent-shell--accept-block-type-default
                   "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell--agent-answer-from-response
-                  "emacsvox-agent-shell-render" (response))
+                  "emacsvox-agent-shell-render" (response &optional locate))
 (declare-function emacsvox-agent-shell--latest-agent-answer-state
                   "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell--source-block-locations
@@ -6017,6 +6017,112 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                (plist-get arguments :compatibility-actions))
               1)))))))
 
+(defun emacsvox-agent-shell-test--mark-words ()
+  "Apply current speech marks to words in a rendered answer."
+  (save-excursion
+    (let ((inhibit-read-only t))
+      (pcase-dolist (`(,word ,key ,value)
+                     '(("Pears" secret t) ("Muted" personality inaudible)
+                       ("Mask" emacsvox-aural--password-source concealed)
+                       ("Fern" invisible t)))
+        (goto-char (point-min))
+        (while (search-forward word nil t)
+          (let ((start (- (point) (length word))))
+            (if (eq value 'concealed)
+                (put-text-property start (point) key value)
+              (overlay-put (make-overlay start (point)) key value))))))))
+
+(ert-deftest emacsvox-agent-shell-item-navigation-protects-labels-and-quotes ()
+  "Read the visible label once, even if a mouse hint repeats the raw path."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
+    (dolist (kind '(link quote image document))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq major-mode mode)
+          (use-local-map (symbol-value (intern (format "%s-map" mode))))
+          (let ((label "Apple Pears Muted Mask Fern Lime")
+                (voice-lock-mode t))
+            (insert "before\n")
+            (pcase kind
+              ('link (insert "[" label "](https://example.invalid/Plum)"))
+              ('quote (insert "> " label))
+              (_ (insert (propertize
+                          label 'display '(image :type png)
+                          'agent-shell-markdown-image-document (eq kind 'document)
+                          'help-echo (concat "Open: " label)))))
+            (insert "\nafter\n")
+            (when (memq kind '(link quote))
+              (agent-shell-markdown-replace-markup :complete t))
+            (setq-local emacsvox-agent-shell--speech-control-active t)
+            (emacsvox-agent-shell-test--mark-words)
+            (cl-letf (((symbol-function 'set-transient-map) #'ignore))
+              (dolist (key (pcase kind
+                             ('link '("n" "p" "l" "L"))
+                             ('quote '("n" "p"))
+                             (_ '(nil))))
+                (goto-char (point-min))
+                (cond ((null key) (forward-line 1))
+                      ((member key '("p" "L")) (goto-char (point-max))))
+                (let* ((command (if key (key-binding (kbd key))
+                                  (lambda () (interactive)
+                                    (emacsvox-agent-shell--semantic-item-feedback))))
+                       (out (unwind-protect (emacsvox-test--command-output command)
+                              (emacsvox-agent-shell--restore-message-filter)))
+                       (wire (car out)))
+                  (emacsvox-test--check-live-only out "Pears")
+                  (should (= 2 (length (split-string wire "Apple"))))
+                  (should (string-search "hidden password" wire))
+                  (should (string-search "Lime" wire))
+                  (should-not (string-match-p "Muted\\|Mask\\|Fern\\|Plum" wire)))))))))))
+
+(ert-deftest emacsvox-agent-shell-block-previews-protect-current-labels-and-bodies ()
+  "Keep protected words out of full and shortened navigation records."
+  (require 'emacsvox-test-speech)
+  (dolist (type '(agent-response user-prompt tool-call heading))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "start\n")
+        (let ((words "Apple Pears Muted Mask Fern Lime"))
+          (pcase type
+            ('heading (insert "# " words "\n") (agent-shell-markdown-replace-markup))
+            ('user-prompt
+             (insert (propertize "Agent> " 'font-lock-face 'agent-shell-prompt)
+                     words (propertize "\n" 'shell-maker--marker t)))
+            ('agent-response
+             (agent-shell-ui-update-fragment
+              (agent-shell-ui-make-fragment-model
+               :namespace-id "turn" :block-id "1-agent_message_chunk" :body words)
+              :navigation 'never :expanded t))
+            ('tool-call
+             (agent-shell-ui-update-fragment
+              (agent-shell-ui-make-fragment-model
+               :namespace-id "turn" :block-id "tool-1" :label-left "completed"
+               :label-right words :group-id "activity" :group-label "Activity"
+               :body "Public body")
+              :navigation 'never :expanded t))))
+        (setq major-mode 'agent-shell-mode)
+        (emacsvox-agent-shell-test--mark-words)
+        (cl-letf (((symbol-function 'set-transient-map) #'ignore)
+                  ((symbol-function 'emacsvox-agent-shell--read-block-type)
+                   (lambda (&rest _) type)))
+          (dolist (emacsvox-agent-shell-block-navigation-max-characters '(nil 22))
+            (goto-char (point-min))
+            (let* ((voice-lock-mode t)
+                   (out (emacsvox-test--command-output
+                         #'emacsvox-agent-shell-next-block-of-type))
+                   (wire (car out)))
+              (emacsvox-test--check-live-only out "Pears")
+              (should (string-search "Apple" wire))
+              (should-not (string-match-p "Muted\\|Mask\\|Fern" wire))
+              (if (and emacsvox-agent-shell-block-navigation-max-characters
+                       (not (eq type 'tool-call)))
+                  (should (string-search "truncated" wire))
+                (should (string-search "hidden password" wire))
+                (should (string-search "Lime" wire))))))))))
+
 (ert-deftest emacsvox-agent-shell-block-jumps-bound-body-previews ()
   "Semantic navigation should bound large bodies at the configured limit."
   (with-temp-buffer
@@ -6989,6 +7095,38 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (icon open-object)
           (speak "elisp source block, 2 lines.")))))))
 
+(ert-deftest emacsvox-agent-shell-source-block-speech-protects-language-and-code ()
+  "Read the current code and language without saving protected words."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "before\n```orchid\nApple Pears Muted Mask Fern Lime\n```\nafter\n")
+      (agent-shell-markdown-replace-markup)
+      (setq major-mode 'agent-shell-mode)
+      (emacsvox-agent-shell-test--mark-words)
+      (goto-char (point-min))
+      (search-forward "orchid")
+      (let ((label (make-overlay (- (point) 6) (point)))
+            (voice-lock-mode t))
+        (overlay-put label 'secret t)
+        (search-forward "Apple")
+        (let* ((out (emacsvox-test--command-output #'emacsvox-agent-shell-speak-source-block))
+               (wire (car out)))
+          (emacsvox-test--check-live-only out "orchid")
+          (emacsvox-test--check-live-only out "Pears")
+          (should (string-search "Apple" wire))
+          (should (string-search "hidden password" wire))
+          (should-not (string-match-p "Muted\\|Mask\\|Fern" wire)))
+        (overlay-put label 'invisible t)
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'set-transient-map) #'ignore)
+                  ((symbol-function 'emacsvox-agent-shell--read-block-type)
+                   (lambda (&rest _) 'source-block)))
+          (let ((out (emacsvox-test--command-output #'emacsvox-agent-shell-next-block-of-type)))
+            (should (string-search "Source block" (car out)))
+            (should-not (string-search "orchid" (prin1-to-string out)))))))))
+
 (ert-deftest emacsvox-agent-shell-source-block-read-and-copy-use-public-body ()
   "Explicit source commands should read voiced code and copy its plain body."
   (emacsvox-agent-shell-test--with-rendered-source-blocks
@@ -7065,12 +7203,14 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                                  (concat "sh source block, 1 line. "
                                          (plist-get location :body)))))))
             (goto-char (plist-get (car locations) :position))
-            (emacsvox-agent-shell-test--capture-events
-              (emacsvox-agent-shell-next-source-block))
-            (should (= (point) (plist-get (cadr locations) :position)))
-            (emacsvox-agent-shell-test--capture-events
-              (emacsvox-agent-shell-previous-source-block))
-            (should (= (point) (plist-get (car locations) :position)))))))))
+            ;; Direct calls bypass the command loop that clears repeat keys.
+            (cl-letf (((symbol-function 'set-transient-map) #'ignore))
+              (emacsvox-agent-shell-test--capture-events
+                (emacsvox-agent-shell-next-source-block))
+              (should (= (point) (plist-get (cadr locations) :position)))
+              (emacsvox-agent-shell-test--capture-events
+                (emacsvox-agent-shell-previous-source-block))
+              (should (= (point) (plist-get (car locations) :position))))))))))
 
 (ert-deftest emacsvox-agent-shell-yank-dwim-speaks-interactive-text-once ()
   "Agent Shell text paste should inherit yank speech and prefix handling."
@@ -7156,6 +7296,45 @@ Return speech events plus the target character.  DIRECTION is `forward' or
       (should toggled)
       (should (= (point) position))
       (should-not (invisible-p position)))))
+
+(ert-deftest emacsvox-agent-shell-repeat-brackets-at-live-prompt ()
+  "A repeated response jump can land in an editable prompt with its map active."
+  (dolist (busy '(nil t))
+    (dolist (activation '(automatic explicit))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Start\n")
+          (agent-shell-ui-update-fragment
+           (agent-shell-ui-make-fragment-model
+            :namespace-id "1" :block-id "1-agent_message_chunk" :body "Answer")
+           :expanded t :navigation 'never)
+          (goto-char (point-max))
+          (let ((inhibit-read-only t))
+            (insert "\n")
+            (set-text-properties (1- (point)) (point) nil))
+          (let ((start (point)))
+            (insert (propertize "Test> " 'font-lock-face 'comint-highlight-prompt))
+            (setq-local comint-last-prompt (cons (copy-marker start) (copy-marker (point)))))
+          (setq major-mode 'agent-shell-mode)
+          (use-local-map agent-shell-mode-map)
+          (setq emacsvox-agent-shell--speech-control-active t)
+          (let ((emacsvox-agent-shell-input-activation activation)
+                (emacsvox-agent-shell--input-editing nil))
+            (cl-letf (((symbol-function 'shell-maker-busy) (lambda (&rest _) busy)))
+              (goto-char (point-min))
+              (emacsvox-agent-shell-test--capture-events
+                (execute-kbd-macro "j]"))
+              (should (= (point) (point-max)))
+              (should (eq (key-binding "[") 'emacsvox-agent-shell-repeat-previous-block))
+              (emacsvox-agent-shell-test--capture-events
+                (execute-kbd-macro "[]"))
+              (should (equal (buffer-substring-no-properties
+                              (cdr comint-last-prompt) (point-max))
+                             (if (eq activation 'automatic) "[]" "")))
+              ;; End the real transient map before leaving the buffer.
+              (emacsvox-agent-shell-test--capture-events
+                (execute-kbd-macro (kbd "C-a"))))))))))
 
 (ert-deftest emacsvox-agent-shell-context-navigation-preserves-input ()
   "Contextual navigation keys should self-insert in both prompt editors."
@@ -7700,6 +7879,119 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                                    :qualified-id)
                            (cadr case)))
             (should-not (invisible-p (point)))))))))
+
+(ert-deftest emacsvox-agent-shell-table-current-cell-title-and-copy-marks ()
+  "Read current marks on cells and titles even after indexing the table."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (emacsvox-agent-shell-test--with-rendered-table
+        (concat "| Fruit | Garden | Season |\n|---|---|---|\n"
+                "| Orchid | Apple Pears Muted Mask Hidden | Winter |\n"
+                "| Lime | Peach | Spring |\n")
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-agent-shell-table-titles '(column row))
+            (emacsvox-agent-shell-table-data-position 'first)
+            (voice-lock-mode t)
+            (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            marks)
+        (goto-char (point-min))
+        (search-forward "Apple")
+        (let ((cell (emacsvox-agent-shell--table-snapshot)))
+          (should (string-search "Pears" (emacsvox-agent-shell--table-cell-speech cell)))
+          (save-excursion
+            (pcase-dolist (`(,word ,key ,value)
+                           '(("Pears" secret t) ("Orchid" secret t) ("Garden" secret t)
+                             ("Peach" secret t) ("Muted" personality inaudible)
+                             ("Hidden" invisible t)))
+              (goto-char (point-min))
+              (search-forward word)
+              (let ((mark (make-overlay (- (point) (length word)) (point))))
+                (overlay-put mark key value)
+                (push mark marks))))
+          (let ((speech (emacsvox-agent-shell--table-cell-speech cell)))
+            (should-not (string-search "Hidden" speech))
+            (should-not (get-text-property 0 'agent-shell-markdown-table-source speech))))
+        (save-excursion
+          (search-forward "Mask")
+          (put-text-property (- (point) 4) (point) 'emacsvox-aural--password-source 'concealed))
+        (dolist (cmd '(emacsvox-agent-shell-table-speak-cell
+                       emacsvox-agent-shell-table-speak-row
+                       emacsvox-agent-shell-table-speak-column))
+          (let* ((out (emacsvox-test--command-output cmd)) (wire (car out)))
+            (should (string-search "Apple" wire))
+            (should (string-search "hidden password" wire))
+            (dolist (word '("Muted" "Mask" "Hidden"))
+              (should-not (string-search word wire)))
+            (dolist (word '("Pears" "Orchid" "Garden"))
+              (emacsvox-test--check-live-only out word))
+            (when (eq cmd 'emacsvox-agent-shell-table-speak-column)
+              (emacsvox-test--check-live-only out "Peach"))))
+        (dolist (cmd '(emacsvox-agent-shell-table-copy-cell
+                       emacsvox-agent-shell-table-copy-row
+                       emacsvox-agent-shell-table-copy-column))
+          (emacsvox-test--command-output cmd)
+          (let* ((copy (car kill-ring))
+                 (masked (emacsvox-aural--mask-passwords copy)))
+            (should (string-search "Apple Pears Muted Mask Hidden" copy))
+            (should (string-search "Apple" masked))
+            (should-not (string-match-p "Pears\\|Orchid\\|Garden\\|Peach\\|Mask" masked))
+            (should-not (text-property-not-all
+                         0 (length copy) 'agent-shell-markdown-table-source nil copy))))
+        (mapc #'delete-overlay marks)
+        (let ((wire (car (emacsvox-test--command-output
+                          #'emacsvox-agent-shell-table-speak-cell))))
+          (should (string-search "Muted" wire))
+          (should (string-search "Hidden" wire)))))))
+
+(ert-deftest emacsvox-agent-shell-table-walk-and-exit-respect-current-marks ()
+  "Browse a marked cell and leave it in both directions without exposing masks."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
+    (save-window-excursion
+      (emacsvox-agent-shell-test--with-rendered-table
+          (concat "Orchid Pears Muted Mask Fern\n| Name | Garden |\n|---|---|\n"
+                  "| Fruit | Apple Pears Muted Mask Fern Lime |\nPeach Pears Muted Mask Fern\n")
+        (switch-to-buffer (current-buffer))
+        (setq major-mode mode)
+        (use-local-map (if (eq mode 'agent-shell-mode) agent-shell-mode-map
+                         agent-shell-viewport-view-mode-map))
+        (emacsvox-agent-shell--table-navigation-setup)
+        (let ((voice-lock-mode t) (emacsvox-folded-content-feedback 'both))
+          (emacsvox-agent-shell-test--mark-words)
+          (goto-char (point-min))
+          (search-forward "Apple")
+          (emacsvox-agent-shell-test--capture-events
+            (emacsvox-agent-shell--table-navigation-post-command))
+          (let ((origin (point)))
+            (pcase-dolist (`(,word ,expected ,letter)
+                           '(("Pears" "Pears" "l {P}") ("Muted" nil nil)
+                             ("Mask" "hidden password" "dot")
+                             ("Fern" "Hidden text" "Hidden text") ("Lime" "Lime" "l {L}")))
+              (goto-char origin)
+              (search-forward word)
+              (let ((target (- (point) (length word))))
+                (goto-char (- target 2))
+                (let* ((out (emacsvox-test--command-output #'forward-word))
+                       (wire (car out)))
+                  (should (= target (point)))
+                  (when expected (should (string-search expected wire)))
+                  (when (equal word "Pears") (emacsvox-test--check-live-only out word))
+                  (should-not (string-match-p "Muted\\|Mask\\|Fern" wire)))
+                (goto-char (1- target))
+                (let ((wire (car (emacsvox-test--command-output #'forward-char))))
+                  (should (= target (point)))
+                  (when letter (should (string-search letter wire)))
+                  (should-not (string-match-p "l {[MF]}" wire)))))
+            (dolist (command '(emacsvox-agent-shell-table-exit-forward
+                               emacsvox-agent-shell-table-exit-backward))
+              (goto-char origin)
+              (let* ((out (emacsvox-test--command-output command)) (wire (car out)))
+                (emacsvox-test--check-live-only out "Pears")
+                (should (string-search "hidden password" wire))
+                (should (string-search "Hidden text" wire))
+                (should-not (string-match-p "Muted\\|Mask\\|Fern" wire))))))
+        (emacsvox-agent-shell--table-navigation-cleanup)))))
 
 (ert-deftest emacsvox-agent-shell-table-cell-feedback-is-customizable ()
   "Table feedback should support every title set and both orderings."
@@ -10960,6 +11252,32 @@ win-hybrid-ss.exe
     (search-backward "First")
     (should-error (emacsvox-agent-shell-explore-diagram) :type 'user-error)))
 
+(ert-deftest emacsvox-agent-shell-diagram-explorer-respects-muted-branches ()
+  "A snapshot keeps the drawing readable without voicing a muted branch."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert (agent-shell-markdown-convert
+               (concat "```text\n"
+                       (string-replace "win-hybrid-ss.exe" "Muted"
+                                       emacsvox-agent-shell-test--diagram)
+                       "\n```\n")))
+      (emacsvox-agent-shell-test--diagram-setup 'agent-shell-mode)
+      (emacsvox-agent-shell-test--mark-words)
+      (goto-char (point-min))
+      (search-forward "Open JTalk")
+      (let ((voice-lock-mode t))
+        (emacsvox-agent-shell-test--capture-events (emacsvox-agent-shell-explore-diagram))
+        (should (derived-mode-p 'emacsvox-agent-shell-diagram-mode))
+        (unwind-protect
+            (let ((wire (car (emacsvox-test--command-output (key-binding "p")))))
+              (should (string-search "Muted" (buffer-string)))
+              (should (string-search "Emacspeak" wire))
+              (should (string-search "Open JTalk" wire))
+              (should-not (string-search "Muted" wire)))
+          (kill-buffer (current-buffer)))))))
+
 (ert-deftest emacsvox-agent-shell-diagram-explorer ()
   "Explore a snapshot, follow both branches and return to unchanged input."
   (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
@@ -11940,6 +12258,331 @@ win-hybrid-ss.exe
        (unwind-protect (progn ,@body)
          (delete-process process)
          (emacsvox-agent-shell--buffer-cleanup))))))
+
+(defun emacsvox-agent-shell-test--check-response-marks (command)
+  "Check live and retained output from COMMAND on a marked response."
+  (let* ((out (emacsvox-test--command-output command))
+         (wire (car out)))
+    (emacsvox-test--check-live-only out "Pears")
+    (should (string-search "Apple" wire))
+    (should (string-search "hidden password" wire))
+    (should (string-search "Lime" wire))
+    (should-not (string-match-p "Muted\\|Mask\\|Fern" wire))
+    (let ((print-length nil) (print-level nil) (print-circle t))
+      (should-not (string-search "Mask" (prin1-to-string (cdr out)))))
+    wire))
+
+(ert-deftest emacsvox-agent-shell-diagram-return-respects-current-labels ()
+  "Reading a panel must not disclose a label in a later branch cue."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(agent-shell-mode agent-shell-viewport-view-mode))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert (agent-shell-markdown-convert
+                 (concat "```text\n"
+                         (string-replace "win-hybrid-ss.exe" "Apple Pears Muted Mask Fern Lime"
+                                         emacsvox-agent-shell-test--diagram)
+                         "\n```\n")))
+        (emacsvox-agent-shell-test--diagram-setup mode)
+        (emacsvox-agent-shell-test--mark-words)
+        (goto-char (point-min))
+        (search-forward "Open JTalk")
+        (let* ((voice-lock-mode t)
+               (wire (emacsvox-agent-shell-test--check-response-marks
+                      #'emacsvox-agent-shell-speak-source-block)))
+          (should (string-search "Returning to the branch point" wire))
+          (should (= 1 (1- (length (split-string wire "End of diagram")))))
+          (should (= 1 (1- (length (split-string wire "Pears"))))))))))
+
+(ert-deftest emacsvox-agent-shell-diagram-masked-label-keeps-one-block ()
+  "A concealed stage is part of one diagram and one source block."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (emacsvox-agent-shell-test--with-current-session
+      (switch-to-buffer (current-buffer))
+      (emacsvox-agent-shell--buffer-setup)
+      (setq-local emacsvox-agent-shell-speech-level 'response)
+      (let ((emacsvox-agent-shell-signal-processing nil))
+        (agent-shell--emit-event :event 'input-submitted)
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "current" :block-id "1-agent_message_chunk"
+         :body (concat "```text\n"
+                       (string-replace "win-hybrid-ss.exe" "Mask"
+                                       emacsvox-agent-shell-test--diagram)
+                       "\n```\n"))
+        (emacsvox-agent-shell-test--mark-words)
+        (dolist (command (list (lambda () (interactive)
+                                 (agent-shell--emit-event
+                                  :event 'turn-complete :data '((:stop-reason . "end_turn"))))
+                               #'emacsvox-agent-shell-speak-last-response
+                               #'emacsvox-agent-shell-speak-response-overview))
+          (let* ((out (emacsvox-test--command-output command))
+                 (wire (car out))
+                 (print-length nil) (print-level nil) (print-circle t))
+            (should-not (string-search "Mask" (prin1-to-string out)))
+            (should (string-search "hidden password" wire))
+            (if (eq command #'emacsvox-agent-shell-speak-response-overview)
+                (progn
+                  (should (string-search "1 code block," wire))
+                  (should (string-search "1 diagram." wire)))
+              (should (= 1 (1- (length (split-string wire "End of diagram")))))
+              (should (string-search "Returning to the branch point" wire)))))))))
+
+(ert-deftest emacsvox-agent-shell-response-overview-protects-streamed-words ()
+  "Apply speech marks to automatic speech and the overview before shortening."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (emacsvox-agent-shell-test--with-current-session
+      (switch-to-buffer (current-buffer))
+      (setq-local emacsvox-agent-shell-speech-level 'response)
+      (let ((emacsvox-agent-shell-signal-processing nil)
+            (voice-lock-mode t))
+        (agent-shell--emit-event :event 'input-submitted)
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "current" :block-id "1-agent_message_chunk"
+         :body "**Apple** Pears Muted Mask ")
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "current" :block-id "1-agent_message_chunk"
+         :body "Fern Lime. Second sentence." :append t)
+        (emacsvox-agent-shell-test--mark-words)
+        (dolist (command
+                 (list (lambda () (interactive)
+                         (agent-shell--emit-event
+                          :event 'turn-complete :data '((:stop-reason . "end_turn"))))
+                       #'emacsvox-agent-shell-speak-last-response
+                       #'emacsvox-agent-shell-speak-response-overview))
+          (let ((wire (emacsvox-agent-shell-test--check-response-marks command)))
+            (if (eq command #'emacsvox-agent-shell-speak-response-overview)
+                (should-not (string-search "Second" wire))
+              (should (string-search "Second" wire)))))))))
+
+(ert-deftest emacsvox-agent-shell-response-stops-at-the-rendered-body ()
+  "Keep genuine chunks but leave neighbouring input out of the answer."
+  (emacsvox-agent-shell-test--with-current-session
+    (let ((emacsvox-agent-shell-signal-processing nil)
+          (inhibit-read-only t))
+      (agent-shell--emit-event :event 'input-submitted)
+      (emacsvox-agent-shell-test--render-response-section
+       :namespace-id "current" :block-id "1-agent_message_chunk" :body "Apple ")
+      (emacsvox-agent-shell-test--render-response-section
+       :namespace-id "current" :block-id "1-agent_message_chunk" :body "**Lime**" :append t)
+      (goto-char (point-min))
+      (search-forward "Lime")
+      (insert (propertize "Draft" 'field 'input))
+      (should (equal (emacsvox-agent-shell-test--capture-events
+                       (agent-shell--emit-event
+                        :event 'turn-complete :data '((:stop-reason . "end_turn"))))
+                     '((speak "Apple Lime"))))
+      (should (equal emacsvox-agent-shell--last-completed-answer "Apple Lime"))
+      (should (string-suffix-p "Draft" (string-trim (buffer-string)))))))
+
+(ert-deftest emacsvox-agent-shell-session-change-discards-pending-answer ()
+  "A late completion must not publish the previous session's partial answer."
+  (dolist (event '(session-selected session-restored))
+    (emacsvox-agent-shell-test--with-current-session
+      (let ((emacsvox-agent-shell-signal-processing nil))
+        (agent-shell--emit-event :event 'input-submitted)
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "old" :block-id "1-agent_message_chunk" :body "Old private reply")
+        (let ((pair (gethash "old-1-agent_message_chunk"
+                             emacsvox-agent-shell--pending-section-markers)))
+          (cl-letf (((symbol-function 'shell-maker-history) (lambda () nil)))
+            (agent-shell--emit-event :event event))
+          (should-not (marker-buffer (car pair)))
+          (should-not (marker-buffer (cdr pair)))
+          (should-not emacsvox-agent-shell--pending-speech-qualified-ids)
+          (should-not (emacsvox-agent-shell-test--capture-events
+                        (agent-shell--emit-event
+                         :event 'turn-complete :data '((:stop-reason . "end_turn")))))
+          (should-not emacsvox-agent-shell--last-completed-answer))))))
+
+(ert-deftest emacsvox-agent-shell-response-finished-while-narrowed ()
+  "Save the complete answer for review without speaking outside the restriction."
+  (require 'emacsvox-test-speech)
+  (dolist (tail '(nil t))
+    (save-window-excursion
+      (emacsvox-agent-shell-test--with-current-session
+        (switch-to-buffer (current-buffer))
+        (let ((emacsvox-agent-shell-signal-processing nil)
+              (voice-lock-mode t))
+          (agent-shell--emit-event :event 'input-submitted)
+          (emacsvox-agent-shell-test--render-response-section
+           :namespace-id "current" :block-id "1-agent_message_chunk"
+           :body "Apple Pears Muted Mask Fern Lime.")
+          (emacsvox-agent-shell-test--mark-words)
+          (let* ((start (if tail (1- (point-max)) (point-min)))
+                 (end (1+ start)))
+            (narrow-to-region start end)
+            (goto-char start)
+            (should-not (emacsvox-agent-shell-test--capture-events
+                          (agent-shell--emit-event
+                           :event 'turn-complete :data '((:stop-reason . "end_turn")))))
+            (should-not emacsvox-agent-shell--pending-section-markers)
+            (should-not emacsvox-agent-shell--pending-speech-qualified-ids)
+            (emacsvox-agent-shell-test--check-response-marks
+             #'emacsvox-agent-shell-speak-last-response)
+            (should (= (point) (point-min) start))
+            (should (= (point-max) end))))))))
+
+(ert-deftest emacsvox-agent-shell-out-of-turn-narrowing-releases-markers ()
+  "Discard an inaccessible delayed message without stranding its markers."
+  (emacsvox-agent-shell-test--with-current-session
+    (let ((emacsvox-agent-shell-speech-delay 60))
+      (emacsvox-agent-shell-test--render-response-section
+       :namespace-id "out-of-turn" :block-id "one-agent_message_chunk" :body "Late message")
+      (let ((pair (gethash "out-of-turn-one-agent_message_chunk"
+                           emacsvox-agent-shell--out-of-turn-section-markers)))
+        (cancel-timer emacsvox-agent-shell--out-of-turn-speech-timer)
+        (narrow-to-region (point-min) (1+ (point-min)))
+        (should-not (emacsvox-agent-shell-test--capture-events
+                      (emacsvox-agent-shell--deliver-out-of-turn-pending (current-buffer))))
+        (should-not (marker-buffer (car pair)))
+        (should-not (marker-buffer (cdr pair)))))))
+
+(ert-deftest emacsvox-agent-shell-response-checks-marks-changed-after-completion ()
+  "Keep both completed fragments distinct from the next turn and the draft."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (emacsvox-agent-shell-test--with-current-session
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-agent-shell-signal-processing nil)
+            (voice-lock-mode t)
+            (inhibit-read-only t))
+        (agent-shell--emit-event :event 'input-submitted)
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "one" :block-id "1-agent_message_chunk"
+         :body "  **Apple** Pears Muted Mask Fern Lime. ")
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "one" :block-id "2-agent_message_chunk" :body "Pears again.")
+        (emacsvox-agent-shell-test--capture-events
+          (agent-shell--emit-event :event 'turn-complete :data '((:stop-reason . "end_turn"))))
+        (agent-shell--emit-event :event 'input-submitted)
+        (emacsvox-agent-shell-test--render-response-section
+         :namespace-id "two" :block-id "1-agent_message_chunk" :body "Unfinished")
+        (emacsvox-agent-shell-test--mark-words)
+        (let ((start (point)))
+          (dolist (command '(emacsvox-agent-shell-speak-response-overview
+                             emacsvox-agent-shell-speak-last-response))
+            (let ((wire (emacsvox-agent-shell-test--check-response-marks command)))
+              (should-not (string-search "Unfinished" wire))
+              (when (eq command 'emacsvox-agent-shell-speak-last-response)
+                (should (string-search "again" wire))))
+            (should (= (point) start))))
+        (agent-shell--emit-event :event 'turn-complete :data '((:stop-reason . "cancelled")))
+        (goto-char (point-min))
+        (search-forward "again")
+        (replace-match "Draft" t t)
+        (let ((wire (emacsvox-agent-shell-test--check-response-marks
+                     #'emacsvox-agent-shell-speak-last-response)))
+          (should (string-search "again" wire))
+          (should-not (string-match-p "Draft\\|Unfinished" wire)))
+        (erase-buffer)
+        (emacsvox-agent-shell-test--check-response-marks
+         #'emacsvox-agent-shell-speak-response-overview)))))
+
+(ert-deftest emacsvox-agent-shell-restored-response-keeps-its-own-speech-marks ()
+  "Ignore a duplicate draft, failed text and interrupted turns on restore."
+  (require 'emacsvox-test-speech)
+  (dolist (rendered '(nil t))
+    (save-window-excursion
+      (emacsvox-agent-shell-test--with-current-session
+        (switch-to-buffer (current-buffer))
+        (let* ((inhibit-read-only t)
+               (voice-lock-mode t)
+               (words "Apple Pears Muted Mask Fern Lime.")
+               (prompt (propertize "Test> " 'field 'prompt
+                                   'font-lock-face 'comint-highlight-prompt))
+               (end (propertize "\n<shell-maker-end-of-prompt>\n"
+                                'shell-maker--marker t 'invisible t)))
+          (put-text-property (point-min) (point-max) 'font-lock-face 'comint-highlight-prompt)
+          (goto-char (point-max))
+          (insert "First" end)
+          (if rendered
+              (progn
+                (emacsvox-agent-shell-test--render-response-section
+                 :namespace-id "one" :block-id "1-agent_message_chunk" :body words)
+                (emacsvox-agent-shell-test--render-response-section
+                 :namespace-id "one" :block-id "2-agent_message_chunk" :body "Pears again."))
+            (insert words))
+          (goto-char (point-max))
+          (let ((limit (point)))
+            (insert "\n" prompt "Second" end words
+                    (propertize "\n<shell-maker-failed-command>\n"
+                                'shell-maker--marker t 'invisible t)
+                    prompt "Third" end "Interrupted")
+            (when rendered
+              (emacsvox-agent-shell-test--render-response-section
+               :namespace-id "three" :block-id "1-agent_message_chunk" :body "Unfinished"))
+            (goto-char (point-max))
+            (insert (propertize "\n<shell-maker-interrupted-command>\n"
+                                'shell-maker--marker t 'invisible t)
+                    prompt words)
+            (agent-shell--emit-event :event 'session-restored)
+            (save-restriction
+              (narrow-to-region (point-min) limit)
+              (emacsvox-agent-shell-test--mark-words)))
+          (let* ((start (point))
+                 (wire (emacsvox-agent-shell-test--check-response-marks
+                        #'emacsvox-agent-shell-speak-last-response)))
+            (should-not (string-match-p "Interrupted\\|Unfinished" wire))
+            (when rendered (should (string-search "again" wire)))
+            (emacsvox-agent-shell-test--check-response-marks
+             #'emacsvox-agent-shell-speak-response-overview)
+            (should (= (point) start))))))))
+
+(ert-deftest emacsvox-agent-shell-response-quoted-interruption-is-text ()
+  "A literal marker in a response does not make the turn incomplete."
+  (emacsvox-agent-shell-test--with-current-session
+    (let ((words "Example <shell-maker-interrupted-command>"))
+      (cl-letf (((symbol-function 'shell-maker-history)
+                 (lambda () (list (cons "Question" words)))))
+        (agent-shell--emit-event :event 'session-restored)
+        (should (equal words emacsvox-agent-shell--last-completed-answer))))))
+
+(ert-deftest emacsvox-agent-shell-full-level-keeps-all-response-fragments ()
+  "Deliver adjacent answer sections once and keep intervening detail in order."
+  (require 'emacsvox-test-speech)
+  (dolist (method '(nil speak icon))
+    (save-window-excursion
+      (emacsvox-agent-shell-test--with-current-session
+        (switch-to-buffer (current-buffer))
+        (let ((emacsvox-agent-shell-signal-processing nil)
+              (emacsvox-agent-shell-speak-thought-process method)
+              (original (symbol-function 'emacsvox-aural-submit))
+              policies)
+          (agent-shell--emit-event :event 'input-submitted)
+          (pcase-dolist (`(,id ,text)
+                         '(("1-agent_message_chunk" "Apple Pears.")
+                           ("2-agent_thought_chunk" "Orchid.")
+                           ("3-agent_message_chunk" "Second.")
+                           ("4-agent_message_chunk" "Third.")))
+            (emacsvox-agent-shell-test--render-response-section
+             :namespace-id "full" :block-id id :body text :create-new t))
+          (emacsvox-agent-shell-test--mark-words)
+          (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                     (lambda (text &rest args)
+                       (when (eq (plist-get (plist-get args :facts) :role) 'agent-response)
+                         (push (plist-get args :delivery-policy) policies))
+                       (apply original text args))))
+            (let* ((out (emacsvox-test--command-output
+                         (lambda () (interactive)
+                           (agent-shell--emit-event
+                            :event 'turn-complete :data '((:stop-reason . "end_turn"))))))
+                   (wire (car out)))
+              (emacsvox-test--check-live-only out "Pears")
+              (dolist (word '("Apple" "Second" "Third"))
+                (should (= 2 (length (split-string wire word)))))
+              (should (< (string-search "Apple" wire)
+                         (string-search "Second" wire)
+                         (string-search "Third" wire)))
+              (if (eq method 'speak)
+                  (should (< (string-search "Apple" wire)
+                             (string-search "Orchid" wire)
+                             (string-search "Second" wire)))
+                (should-not (string-search "Orchid" wire)))
+              (should (equal (nreverse policies)
+                             (if method '(ordered replaceable) '(replaceable)))))))))))
 
 (ert-deftest emacsvox-agent-shell-tool-only-turn-after-cancellation ()
   "A successful tool call cannot turn earlier partial text into an answer."
@@ -14232,8 +14875,8 @@ win-hybrid-ss.exe
                    ((symbol-function 'acp-send-response) #'ignore))
            ,@body)))))
 
-(defun emacsvox-agent-shell-test--request-permission (id title input)
-  "Render a real permission with request ID, TITLE and structured INPUT."
+(defun emacsvox-agent-shell-test--request-permission (id title input &optional choice)
+  "Render a permission with ID, TITLE, structured INPUT and approval CHOICE."
   (let ((agent-shell-permission-responder-function nil))
     (agent-shell--on-request
      :state agent-shell--state
@@ -14242,7 +14885,7 @@ win-hybrid-ss.exe
        (params (sessionId . "test-session")
                (toolCall (toolCallId . ,(format "call-%d" id)) (title . ,title)
                          (status . "pending") (kind . "execute") (rawInput . ,input))
-               (options . [((optionId . "allow") (kind . "allow_once") (name . "Allow"))
+               (options . [((optionId . "allow") (kind . "allow_once") (name . ,(or choice "Allow")))
                            ((optionId . "reject") (kind . "reject_once") (name . "Reject"))]))))))
 
 (defun emacsvox-agent-shell-test--question-goto (action &optional key value)
@@ -14263,6 +14906,138 @@ win-hybrid-ss.exe
   "Return only spoken strings from captured EVENTS."
   (mapcar (lambda (event) (substring-no-properties (cadr event)))
           (seq-filter (lambda (event) (memq (car event) '(speak notify))) events)))
+
+(defun emacsvox-agent-shell-test--marked-event-text ()
+  "Supply marked text for a synthetic notification."
+  (concat "Apple " (propertize "Pears" 'secret t) " "
+          (propertize "Muted" 'personality 'inaudible) " "
+          (propertize "Mask" 'emacsvox-aural--password-source 'concealed) " "
+          (propertize "Fern" 'invisible t) " Lime"))
+
+(ert-deftest emacsvox-agent-shell-event-fields-keep-speech-marks ()
+  "Keep marks on errors, setting warnings, tool descriptions and results."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(error warning tool-title tool-content tool-output))
+    (emacsvox-agent-shell-test--with-question
+      (let ((voice-lock-mode t)
+            (emacsvox-agent-shell-signal-processing t)
+            (emacsvox-agent-shell-speak-tool-calls t)
+            (emacsvox-agent-shell-tool-output-verbosity 'full)
+            (words (emacsvox-agent-shell-test--marked-event-text)))
+        (emacsvox-agent-shell-test--check-response-marks
+         (lambda ()
+           (interactive)
+           (let ((tts-notify-process tts-speaker-process))
+             (pcase kind
+               ('error (agent-shell--emit-event :event 'error
+                                                :data (list (cons :message words))))
+               ('warning
+                (emacsvox-agent-shell-test--render-response-section
+                 :namespace-id "bootstrapping" :block-id "set-model-unapplied"
+                 :body (concat "│ Warning: " words " │\n")))
+               (_
+                (let ((event (emacsvox-agent-shell-test--tool-call-event
+                              "results" "completed" (if (eq kind 'tool-title) words "Read")
+                              (when (eq kind 'tool-content)
+                                (vector (list (list 'content (cons 'text words)))))
+                              nil (and (eq kind 'tool-output) words))))
+                  (agent-shell--emit-event :event 'tool-call-update
+                                           :data (map-elt event :data))))))))))))
+
+(ert-deftest emacsvox-agent-shell-permission-marks-on-duplicate-commands ()
+  "Protect the operation whether the title, raw input or both carry marks."
+  (require 'emacsvox-test-speech)
+  (dolist (source '(title command both))
+    (emacsvox-agent-shell-test--with-question
+      (let* ((words (emacsvox-agent-shell-test--marked-event-text))
+             (plain (substring-no-properties words))
+             (title (concat "Run " (if (eq source 'command) plain words)))
+             (input (list (cons 'command (if (eq source 'title) plain words))))
+             (voice-lock-mode t)
+             (emacsvox-agent-shell-speak-permissions t)
+             (wire (emacsvox-agent-shell-test--check-response-marks
+                    (lambda () (interactive)
+                      (emacsvox-agent-shell-test--request-permission 42 title input)))))
+        (should (= 2 (length (split-string wire "Apple"))))
+        (should (string-search "Allow" wire))
+        (should (string-search "Reject" wire))
+        (should (equal (map-elt input 'command) plain))))))
+
+(ert-deftest emacsvox-agent-shell-tool-and-thought-marks-survive-group-collapse ()
+  "Read opted-in activity while respecting marks inside the rendered body."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(thought tool))
+    (dolist (expanded '(nil t))
+      (emacsvox-agent-shell-test--with-question
+        (let ((voice-lock-mode t)
+              (emacsvox-agent-shell-signal-processing nil)
+              (emacsvox-agent-shell-speak-thought-process 'speak)
+              (emacsvox-agent-shell-speak-tool-calls t)
+              (emacsvox-agent-shell-tool-output-verbosity 'full)
+              (agent-shell-thought-process-expand-by-default expanded)
+              (agent-shell-tool-use-expand-by-default expanded)
+              (words "Apple Pears Muted Mask Fern Lime"))
+          (agent-shell--emit-event :event 'input-submitted)
+          (setf (alist-get :active-requests agent-shell--state)
+                '(((:method . "session/prompt") (:id . 12))))
+          (add-hook 'agent-shell-section-functions
+                    (lambda (_range) (emacsvox-agent-shell-test--mark-words)) -90 t)
+          (emacsvox-agent-shell-test--check-response-marks
+           (lambda ()
+             (interactive)
+             (let* ((tts-notify-process tts-speaker-process)
+                    (update
+                     (if (eq kind 'thought)
+                         `((sessionUpdate . "agent_thought_chunk")
+                           (content (type . "text") (text . ,words)))
+                       `((sessionUpdate . "tool_call_update")
+                         (toolCallId . "read") (title . "Read output") (status . "completed")
+                         (content . [((type . "content")
+                                      (content (type . "text") (text . ,words)))])))))
+               (agent-shell--on-notification
+                :state agent-shell--state
+                :acp-notification `((method . "session/update") (params (update . ,update))))
+               (when (eq kind 'thought)
+                 (agent-shell--flush-stream-render agent-shell--state)
+                 (agent-shell--emit-event
+                  :event 'turn-complete :data '((:stop-reason . "end_turn"))))))))))))
+
+(ert-deftest emacsvox-agent-shell-permission-button-keeps-current-marks ()
+  "Check a real choice before and after Agent Shell removes the request."
+  (require 'emacsvox-test-speech)
+  (dolist (source '(rendered supplied))
+    (emacsvox-agent-shell-test--with-question
+      (let* ((voice-lock-mode t)
+             (emacsvox-speak-messages t)
+             (inhibit-message nil)
+             (emacsvox-agent-shell-speak-permissions t)
+             (choice (emacsvox-agent-shell-test--marked-event-text))
+             response)
+        (emacsvox-agent-shell--table-navigation-setup)
+        (setq-local emacsvox-agent-shell-speech-level 'response)
+        (emacsvox-agent-shell-test--request-permission
+         3 "Read" '((command . "view"))
+         (if (eq source 'rendered) (substring-no-properties choice) choice))
+        (when (eq source 'rendered)
+          (emacsvox-agent-shell-test--mark-words))
+        (goto-char (point-min))
+        (dolist (command '(agent-shell-jump-to-latest-permission-button-row
+                           agent-shell-previous-permission-button))
+          (when (eq command 'agent-shell-previous-permission-button)
+            (call-interactively #'agent-shell-next-permission-button))
+          (should (string-search "choice 1 of 2"
+                                 (emacsvox-agent-shell-test--check-response-marks
+                                  (lambda () (interactive) (call-interactively command))))))
+        (cl-letf (((symbol-function 'acp-send-response)
+                   (lambda (&rest args) (setq response (plist-get args :response)))))
+          (let ((wire (emacsvox-agent-shell-test--check-response-marks
+                       (lambda () (interactive)
+                         (call-interactively (key-binding (kbd "RET")))))))
+            (should (string-search "Permission granted" wire))
+            (should (= 2 (length (split-string wire "Apple"))))
+            (should (equal (map-elt response :request-id) 3))
+            (should (equal (map-nested-elt response '(:result outcome optionId)) "allow"))
+            (should-not (gethash 3 emacsvox-agent-shell--permission-action-cache))))))))
 
 (ert-deftest emacsvox-agent-shell-permission-initial-input ()
   "Distinguish focused requests without reading arbitrary input or repeating it."
@@ -14412,6 +15187,213 @@ win-hybrid-ss.exe
         (should (string-match-p "Permission request.*[Rr]eview" (car speech)))
         (should (string-match-p "Answer needed.*C-c q" (cadr speech)))
         (should-not (string-match-p "aaaaa" (car speech)))))))
+
+(defun emacsvox-agent-shell-test--word-question (slot words)
+  "Render a real question with WORDS in SLOT."
+  (let* ((request (emacsvox-agent-shell-test--question-request))
+         (params (map-elt request 'params))
+         (fields (map-nested-elt params '(requestedSchema properties)))
+         (dest (map-elt fields 'destination)))
+    (pcase slot
+      ('prompt (setf (map-elt params 'message) words))
+      ('heading (setf (map-elt dest 'title) words))
+      ('description
+       (setf (map-elt dest 'description) words
+             (map-elt fields 'destination) dest))
+      ('option (setf (map-elt (aref (map-elt dest 'oneOf) 0) 'title) words))
+      ('toggle (setf (map-elt (map-elt fields 'backup) 'title) words)))
+    (agent-shell--on-request :state agent-shell--state :acp-request request)))
+
+(defun emacsvox-agent-shell-test--read-marked-question (slot)
+  "Jump to SLOT or use Tab to read its control, checking speech and records."
+  (emacsvox-agent-shell-test--check-response-marks
+   (lambda ()
+     (interactive)
+     (if (eq slot 'prompt)
+         (call-interactively #'emacsvox-agent-shell-jump-to-pending-question)
+       (if (eq slot 'toggle)
+           (emacsvox-agent-shell-test--question-goto 'toggle "backup")
+         (emacsvox-agent-shell-test--question-goto 'select "destination" "local"))
+       (backward-char)
+       (call-interactively #'agent-shell-elicitation-next-field)))))
+
+(ert-deftest emacsvox-agent-shell-questions-keep-marks-after-expiry ()
+  "Read supplied marks in the prompt, controls and expired form."
+  (require 'emacsvox-test-speech)
+  (dolist (slot '(prompt description heading option toggle))
+    (emacsvox-agent-shell-test--with-question
+      (let ((voice-lock-mode t))
+        (emacsvox-agent-shell-test--word-question
+         slot (emacsvox-agent-shell-test--marked-event-text))
+        (let ((wire (emacsvox-agent-shell-test--read-marked-question slot)))
+          (should (= 2 (length (split-string wire "Apple"))))
+          (unless (eq slot 'prompt)
+            (should (string-search (if (eq slot 'toggle) "unchecked" "unselected") wire))
+            (setf (map-elt agent-shell--state :elicitations) nil)
+            (setq wire (emacsvox-agent-shell-test--read-marked-question slot))
+            (should (string-search "Question expired" wire))
+            (should (= 2 (length (split-string wire "Apple"))))))))))
+
+(ert-deftest emacsvox-agent-shell-question-reads-current-marks ()
+  "Read overlays added after rendering, without changing the form."
+  (require 'emacsvox-test-speech)
+  (dolist (slot '(prompt description heading option toggle))
+    (emacsvox-agent-shell-test--with-question
+      (let ((voice-lock-mode t)
+            (words "Apple Pears Muted Mask Fern Lime"))
+        (emacsvox-agent-shell-test--word-question slot words)
+        (emacsvox-agent-shell-test--mark-words)
+        (emacsvox-agent-shell-test--read-marked-question slot)
+        (unless (eq slot 'prompt)
+          (should (equal (map-nested-elt (cadr (emacsvox-agent-shell--question-at-point))
+                                         '(:values "destination")) "remote"))
+          (setf (map-elt agent-shell--state :elicitations) nil)
+          (should (string-search "Question expired"
+                                 (emacsvox-agent-shell-test--read-marked-question slot))))))))
+
+(ert-deftest emacsvox-agent-shell-question-reads-marked-answer-at-its-own-control ()
+  "Do not borrow the visibility or masks of identical text in another field."
+  (require 'emacsvox-test-speech)
+  (emacsvox-agent-shell-test--with-question
+    (let ((voice-lock-mode t)
+          (words "Apple Pears Muted Mask Fern Lime"))
+      (emacsvox-agent-shell-test--word-question 'option words)
+      (emacsvox-agent-shell-test--question-goto 'read "note")
+      (cl-letf (((symbol-function 'agent-shell-elicitation--read-value) (lambda (&rest _) words)))
+        (call-interactively #'agent-shell-elicitation-act))
+      (save-restriction
+        (narrow-to-region (line-beginning-position) (line-end-position))
+        (emacsvox-agent-shell-test--mark-words))
+      (emacsvox-agent-shell-test--question-goto 'read "note")
+      (backward-char)
+      (emacsvox-agent-shell-test--check-response-marks
+       (lambda () (interactive) (call-interactively #'agent-shell-elicitation-next-field)))
+      (emacsvox-agent-shell-test--question-goto 'select "destination" "local")
+      (backward-char)
+      (let ((out (emacsvox-test--command-output #'agent-shell-elicitation-next-field)))
+        (should (string-search words (car out))))
+      (should (equal (map-nested-elt (cadr (emacsvox-agent-shell--question-at-point))
+                                     '(:values "note")) words)))))
+
+(ert-deftest emacsvox-agent-shell-question-redraw-preserves-unchanged-fields ()
+  "Check speech and the outgoing data after Return inserts a preview."
+  (require 'emacsvox-test-speech)
+  (dolist (slot '(prompt description option toggle))
+    (emacsvox-agent-shell-test--with-question
+      (let* ((voice-lock-mode t)
+             (words "Apple Pears Muted Mask Fern Lime")
+             (act (lambda () (interactive) (call-interactively #'agent-shell-elicitation-act))))
+        (emacsvox-agent-shell-test--word-question slot words)
+        (emacsvox-agent-shell-test--mark-words)
+        (emacsvox-agent-shell-test--question-goto 'select "destination" "local")
+        (let* ((out (emacsvox-test--command-output act))
+               (wire (car out)))
+          (when (eq slot 'option)
+            (emacsvox-test--check-live-only out "Pears")
+            (should (string-search "hidden password" wire))
+            (should-not (string-match-p "Mask\\|Muted" wire)))
+          (should (string-search "Keep files on this machine" wire)))
+        (should (equal (map-nested-elt (cadr (emacsvox-agent-shell--question-at-point))
+                                       '(:values "destination")) "local"))
+        (save-excursion
+          (goto-char (point-min))
+          (search-forward words)
+          (search-backward "Fern")
+          (should-not (invisible-p (point)))
+          ;; Reapply just this fold.  The other marks must survive the redraw.
+          (overlay-put (make-overlay (point) (+ 4 (point))) 'invisible t))
+        (emacsvox-agent-shell-test--read-marked-question slot)))))
+
+(ert-deftest emacsvox-agent-shell-question-redraw-keeps-new-answer-distinct ()
+  "Editing an answer must not transfer old masks onto different text."
+  (require 'emacsvox-test-speech)
+  (emacsvox-agent-shell-test--with-question
+    (let ((voice-lock-mode t)
+          (value "Apple Pears Muted Mask Fern Lime"))
+      (emacsvox-agent-shell-test--word-question 'prompt "Pick")
+      (emacsvox-agent-shell-test--question-goto 'read "note")
+      (cl-letf (((symbol-function 'agent-shell-elicitation--read-value)
+                 (lambda (&rest _) value)))
+        (call-interactively #'agent-shell-elicitation-act)
+        (emacsvox-agent-shell-test--mark-words)
+        (setq value "Apple Pears Muted Mint Fern Lime")
+        (let ((out (emacsvox-test--command-output #'agent-shell-elicitation-act)))
+          (should (string-search value (car out)))
+          (should (string-search "Pears" (prin1-to-string (cdr out)))))))))
+
+(ert-deftest emacsvox-agent-shell-question-submission-protects-the-rendered-summary ()
+  "Keep marks in the summary while sending the original answer."
+  (require 'emacsvox-test-speech)
+  (dolist (slot '(prompt heading option toggle read))
+    (emacsvox-agent-shell-test--with-question
+      (let* ((voice-lock-mode t)
+             (words "Apple Pears Muted Mask Fern Lime")
+             (note (if (eq slot 'read) words "Yes"))
+             response)
+        (emacsvox-agent-shell-test--word-question slot words)
+        (emacsvox-agent-shell-test--question-goto 'select "destination" "local")
+        (call-interactively #'agent-shell-elicitation-act)
+        (emacsvox-agent-shell-test--question-goto 'toggle "backup")
+        (call-interactively #'agent-shell-elicitation-act)
+        (emacsvox-agent-shell-test--question-goto 'read "note")
+        (cl-letf (((symbol-function 'agent-shell-elicitation--read-value) (lambda (&rest _) note)))
+          (call-interactively #'agent-shell-elicitation-act))
+        (emacsvox-agent-shell-test--mark-words)
+        (emacsvox-agent-shell-test--question-goto 'submit)
+        (cl-letf (((symbol-function 'acp-send-response)
+                   (lambda (&rest args) (setq response (plist-get args :response)))))
+          (call-interactively #'agent-shell-elicitation-act))
+        (should (equal (map-elt response :request-id) 123))
+        (should (equal (map-nested-elt response '(:result action)) "accept"))
+        (let ((content (map-nested-elt response '(:result content))))
+          (should (equal (map-elt content 'destination) "local"))
+          (should (eq (map-elt content 'backup) t))
+          (should (equal-including-properties (map-elt content 'note) note))
+          (should-not (text-properties-at 6 words)))
+        (goto-char (point-min))
+        (search-forward words)
+        (search-backward "Fern")
+        (should-not (invisible-p (point)))
+        (overlay-put (make-overlay (point) (+ 4 (point))) 'invisible t)
+        (emacsvox-agent-shell-test--check-response-marks #'emacsvox-speak-line)))))
+
+(ert-deftest emacsvox-agent-shell-header-and-status-preserve-speech-marks ()
+  "Keep protection through brief focus, full review and notifications."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(brief full agent model project session label rename-error))
+    (emacsvox-agent-shell-test--with-question
+      (let ((words (emacsvox-agent-shell-test--marked-event-text))
+            (voice-lock-mode t)
+            (agent-shell-show-session-id t)
+            (header-line-format " ")
+            request)
+        (setf (map-elt (map-elt agent-shell--state :agent-config) :buffer-name)
+              (if (eq kind 'agent) words "Clerk")
+              (map-elt (map-elt agent-shell--state :session) :title)
+              (if (memq kind '(brief full)) words "New task"))
+        (when (eq kind 'session)
+          (setf (map-elt (map-elt agent-shell--state :session) :id) words))
+        (map-put! agent-shell--state :base-buffer-name (if (eq kind 'label) words "Clerk<2>"))
+        (map-put! agent-shell--state :supports-session-set-title t)
+        (cl-letf (((symbol-function 'agent-shell--project-name)
+                   (lambda () (if (eq kind 'project) words "Example")))
+                  ((symbol-function 'agent-shell-get-model-name)
+                   (lambda (_) (if (eq kind 'model) words "Local")))
+                  ((symbol-function 'read-string) (lambda (&rest _) "New title"))
+                  ((symbol-function 'acp-send-request) (lambda (&rest args) (setq request args))))
+          (emacsvox-agent-shell-test--check-response-marks
+           (lambda ()
+             (interactive)
+             (let ((tts-notify-process tts-speaker-process))
+               (pcase kind
+                 ('brief (call-interactively #'emacsvox-speak-header-line))
+                 ('label
+                  (cl-letf (((symbol-function 'emacsvox-agent-shell--session-focused-p) #'ignore))
+                    (emacsvox-agent-shell--notify-event "Done." '(:role agent-session))))
+                 ('rename-error
+                  (call-interactively #'agent-shell-rename-session)
+                  (funcall (plist-get request :on-failure) (list (cons 'message words)) nil))
+                 (_ (call-interactively #'emacsvox-agent-shell-speak-header)))))))))))
 
 (ert-deftest emacsvox-agent-shell-jump-to-pending-question ()
   "Skip settled forms, preserve the draft, and speak once for each jump."
@@ -15196,6 +16178,74 @@ win-hybrid-ss.exe
             (should-not (seq-some (lambda (text) (string-match-p "indentation\\|List ended" text))
                                   (emacsvox-agent-shell-test--question-speech events)))))))))
 
+(ert-deftest emacsvox-agent-shell-copy-elements-keep-marks-after-rendering ()
+  "Review copied code, quotations, cells and links after a real filter."
+  (require 'emacsvox-test-speech)
+  (let ((words "Apple Pears Muted Mask Fern Lime")
+        (url "https://example.invalid/Plum"))
+    (dolist (case '(code quote table link markdown))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq major-mode 'agent-shell-mode)
+          (use-local-map agent-shell-mode-map)
+          (insert
+           (pcase case
+             ('code (concat "```sh\n" words "\n```\n"))
+             ('quote (concat "> " words "\n> **Rose** and more\n"))
+             ('table (concat "| Name | Fruit |\n|---|---|\n| Summer | " words " |\n"))
+             ('link (format "[%s](%s)\n" words url))
+             ('markdown (concat words " **Rose**\n"))))
+          (agent-shell-markdown-replace-markup :complete t)
+          (emacsvox-agent-shell-test--mark-words)
+          (goto-char (point-min))
+          (search-forward "Pears")
+          (backward-char)
+          (dolist (command
+                   (pcase case
+                     ('code (list 'emacsvox-agent-shell-copy-source-block
+                                  (emacsvox-agent-shell--source-block-copy-command)
+                                  'agent-shell-copy-dwim))
+                     ('quote '(agent-shell-markdown-copy-blockquote-at-point agent-shell-copy-dwim))
+                     ('table '(agent-shell-markdown-copy-table-cell-at-point agent-shell-copy-dwim))
+                     ('link '(agent-shell-copy-link-url-at-point agent-shell-copy-dwim))
+                     ('markdown '(agent-shell-copy-as-markdown))))
+            (dolist (decline '(nil t))
+              (let* ((emacsvox-speak-messages nil) (select-active-regions nil)
+                     (transient-mark-mode t)
+                     (kill-ring (list "Older")) (kill-ring-yank-pointer kill-ring)
+                     (interprogram-cut-function nil) (interprogram-paste-function nil)
+                     (calls 0)
+                     (kill-transform-function
+                      (lambda (text)
+                        (cl-incf calls)
+                        (unless decline (substring-no-properties text)))))
+                (when (eq case 'markdown)
+                  (goto-char (point-min))
+                  (push-mark (point-max) t t))
+                (let* ((out (emacsvox-test--command-output command)) (wire (car out)))
+                  (should (= calls 1))
+                  (should (= (length (cadr out)) 1))
+                  (cond
+                   (decline
+                    (should (equal kill-ring '("Older")))
+                    (should (string-search "Nothing copied" wire))
+                    (should-not (string-search "yank-object" wire)))
+                   ((eq case 'link)
+                    (should (equal (car kill-ring) url))
+                    (should (string-search "hidden password" wire))
+                    (should-not (string-search "Plum" (prin1-to-string out))))
+                   (t
+                    (should (string-search words (car kill-ring)))
+                    (when (memq case '(quote markdown))
+                      (should (string-search "**Rose**" (car kill-ring))))
+                    (let* ((review (emacsvox-test--command-output #'emacsvox-speak-current-kill))
+                           (spoken (car review)))
+                      (should (string-search "Apple" spoken))
+                      (emacsvox-test--check-live-only review "Pears")
+                      (should (string-search "hidden password" spoken))
+                      (should-not (string-search "Mask" spoken))))))))))))))
+
 (ert-deftest emacsvox-agent-shell-copy-region-and-element-feedback ()
   "Contextual copy confirms an element once and leaves region feedback intact."
   (require 'emacsvox-advice)
@@ -15308,6 +16358,117 @@ win-hybrid-ss.exe
                            ('expired nil)))))))))
 
 (when (fboundp 'agent-shell-list-buffers)
+  (defun emacsvox-agent-shell-test--with-shell-list (title check)
+    "Run CHECK with a live two-row session list and TITLE on the first shell."
+    (save-window-excursion
+      (let* ((agent-shell-buffer-list--buffer-name (generate-new-buffer-name " *test shells*"))
+             (agent-shell-show-config-icons nil)
+             (first (generate-new-buffer "Claude @ alpha"))
+             (second (generate-new-buffer "Claude @ beta"))
+             (shells (list first second)))
+        (unwind-protect
+            (cl-letf (((symbol-function 'agent-shell-buffers)
+                       (lambda () (seq-filter #'buffer-live-p shells)))
+                      ((symbol-function 'agent-shell-status) (lambda (&rest _) 'ready)))
+              (dolist (shell shells)
+                (with-current-buffer shell
+                  (setq major-mode 'agent-shell-mode)
+                  (setq-local shell-maker--config '((:name . "test"))
+                              agent-shell--state
+                              (agent-shell--make-state
+                               :buffer shell :agent-config '((:buffer-name . "Claude")
+                                                             (:identifier . claude))))
+                  (setf (map-elt (map-elt agent-shell--state :session) :title)
+                        (if (eq shell first) title "Second task"))))
+              (funcall check first second))
+          (when-let* ((buffer (get-buffer agent-shell-buffer-list--buffer-name)))
+            (kill-buffer buffer))
+          (mapc #'kill-buffer shells)))))
+
+  (ert-deftest emacsvox-agent-shell-buffer-list-keeps-title-marks ()
+    "Read printed marks on opening, row review and marking, even with an icon."
+    (require 'emacsvox-test-speech)
+    (dolist (source '(supplied printed))
+      (let ((voice-lock-mode t)
+            (words (emacsvox-agent-shell-test--marked-event-text)))
+        (emacsvox-agent-shell-test--with-shell-list
+         (if (eq source 'printed) (substring-no-properties words) words)
+         (lambda (first second)
+           (let ((agent-shell-show-config-icons (eq source 'printed)))
+             (cl-letf (((symbol-function 'agent-shell--config-icon) (lambda (&rest _) "*")))
+               (if (eq source 'supplied)
+                   (emacsvox-agent-shell-test--check-response-marks #'agent-shell-list-buffers)
+                 (call-interactively #'agent-shell-list-buffers)
+                 (emacsvox-agent-shell-test--mark-words)))
+             (setq-local voice-lock-mode t)
+             (dolist (key '("." "m" "<up>"))
+               (let ((wire (emacsvox-agent-shell-test--check-response-marks
+                            (lambda () (interactive) (execute-kbd-macro (kbd key))))))
+                 (should (string-search "alpha" wire))
+                 (should (string-search "ready" wire))
+                 (when (equal key "m")
+                   (should (string-search "Marked" wire))
+                   (should (eq (tabulated-list-get-id) second)))))
+             (should (equal agent-shell-buffer-list--marked (list first)))))))))
+
+  (ert-deftest emacsvox-agent-shell-buffer-list-refresh-follows-the-session ()
+    "Protect the same shell through sorting and refresh, even with equal titles."
+    (require 'emacsvox-test-speech)
+    (let ((words "Apple Pears Muted Mask Fern Lime"))
+      (emacsvox-agent-shell-test--with-shell-list
+       words
+       (lambda (first second)
+         (with-current-buffer second
+           (setf (map-elt (map-elt agent-shell--state :session) :title) words))
+         (call-interactively #'agent-shell-list-buffers)
+         (setq-local voice-lock-mode t)
+         (save-restriction
+           (narrow-to-region (line-beginning-position) (line-end-position))
+           (emacsvox-agent-shell-test--mark-words))
+         (setq tabulated-list-sort-key '("Name" . t))
+         (let* ((out (emacsvox-test--command-output #'revert-buffer))
+                (wire (car out)))
+           (should (eq (tabulated-list-get-id) first))
+           (should (= 2 (line-number-at-pos)))
+           (emacsvox-test--check-live-only out "Pears")
+           (should (string-search "hidden password" wire))
+           (should (string-search "Fern" wire))
+           (should-not (string-match-p "Mask\\|Muted" wire)))
+         (call-interactively #'agent-shell-buffer-list-toggle-marks)
+         (let ((read-row (lambda () (interactive) (execute-kbd-macro "."))))
+           (should (string-search "hidden password" (car (emacsvox-test--command-output read-row))))
+           (goto-char (point-min))
+           (should (eq (tabulated-list-get-id) second))
+           (should (string-search words (car (emacsvox-test--command-output read-row))))
+           (with-current-buffer first
+             (setf (map-elt (map-elt agent-shell--state :session) :title)
+                   "Apple Pears Muted Mint Fern Lime"))
+           (agent-shell-buffer-list--refresh)
+           (goto-char (point-min))
+           (forward-line)
+           (should (string-search "Muted Mint" (car (emacsvox-test--command-output read-row)))))))))
+
+  (ert-deftest emacsvox-agent-shell-buffer-list-protects-title-in-full-name ()
+    "Check the title when it joins and leaves the full buffer name."
+    (require 'emacsvox-test-speech)
+    (let ((words "Apple Pears Muted Mask Fern Lime"))
+      (emacsvox-agent-shell-test--with-shell-list
+       words
+       (lambda (first _second)
+         (with-current-buffer first
+           (map-put! agent-shell--state :base-buffer-name "Claude @ alpha")
+           (rename-buffer (concat "Claude @ alpha: " words) t))
+         (call-interactively #'agent-shell-list-buffers)
+         (setq-local voice-lock-mode t)
+         (emacsvox-agent-shell-test--mark-words)
+         (dotimes (_ 2)
+           (let* ((out (emacsvox-test--command-output #'agent-shell-buffer-list-toggle-full-names))
+                  (wire (car out)))
+             (emacsvox-test--check-live-only out "Pears")
+             (should (string-search "hidden password" wire))
+             (should-not (string-match-p "Mask\\|Muted" wire))
+             (should (eq (tabulated-list-get-id) first))))))))
+
   (ert-deftest emacsvox-agent-shell-buffer-list-actions ()
     "Read the affected session and preserve native actions across refreshes."
     (save-window-excursion

@@ -86,6 +86,9 @@ starting an independent SoX process."
 (declare-function ein:cell-input-pos-max "ein-cell" (cell))
 (declare-function ein:worksheet-get-current-cell
                   "ein-worksheet" (&rest --cl-rest--))
+(declare-function ein:worksheet-get-cells "ein-worksheet" (worksheet))
+(declare-function emacsvox-speak--present-source-line "emacsvox-speak")
+(defvar emacsvox--message-presenter)
 
 (defun emacsvox-ein-enable-aural-context ()
   "Identify the current EIN buffer to Aural Presentation."
@@ -166,7 +169,7 @@ starting an independent SoX process."
   "Return a concise summary of the current EIN buffer."
   (format
    "%s, %s"
-   (buffer-name)
+   (emacsvox-aural--spoken-buffer-name)
    (downcase (format-mode-line mode-name))))
 
 (defun emacsvox-ein--submit-message (text facts)
@@ -212,9 +215,45 @@ starting an independent SoX process."
     :notebook-action target)
    'navigation))
 
-(emacsvox-ein--register-after-group
- '(ein:tb-jump-to-source-at-point-command ein:tb-next-item ein:tb-prev-item)
- #'emacsvox-ein--line-movement-feedback)
+(defun emacsvox-ein--trace-file (original file line select)
+  "Read the window where ORIGINAL showed FILE at LINE.
+With SELECT, follow the jump.  Otherwise leave focus in the traceback."
+  (if (not (ems-interactive-p 'ein:tb-jump-to-source-at-point-command))
+      (funcall original file line select)
+    (prog1 (funcall original file line select)
+      (when-let* ((source (get-file-buffer file)))
+        (catch 'found
+          (dolist (window (if select (list (selected-window))
+                            (get-buffer-window-list source)))
+            (when (eq (window-buffer window) source)
+              (with-selected-window window
+                (when (= (line-number-at-pos) line)
+                  (emacsvox-speak--present-source-line 'ein (not select))
+                  (throw 'found t))))))))))
+
+(push '(ein:tb-jtsap--local :around emacsvox-ein--trace-file) emacsvox-ein--advice)
+
+(defun emacsvox-ein--move (target original &rest args)
+  "Read the line reached by TARGET through ORIGINAL with ARGS.
+File previews and delegated Xref commands have their own feedback."
+  (let ((source (current-buffer)) (start (point))
+        (xref (pcase target
+                ('ein:pytools-jump-to-source-command
+                 (if (car args) 'xref-find-definitions-other-window 'xref-find-definitions))
+                ('ein:pytools-jump-back-command 'xref-go-back))))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target)
+                 (or (not (eq source (current-buffer))) (/= start (point)))
+                 (not (and xref (advice-member-p 'emacsvox xref))))
+        (if (eq target 'ein:tb-jump-to-source-at-point-command)
+            (emacsvox-speak--present-source-line 'ein)
+          (emacsvox-ein--line-movement-feedback target))))))
+
+(dolist (target '(ein:tb-jump-to-source-at-point-command ein:tb-next-item ein:tb-prev-item
+                  ein:pytools-jump-back-command ein:pytools-jump-to-source-command
+                  ein:notebooklist-prev-item ein:notebooklist-next-item))
+  (push (list target :around (apply-partially #'emacsvox-ein--move target))
+        emacsvox-ein--advice))
 
 (defun emacsvox-ein--open-line-feedback (_target &rest _)
   "Speak the current line after opening an EIN view."
@@ -222,24 +261,14 @@ starting an independent SoX process."
    '(:role notebook :events (object-changed) :notebook-action opened)
    'state-change))
 
-(emacsvox-ein--register-after-group
- '(ein:tb-show-km)
- #'emacsvox-ein--open-line-feedback)
-
-(defun emacsvox-ein--source-movement-feedback (target &rest _)
-  "Speak after moving between EIN source locations."
-  (emacsvox-ein--line-movement-feedback target))
-
-(emacsvox-ein--register-after-group
- '(ein:pytools-jump-back-command ein:pytools-jump-to-source-command)
- #'emacsvox-ein--source-movement-feedback)
+(emacsvox-ein--register-after-group '(ein:tb-show) #'emacsvox-ein--open-line-feedback)
 
 (defun emacsvox-ein--delete-feedback (target &rest _)
   "Speak after deleting EIN cell content."
   (let ((description
          (pcase target
-           ('ein:worksheet-clear-all-output-km "Cleared all cell output")
-           ('ein:worksheet-clear-output-km "Cleared cell output")
+           ('ein:worksheet-clear-all-output "Cleared all cell output")
+           ('ein:worksheet-clear-output "Cleared cell output")
            (_ nil))))
     (if description
         (emacsvox-ein--submit-message
@@ -256,47 +285,90 @@ starting an independent SoX process."
           :events (object-changed)
           :notebook-cell-action removed))))))
 
-(emacsvox-ein--register-after-group
- '(ein:worksheet-clear-all-output-km ein:worksheet-delete-cell
-   ein:worksheet-clear-output-km ein:worksheet-kill-cell-km)
- #'emacsvox-ein--delete-feedback)
+(defvar emacsvox-ein--execution nil
+  "Report the first cell request sent for an interactive worksheet command.")
 
-(defun emacsvox-ein--execute-feedback (target &rest _)
-  "Report that the asynchronous EIN execution requested by TARGET started."
-  (emacsvox-ein--submit-message
-   (if (eq target 'ein:worksheet-execute-all-cells)
-       "Notebook execution started. Press C-c . to hear results."
-     "Cell execution started. Press C-c . to hear results.")
-   (list
-    :role 'code-operation
-    :events '(operation-started)
-    :code-operation-kind target)))
+(defun emacsvox-ein--execute (target original ws &rest args)
+  "Report a submission by TARGET in WS once, even after reconnection.
+ORIGINAL takes WS and ARGS.  Stepping over Markdown may just move point."
+  (if (not (ems-interactive-p target))
+      (apply original ws args)
+    (let* ((source (current-buffer))
+           (start (point))
+           (multiple (or (memq target '(ein:worksheet-execute-all-cells
+                                        ein:worksheet-execute-all-cells-above
+                                        ein:worksheet-execute-all-cells-below))
+                         (and (eq target 'ein:worksheet-execute-cell) (cadr args))))
+           reported
+           (emacsvox-ein--execution
+            (lambda ()
+              (unless reported
+                (setq reported t)
+                (when (and (buffer-live-p source)
+                           (or (eq source (current-buffer)) (get-buffer-window source)))
+                  (with-current-buffer source
+                    (emacsvox-ein--submit-message
+                     (if multiple "Notebook execution started" "Cell execution started")
+                     (list :role 'code-operation :events '(operation-started)
+                           :code-operation-kind target))))))))
+      (prog1 (apply original ws args)
+        (when (and (not reported) (/= start (point))
+                   (memq target '(ein:worksheet-execute-cell-and-goto-next
+                                  ein:worksheet-execute-cell-and-insert-below)))
+          (emacsvox-ein--submit-cell nil 'navigation '(focus-entered)))))))
 
-(emacsvox-ein--register-after-group
- '(ein:worksheet-execute-all-cells
-   ein:worksheet-execute-cell-and-insert-below
-   ein:worksheet-execute-cell-and-insert-below-km
-   ein:worksheet-execute-cell-and-goto-next-km
-   ein:worksheet-execute-cell-and-goto-next
-   ein:worksheet-execute-cell ein:worksheet-execute-cell-km)
- #'emacsvox-ein--execute-feedback)
+(defun emacsvox-ein--when-ready (original kernel callback)
+  "Keep the current execution report with CALLBACK until KERNEL is ready."
+  (if-let* ((report emacsvox-ein--execution))
+      (funcall original kernel
+               (lambda (ready)
+                 (let ((emacsvox-ein--execution report))
+                   (emacsvox-ein--command callback ready))))
+    (funcall original kernel callback)))
 
-(defun emacsvox-ein--cell-movement-feedback (_target &rest _)
-  "Speak the current EIN cell after navigation."
-  (emacsvox-ein--submit-cell nil 'navigation '(focus-entered)))
+(defun emacsvox-ein--request (id)
+  "Report a cell request only after EIN returns its message ID."
+  (when (and emacsvox-ein--execution (stringp id) (not (string-empty-p id)))
+    ;; An announcement must not prevent EIN from recording the change or
+    ;; dispatching the remaining cells in a batch.
+    (condition-case err
+        (funcall emacsvox-ein--execution)
+      (error
+       (emacsvox-aural-diagnostic-log-event
+        'notebook-feedback-error :condition (car err)))))
+  id)
 
-(emacsvox-ein--register-after-group
- '(ein:worksheet-goto-next-input-km ein:worksheet-goto-prev-input-km
-   ein:worksheet-goto-next-input ein:worksheet-goto-prev-input)
- #'emacsvox-ein--cell-movement-feedback)
+(dolist (target '(ein:worksheet-execute-all-cells ein:worksheet-execute-all-cells-above
+                  ein:worksheet-execute-all-cells-below ein:worksheet-execute-cell
+                  ein:worksheet-execute-cell-and-insert-below
+                  ein:worksheet-execute-cell-and-goto-next))
+  (push (list target :around (apply-partially #'emacsvox-ein--execute target))
+        emacsvox-ein--advice))
+
+(push '(ein:kernel-when-ready :around emacsvox-ein--when-ready) emacsvox-ein--advice)
+(push '(ein:cell-execute :filter-return emacsvox-ein--request) emacsvox-ein--advice)
+
+;; EIN key wrappers invoke the worksheet command interactively and catch
+;; errors.  Speak at the worksheet command, where success is observable.
+(defun emacsvox-ein--goto (target original &rest args)
+  "Read the input reached by interactive TARGET through ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((start (point)))
+      (prog1 (apply original args)
+        (unless (= start (point))
+          (emacsvox-ein--submit-cell nil 'navigation '(focus-entered)))))))
+
+(dolist (target '(ein:worksheet-goto-next-input ein:worksheet-goto-prev-input))
+  (push (list target :around (apply-partially #'emacsvox-ein--goto target))
+        emacsvox-ein--advice))
 
 (defun emacsvox-ein--insert-feedback (_target &rest _)
   "Speak after inserting an EIN cell."
   (emacsvox-ein--submit-cell 'inserted 'edit '(object-changed)))
 
 (emacsvox-ein--register-after-group
- '(ein:worksheet-insert-cell-above ein:worksheet-insert-cell-below
-   ein:worksheet-insert-cell-above-km ein:worksheet-insert-cell-below-km)
+ '(ein:worksheet-insert-cell-above ein:worksheet-insert-cell-below)
  #'emacsvox-ein--insert-feedback)
 
 (emacsvox-ein--register-after-group
@@ -326,51 +398,74 @@ starting an independent SoX process."
       :notebook-cell-action 'type-changed))))
 
 (emacsvox-ein--register-after-group
- '(ein:worksheet-toggle-cell-type ein:worksheet-change-cell-type-km)
+ '(ein:worksheet-toggle-cell-type ein:worksheet-change-cell-type)
  #'emacsvox-ein--cell-type-feedback)
 
-(defun emacsvox-ein--move-cell-feedback (target &rest _)
-  "Report the direction of the cell movement requested by TARGET."
-  (emacsvox-ein--submit-message
-   (if (eq target 'ein:worksheet-move-cell-up-km)
-       "Moved cell up"
-     "Moved cell down")
-   '(:role notebook-cell
-     :events (object-changed)
-     :notebook-cell-action moved)))
+(defun emacsvox-ein--change-cells (target original ws &rest args)
+  "Report the change to WS made by TARGET running ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original ws args)
+    (let ((before (buffer-chars-modified-tick)))
+      (prog1 (apply original ws args)
+        (unless (= before (buffer-chars-modified-tick))
+          (cond
+           ((eq target 'ein:worksheet-merge-cell)
+            (emacsvox-ein--submit-cell 'merged 'edit '(object-changed)))
+           ((memq target '(ein:worksheet-delete-cell ein:worksheet-kill-cell))
+            (emacsvox-ein--delete-feedback target))
+           (t
+            (emacsvox-ein--submit-message
+             (if (eq target 'ein:worksheet-move-cell-up)
+                 "Moved cell up"
+               "Moved cell down")
+             '(:role notebook-cell :events (object-changed)
+               :notebook-cell-action moved)))))))))
 
-(emacsvox-ein--register-after-group
- '(ein:worksheet-move-cell-up-km ein:worksheet-move-cell-down-km)
- #'emacsvox-ein--move-cell-feedback)
+(dolist (target '(ein:worksheet-move-cell-up ein:worksheet-move-cell-down
+                  ein:worksheet-merge-cell ein:worksheet-delete-cell ein:worksheet-kill-cell))
+  (push (list target :around (apply-partially #'emacsvox-ein--change-cells target))
+        emacsvox-ein--advice))
 
-(defun emacsvox-ein--toggle-output-feedback (target &rest _)
-  "Report the visibility of the current EIN cell output."
-  (let* ((all (eq target 'ein:worksheet-set-output-visibility-all-km))
-         (cell (unless all (ein:worksheet-get-current-cell :noerror t)))
-         (slot 'collapsed))
-    ;; EIN defines the output state on code cells only.
-    (when (or all (and cell (slot-exists-p cell slot)))
-      (let ((collapsed (if all current-prefix-arg (slot-value cell slot))))
-        (emacsvox-ein--submit-message
-         (format "%s%s output"
-                 (if collapsed "Hid" "Showing")
-                 (if all " all cell" " cell"))
-         (list :role 'notebook-cell
-               :events '(visibility-changed)
-               :visibility (if collapsed 'folded 'expanded)))))))
+(defun emacsvox-ein--output-slot (cell name)
+  "Read NAME when the loaded EIN class defines it for CELL."
+  (and (slot-exists-p cell name) (slot-value cell name)))
 
-(emacsvox-ein--register-after-group
- '(ein:worksheet-toggle-output-km
-   ein:worksheet-set-output-visibility-all-km)
- #'emacsvox-ein--toggle-output-feedback)
+(defun emacsvox-ein--output (target original &rest args)
+  "Report only the existing output changed by TARGET running ORIGINAL with ARGS.
+EIN can redraw an empty output area or reset an input prompt on its own."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((all (memq target '(ein:worksheet-set-output-visibility-all
+                               ein:worksheet-clear-all-output)))
+           (clear (memq target '(ein:worksheet-clear-output ein:worksheet-clear-all-output)))
+           (cells (if all (ein:worksheet-get-cells (car args))
+                    (list (if clear (car args) (cadr args)))))
+           (before (cl-loop for cell in cells
+                            when (and (slot-exists-p cell 'collapsed)
+                                      (emacsvox-ein--output-slot cell 'outputs))
+                            collect (cons cell (emacsvox-ein--output-slot cell 'collapsed)))))
+      (prog1 (apply original args)
+        (if clear
+            (when (cl-some (lambda (pair)
+                             (null (emacsvox-ein--output-slot (car pair) 'outputs)))
+                           before)
+              (emacsvox-ein--delete-feedback target))
+          (when-let* ((change (cl-find-if
+                               (lambda (pair)
+                                 (not (eq (cdr pair)
+                                          (emacsvox-ein--output-slot (car pair) 'collapsed))))
+                               before)))
+            (let ((hidden (emacsvox-ein--output-slot (car change) 'collapsed)))
+              (emacsvox-ein--submit-message
+               (format "%s%s output" (if hidden "Hid" "Showing")
+                       (if all " all cell" " cell"))
+               (list :role 'notebook-cell :events '(visibility-changed)
+                     :visibility (if hidden 'folded 'expanded))))))))))
 
-(defun emacsvox-ein--merge-cell-feedback (_target &rest _)
-  "Speak after merging EIN cells."
-  (emacsvox-ein--submit-cell 'merged 'edit '(object-changed)))
-
-(emacsvox-ein--register-after-group
- '(ein:worksheet-merge-cell)
- #'emacsvox-ein--merge-cell-feedback)
+(dolist (target '(ein:worksheet-toggle-output ein:worksheet-set-output-visibility-all
+                  ein:worksheet-clear-output ein:worksheet-clear-all-output))
+  (push (list target :around (apply-partially #'emacsvox-ein--output target))
+        emacsvox-ein--advice))
 
 (defun emacsvox-ein--save-feedback (target &rest _)
   "Report that the asynchronous notebook save requested by TARGET started."
@@ -385,33 +480,28 @@ starting an independent SoX process."
  '(ein:notebook-save-to-command ein:notebook-save-notebook-command)
  #'emacsvox-ein--save-feedback)
 
-(defun emacsvox-ein--open-notebook-feedback (_target &rest _)
-  "Speak after opening an EIN notebook."
-  (emacsvox-aural-submit
-   (emacsvox-ein--buffer-summary)
-   :facts '(:role notebook :events (object-changed) :notebook-action opened)
-   :module 'ein
-   :occasion 'state-change))
+(defun emacsvox-ein--notebook (target original &rest args)
+  "Report the destination once TARGET has switched or closed a notebook."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((source (current-buffer)))
+      (prog1 (apply original args)
+        (if (eq target 'ein:notebook-close)
+            (unless (buffer-live-p source)
+              (with-current-buffer (window-buffer)
+                (emacsvox-aural-submit
+                 (format "Notebook closed. %s" (emacsvox-ein--buffer-summary))
+                 :facts '(:role notebook :events (object-changed) :notebook-action closed)
+                 :module 'ein :occasion 'state-change)))
+          (unless (eq source (current-buffer))
+            (emacsvox-aural-submit
+             (emacsvox-ein--buffer-summary)
+             :facts '(:role notebook :events (object-changed) :notebook-action opened)
+             :module 'ein :occasion 'state-change)))))))
 
-(emacsvox-ein--register-after-group
- '(ein:notebook-jump-to-opened-notebook)
- #'emacsvox-ein--open-notebook-feedback)
-
-(defun emacsvox-ein--close-notebook-feedback (_target &rest _)
-  "Speak after closing an EIN notebook."
-  (emacsvox-aural-submit
-   (format "Notebook closed. %s" (emacsvox-ein--buffer-summary))
-   :facts '(:role notebook :events (object-changed) :notebook-action closed)
-   :module 'ein
-   :occasion 'state-change))
-
-(emacsvox-ein--register-after-group
- '(ein:notebook-close-km)
- #'emacsvox-ein--close-notebook-feedback)
-
-(emacsvox-ein--register-after-group
- '(ein:notebooklist-prev-item ein:notebooklist-next-item)
- #'emacsvox-ein--line-movement-feedback)
+(dolist (target '(ein:notebook-jump-to-opened-notebook ein:notebook-close))
+  (push (list target :around (apply-partially #'emacsvox-ein--notebook target))
+        emacsvox-ein--advice))
 
 (defconst emacsvox-ein--removed-targets
   '(ein
@@ -427,13 +517,32 @@ starting an independent SoX process."
     ein:notebook-worksheet-open-prev ein:notebook-worksheet-open-prev-or-last)
   "Obsolete pre-nbformat-4 EIN worksheet-tab commands.")
 
+(defun emacsvox-ein--command (original &rest args)
+  "Run ORIGINAL with ARGS, leaving EIN's internal notices in Messages."
+  (let* ((outer emacsvox--message-presenter)
+         (source (current-buffer))
+         (emacsvox--message-presenter
+          (lambda (arguments result)
+            (or (equal (car arguments) "Accessing slot `%S' via obsolete initarg name `%S'")
+                ;; The key wrapper tries to restore the buffer just closed.
+                (and (not (buffer-live-p source))
+                     (equal arguments '("%s: %s" ein:notebook-close-km
+                                        "Selecting deleted buffer")))
+                (and outer (funcall outer arguments result))))))
+    (apply original args)))
+
+(push '(ein:notebook-close-km :around emacsvox-ein--command) emacsvox-ein--advice)
+
 (defun emacsvox-ein--install-advice ()
   "Install native advice for currently loaded EIN features."
   (dolist (entry emacsvox-ein--advice)
     (pcase-let ((`(,target ,where ,function) entry))
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
-        (advice-add target where function '((name . emacsvox)))))))
+        (advice-add target where function '((name . emacsvox)))
+        (when (and (commandp target) (not (eq function #'emacsvox-ein--command))
+                   (not (advice-member-p #'emacsvox-ein--command target)))
+          (advice-add target :around #'emacsvox-ein--command '((depth . -10))))))))
 
 (dolist (feature
          '(ein ein-notebook ein-notebooklist ein-pytools

@@ -428,9 +428,10 @@ buffer Voicification is used to indicate directories, marked files etc.
  -- Command: emacsvox-dired-show-file-type (&optional file
           deref-symlinks)
 
-     Displays type of current file by running command file.
-     Like Emacs’ built-in dired-show-file-type but allows user to customize
-     options passed to command ‘file’.
+     Report the type of FILE, following symlinks with a prefix DEREF-SYMLINKS.
+     In Dired, run the file program with ‘emacsvox-dired-file-cmd-options’.
+     In Virtual Dired, use the type recorded on the current row.  A saved
+     link identifies its target by name only.
 
      (fn &optional FILE DEREF-SYMLINKS)
 
@@ -439,21 +440,23 @@ buffer Voicification is used to indicate directories, marked files etc.
 
  -- Command: emacsvox-dired-speak-file-access-time
 
-     Speak access time  of the current file.
+     Speak the current file’s access time.
+     In Virtual Dired this requires a listing that shows access times.
 
 2.128.1.15 emacsvox-dired-speak-file-modification-time
 ......................................................
 
  -- Command: emacsvox-dired-speak-file-modification-time
 
-     Speak modification time  of the current file.
+     Speak the current file’s modification time.
+     In Virtual Dired this requires a listing that shows modification times.
 
 2.128.1.16 emacsvox-dired-speak-file-permissions
 ................................................
 
  -- Command: emacsvox-dired-speak-file-permissions
 
-     Speak the permissions of the current file.
+     Speak this file’s permissions, using the saved mode in Virtual Dired.
 
 2.128.1.17 emacsvox-dired-speak-file-size
 .........................................
@@ -461,8 +464,10 @@ buffer Voicification is used to indicate directories, marked files etc.
  -- Command: emacsvox-dired-speak-file-size
 
      Speak the size of the file at point in units such as kilobytes.
-     Press z again within half a second to hear the byte count.
+     Press z again within half a second for the byte count when available.
      For a directory, report disk usage measured by du in 1024-byte blocks.
+     In Virtual Dired, read the size printed on the row.  For a directory
+     this excludes its contents.
 
 2.128.1.18 emacsvox-dired-speak-header-line
 ...........................................
@@ -476,7 +481,7 @@ buffer Voicification is used to indicate directories, marked files etc.
 
  -- Command: emacsvox-dired-speak-symlink-target
 
-     Speaks the target of the symlink on the current line.
+     Speak the link target on this line, using the saved name in Virtual Dired.
 
 2.128.1.20 emacsvox-find-dired
 ..............................
@@ -1069,14 +1074,14 @@ select few for interactive use.
 
  -- Command: emacsvox-empv-yt-after
 
-     Youtube Search  from calendar -- add after:date-at-point..
+     Search YouTube for videos after the date at point in Calendar.
 
 2.148.4.27 emacsvox-empv-yt-before
 ..................................
 
  -- Command: emacsvox-empv-yt-before
 
-     Youtube Search  from calendar -- add before:date-at-point..
+     Search YouTube for videos before the date at point in Calendar.
 
 2.148.4.28 emacsvox-empv-yt-search
 ..................................
@@ -3306,9 +3311,10 @@ Infrequently used wizards archived for posterity.
  -- Command: emacsvox-clipfile-copy (start end &optional prompt)
      ‘C-e C-M-c’
 
-     Use file-based Emacsvox Clipboard --
-     dis a convenient way of sharing information between independent
-     Emacsvox sessions running on  different machines.
+     Copy the text from START to END to the Emacsvox clipboard file.
+     With a prefix argument PROMPT, choose a different file for this copy.
+     The file stores plain text for other sessions that share it.  If you
+     have unsaved edits in that file, the copy leaves them untouched.
 
      (fn START END &optional PROMPT)
 
@@ -3318,7 +3324,10 @@ Infrequently used wizards archived for posterity.
  -- Command: emacsvox-clipfile-paste (&optional paste-table)
      ‘C-e C-M-y’
 
-     Yank contents of the Emacsvox clipboard at point.
+     Insert the saved Emacsvox clipboard file at point.
+     Leave point after the inserted text and the mark at its start.
+     With a prefix argument PASTE-TABLE, insert the current session’s
+     table clipboard instead, using the destination mode’s markup.
 
      (fn &optional PASTE-TABLE)
 
@@ -4093,16 +4102,15 @@ e.g.  blog search are tbm=
 
  -- Command: emacsvox-google-extract-from-cache
 
-     Extract current  page from the Google cache.
+     Request the Google cache entry for the web link at point.
 
 2.191.1.2 emacsvox-google-knowledge-search
 ..........................................
 
  -- Command: emacsvox-google-knowledge-search (query &optional limit)
 
-     Perform a Google Knowledge Graph search.
-     Optional interactive prefix arg ‘limit’ prompts for number of
-     results, default is 1.
+     Search Google Knowledge Graph for QUERY, requesting up to LIMIT results.
+     The default is five.  With a prefix argument, prompt for the limit.
 
      (fn QUERY &optional LIMIT)
 
@@ -4125,14 +4133,14 @@ e.g.  blog search are tbm=
 
  -- Command: emacsvox-google-search-after
 
-     Google from calendar -- add after:date-at-point.
+     Search Google for results after the date at point in Calendar.
 
 2.191.1.6 emacsvox-google-search-before
 .......................................
 
  -- Command: emacsvox-google-search-before
 
-     Google from calendar -- add before:date-at-point.
+     Search Google for results before the date at point in Calendar.
 
 2.191.1.7 emacsvox-google-show-toolbelt
 .......................................
@@ -4160,7 +4168,7 @@ e.g.  blog search are tbm=
 
  -- Command: emacsvox-google-similar-to-this-page (url)
 
-     Ask Google to find documents similar to this one.
+     Ask Google to find web pages similar to URL.
 
      (fn URL)
 
@@ -4178,8 +4186,7 @@ e.g.  blog search are tbm=
      ‘C-. g l’
      ‘C-x @ s g l’
 
-     TTS line using network TTS.
-     Use default voice for buffer.
+     Read the current line with Google Network TTS in language LANG.
 
      (fn &optional LANG)
 
@@ -4190,8 +4197,7 @@ e.g.  blog search are tbm=
      ‘C-. g n’
      ‘C-x @ s g n’
 
-     TTS next line using network TTS.
-     Use default voice for buffer.
+     Read the next line containing a word with Google Network TTS.
 
 2.191.1.14 emacsvox-google-tts-previous-line
 ............................................
@@ -4200,8 +4206,7 @@ e.g.  blog search are tbm=
      ‘C-. g p’
      ‘C-x @ s g p’
 
-     TTS previous line using network TTS.
-     Use default voice for buffer.
+     Read the previous line containing a word with Google Network TTS.
 
 2.191.1.15 emacsvox-google-tts-region
 .....................................
@@ -4210,7 +4215,8 @@ e.g.  blog search are tbm=
      ‘C-. g r’
      ‘C-x @ s g r’
 
-     Speak region using Google Network TTS.
+     Speak the visible region from START to END using Google Network TTS.
+     With a prefix argument ASK-LANG, prompt for the language.
 
      (fn START END &optional ASK-LANG)
 
@@ -4221,9 +4227,9 @@ e.g.  blog search are tbm=
      ‘C-. g s’
      ‘C-x @ s g s’
 
-     Google Network TTS.
-     Optional interactive prefix arg ‘lang’ specifies  language identifier
-     which becomes buffer-local.
+     Start Google Network TTS for TEXT in language LANG and copy the URL.
+     With a prefix argument, ask for the language and use it in this buffer.
+     Stop before sending or copying a request that contains protected text.
 
      (fn TEXT &optional LANG)
 
@@ -4239,8 +4245,7 @@ e.g.  blog search are tbm=
 
  -- Command: emacsvox-google-who-links-to-this-page
 
-     Perform a google search to locate documents that link to the
-     current page.
+     Search Google for links to the current web page.
 
 2.191.1.19 emacsvox-google-yt-feed
 ..................................
@@ -4248,7 +4253,7 @@ e.g.  blog search are tbm=
  -- Command: emacsvox-google-yt-feed (url)
      ‘C-' y’
 
-     Turn YT Channel or Playlist url into an RSS feed and open it.
+     Open the YouTube channel or playlist feed for URL and copy its address.
 
      (fn URL)
 
@@ -4290,18 +4295,11 @@ File: emacsvox-reference.info,  Node: emacsvox-gridtext,  Next: emacsvox-gud,  P
 2.193 emacsvox-gridtext
 =======================
 
-Emacsvox's table browsing mode allows one to efficiently access content
-that is tabular in nature.  That module also provides functions for
-inferring table structure where possible.  Often, such structure is hard
-to infer automatically -but might be known to the user e.g.  treat
-columns 1 through 30 as one column of a table and so on.  This module
-allows the user to specify a conceptual grid that is "overlaid" on the
-region of text to turn it into a table for tabular browsing.  For now,
-elements of the grid are "one line" high -but that may change in the
-future if necessary.  This module is useful for browsing structured text
-files and the output from programs that tabulate their output.  It's
-also useful for handling multicolumn text.  The "grid" is specified as a
-list of (start end) tuples..
+Use Gridtext to browse fixed-width text as a table.  Select the rows,
+then give the character positions of the separators.  Count from one on
+each line.  For example, (4 11) skips characters 4 and 11 and creates
+three columns.  On a short line, the final value stays in its column and
+later cells are empty.
 
 2.193.1 Emacsvox-Gridtext Commands
 ----------------------------------
@@ -4312,7 +4310,10 @@ list of (start end) tuples..
  -- Command: emacsvox-gridtext-apply (start end grid)
      ‘C-e # a’
 
-     Apply grid to region.
+     Browse the region from START to END as a table using GRID.
+     Enter separator positions in increasing order, counting characters
+     from one on each line.  For example, (4 11) skips characters 4 and
+     11 and creates three columns.  Use () for a single column.
 
      (fn START END GRID)
 
@@ -4322,7 +4323,8 @@ list of (start end) tuples..
  -- Command: emacsvox-gridtext-load (file)
      ‘C-e # l’
 
-     Load saved grid settings.
+     Load grid settings from FILE.
+     Choose a file you trust.  This command loads it as Emacs Lisp.
 
      (fn FILE)
 

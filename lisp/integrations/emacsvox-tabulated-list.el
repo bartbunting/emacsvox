@@ -124,13 +124,43 @@
           (user-error "Cannot distinguish columns with the same heading"))
         (emacsvox-table-reader--index-at starts (point)))))))
 
+(defun emacsvox-tabulated-list--span (value column starts)
+  "Find the exact printed VALUE of COLUMN between cell STARTS.
+The standard printer keeps the full value under a display ellipsis.
+Exclude alignment spaces and never borrow a match in another cell."
+  (when (and (stringp value) (not (string-empty-p value)))
+    (let ((start (aref starts column))
+          (end (if (< (1+ column) (length starts))
+                   (aref starts (1+ column))
+                 (line-end-position)))
+          (case-fold-search nil))
+      (when (and start end (<= start end))
+        (save-match-data
+          (save-excursion
+            (goto-char start)
+            (when (search-forward value end t)
+              (cons (- (point) (length value)) (point)))))))))
+
+(defun emacsvox-tabulated-list--cell-text (text)
+  "Remove printer metadata from a fresh copy of the logical TEXT.
+The tooltip and entry can contain unmarked copies of private fields."
+  (remove-list-of-text-properties
+   0 (length text) '(display help-echo tabulated-list-entry tabulated-list-id) text)
+  text)
+
 (defun emacsvox-tabulated-list-speak-cell (&optional movement-icon)
   "Speak the current cell with optional MOVEMENT-ICON."
   (interactive)
   (let* ((entry (or (tabulated-list-get-entry) (user-error "No entry here")))
          (column (emacsvox-tabulated-list--column-at-point))
          (name (car (elt tabulated-list-format column)))
-         (value (emacsvox-tabulated-list--label (elt entry column))))
+         (label (emacsvox-tabulated-list--label (elt entry column)))
+         (span (emacsvox-tabulated-list--span
+                label column (emacsvox-tabulated-list--column-starts)))
+         (value (if span
+                    (emacsvox-tabulated-list--cell-text
+                     (emacsvox-aural-source-substring (car span) (cdr span)))
+                  label)))
     (when value
       (apply #'emacsvox-tabulated-list--submit-cell
              (if (called-interactively-p 'interactive) (concat name " " value) value)
@@ -209,7 +239,7 @@
 
 (defun emacsvox-tabulated-list--printed-table (titles)
   "Index visible printed entries using TITLES, without calling a producer."
-  (let (rows positions starts ends)
+  (let (rows positions starts ends spans)
     (catch 'unsupported
       (save-excursion
         (goto-char (point-min))
@@ -228,9 +258,14 @@
                 (push start starts)
                 (push end ends)
                 (push values rows)
+                (push (cl-loop for value in values for index from 0
+                               collect (emacsvox-tabulated-list--span value index cells))
+                      spans)
                 (push cells positions)))
             (goto-char end))))
       (append (list :column-titles titles
+                    :source-spans (vconcat (nreverse spans))
+                    :source-clean #'emacsvox-tabulated-list--cell-text
                     :starts (vconcat (nreverse starts)) :ends (vconcat (nreverse ends)))
               (emacsvox-table-reader--index-rows
                (cons (point-min) (point-max)) (nreverse rows) (vconcat (nreverse positions)))))))

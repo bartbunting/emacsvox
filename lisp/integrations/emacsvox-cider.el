@@ -35,7 +35,12 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
 (defvar cider-repl-use-pretty-printing)
+(defvar cider-repl-input-start-mark)
+(defvar cider-repl-input-history)
+(defvar cider-repl-history-pattern)
 
 ;;;  Map Faces:
 
@@ -78,6 +83,37 @@
 
 (defvar emacsvox-cider--advice nil
   "Current CIDER targets and their native advice functions.")
+
+(defun emacsvox-cider--input-start ()
+  "Return the start of accessible input in the current REPL."
+  (when (and (markerp cider-repl-input-start-mark)
+             (eq (marker-buffer cider-repl-input-start-mark) (current-buffer))
+             (<= (point-min) cider-repl-input-start-mark (point-max)))
+    (marker-position cider-repl-input-start-mark)))
+
+(defun emacsvox-cider--remember-input (text)
+  "Keep speech marks on TEXT in the in-memory history, including duplicates."
+  (when-let* ((entry (car cider-repl-input-history))
+              ((equal entry text))
+              (start (emacsvox-cider--input-start))
+              (copy (emacsvox--protect-choice-text entry start (point-max)))
+              ((not (eq entry copy))))
+    (setq cider-repl-input-history (cons copy (cdr cider-repl-input-history)))))
+
+(defun emacsvox-cider--history-pattern (pattern)
+  "Protect the input prefix in CIDER's history PATTERN."
+  (emacsvox--repl-history-pattern pattern cider-repl-history-pattern
+                                  (emacsvox-cider--input-start)))
+
+(defun emacsvox-cider--recall-prefix (args)
+  "Carry marks into CIDER's replacement ARGS."
+  (emacsvox--repl-recall-prefix args cider-repl-history-pattern
+                                (emacsvox-cider--input-start)))
+
+(dolist (entry '((cider-repl--add-to-input-history :after emacsvox-cider--remember-input)
+                 (cider-repl-history-pattern :filter-return emacsvox-cider--history-pattern)
+                 (cider-repl--replace-input :filter-args emacsvox-cider--recall-prefix)))
+  (push entry emacsvox-cider--advice))
 
 (defun emacsvox-cider--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
@@ -158,39 +194,57 @@
 (emacsvox-cider--register-after-group
  emacsvox-cider--browse-targets #'emacsvox-cider--browse-feedback)
 
-(defun emacsvox-cider--movement-feedback ()
-  "Speak after navigating through CIDER REPL input."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(defconst emacsvox-cider--movement-targets
-  '(cider-repl-previous-prompt
-    cider-repl-previous-matching-input
-    cider-repl-previous-input
-    cider-repl-next-prompt
-    cider-repl-next-matching-input
-    cider-repl-next-input
-    cider-repl-forward-input
-    cider-repl-backward-input
-    cider-repl-end-of-defun
-    cider-repl-beginning-of-defun)
-  "CIDER REPL navigation commands.")
-(emacsvox-cider--register-after-group
- emacsvox-cider--movement-targets #'emacsvox-cider--movement-feedback)
+(defun emacsvox-cider--present-line (icon)
+  "Read the CIDER destination together with ICON."
+  (emacsvox-aural-call-with-submission
+   #'emacsvox-speak--present-physical-line
+   :arguments (list nil (list (emacsvox-aural-compatibility-icon icon)))
+   :module 'cider :occasion 'navigation :facts '(:events (focus-entered))))
 
-(defun emacsvox-cider--return-feedback ()
-  "Speak output inserted by a CIDER REPL return."
-  (save-excursion
-    (goto-char
-     (previous-single-property-change (point) 'face nil (point-min)))
-    (emacsvox-speak-range))
-  (emacsvox-icon 'close-object))
+(defun emacsvox-cider--move (target icon original &rest arguments)
+  "Read the destination of TARGET with ICON when ORIGINAL moves point."
+  (let ((start (point)) (buffer (current-buffer)))
+    (prog1 (apply original arguments)
+      (when (and (ems-interactive-p target)
+                 (or (not (eq buffer (current-buffer))) (/= start (point))))
+        (emacsvox-cider--present-line icon)))))
 
-(defconst emacsvox-cider--return-targets
-  '(cider-repl-closing-return cider-repl-return)
-  "CIDER REPL return commands.")
-(emacsvox-cider--register-after-group
- emacsvox-cider--return-targets #'emacsvox-cider--return-feedback)
+(dolist (group '((large-movement cider-repl-previous-prompt cider-repl-next-prompt
+                                cider-repl-end-of-defun cider-repl-beginning-of-defun)
+                 (select-object cider-inspector-next-inspectable-object
+                                cider-inspector-previous-inspectable-object
+                                cider-stacktrace-next-cause cider-stacktrace-previous-cause)))
+  (dolist (target (cdr group))
+    (push (list target :around (apply-partially #'emacsvox-cider--move target (car group)))
+          emacsvox-cider--advice)))
+
+(dolist (target '(cider-repl-previous-matching-input cider-repl-previous-input
+                  cider-repl-next-matching-input cider-repl-next-input
+                  cider-repl-forward-input cider-repl-backward-input))
+  (push (list target :around
+              (apply-partially #'emacsvox--repl-history-around
+                               'cider 'cider-history #'emacsvox-cider--input-start target))
+        emacsvox-cider--advice))
+
+(defvar cider-repl-output-start)
+(defvar cider-repl-output-end)
+(defvar cider-repl-prompt-start-mark)
+
+(defun emacsvox-cider--return (target original &rest arguments)
+  "Limit feedback for TARGET to the input or result changed by ORIGINAL."
+  (let ((start (and (ems-interactive-p target) (emacsvox-cider--input-start)))
+        (position (point)))
+    (prog1 (apply original arguments)
+      (when-let* (start (current (emacsvox-cider--input-start)))
+        (emacsvox--repl-return-result
+         'cider position start current cider-repl-output-start cider-repl-output-end
+         cider-repl-prompt-start-mark)))))
+
+(dolist (target '(cider-repl-return cider-repl-closing-return))
+  (push (list target :around (apply-partially #'emacsvox-cider--return target))
+        emacsvox-cider--advice))
 
 (defun emacsvox-cider--delete-feedback ()
   "Confirm deletion of CIDER output or input."
@@ -318,15 +372,12 @@
 
 (defun emacsvox-cider--inspect-navigation-feedback ()
   "Speak after navigating the CIDER inspector or stacktrace."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
+  (emacsvox-cider--present-line 'select-object))
 (emacsvox-cider--register-after-group
- '(cider-inspector-next-inspectable-object
-   cider-inspector-next-page
+ '(cider-inspector-next-page
    cider-inspector-operate-on-click
    cider-inspector-operate-on-point
    cider-inspector-prev-page
-   cider-inspector-previous-inspectable-object
    cider-stacktrace-cycle-current-cause
    cider-stacktrace-cycle-all-causes
    cider-stacktrace-cycle-cause-1
@@ -334,8 +385,6 @@
    cider-stacktrace-cycle-cause-3
    cider-stacktrace-cycle-cause-4
    cider-stacktrace-cycle-cause-5
-   cider-stacktrace-next-cause
-   cider-stacktrace-previous-cause
    cider-stacktrace-jump)
  #'emacsvox-cider--inspect-navigation-feedback)
 

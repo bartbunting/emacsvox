@@ -56,6 +56,16 @@
 ;;;  Silence byte-compiler:
 
 (defvar markdown-mode-map)
+(defvar emacsvox--secret-overlays)
+(declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice" (start end &optional released))
+(defvar markdown-command-needs-filename)
+(defvar markdown-before-export-hook)
+(defvar markdown-live-preview-currently-exporting)
+(defvar markdown-live-preview-delete-export)
+(declare-function markdown-export-file-name "markdown-mode")
+(declare-function markdown-live-preview-get-filename "markdown-mode")
+(declare-function xml-escape-string "xml" (string &optional noerror))
+(declare-function emacsvox--generated-file-current-p "emacsvox-speak" (file))
 (defvar markdown-cycle-global-status)
 (defvar markdown-cycle-subtree-status)
 (declare-function markdown-on-heading-p "markdown-mode")
@@ -1451,6 +1461,75 @@ The context command delegates to the same reference and footnote commands."
 
 ;;;  Advice editing/movement commands:
 
+(defvar emacsvox-markdown--cutting nil
+  "Non-nil when a nested footnote cut still needs its own change group.")
+
+(defun emacsvox-markdown--speech-overlays ()
+  "Remember speech and visibility marks that can collapse on deletion."
+  (cl-loop for ov in (overlays-in (point-min) (point-max))
+           when (or (overlay-get ov 'secret) (overlay-get ov 'personality)
+                    (overlay-get ov 'invisible))
+           collect (list ov (overlay-start ov) (overlay-end ov)
+                         (alist-get ov (bound-and-true-p emacsvox--secret-overlays)))))
+
+(defun emacsvox-markdown--restore-overlays (overlays)
+  "Restore OVERLAYS when the original text is back in place."
+  (pcase-dolist (`(,overlay ,start ,end ,token) overlays)
+    (unless (and (equal start (overlay-start overlay))
+                 (equal end (overlay-end overlay)))
+      (move-overlay overlay start end)
+      ;; An evaporating overlay gets a new identity on restoration.
+      (when token (emacsvox--refresh-overlay-secrets start end token)))))
+
+(defun emacsvox-markdown--protect-cut (original arguments)
+  "Undo a refused or incomplete cut if ORIGINAL fails with ARGUMENTS."
+  ;; Markdown deletes the marker before finding and deleting the
+  ;; definition.  Undo alone can leave a collapsed speech overlay.
+  (let ((origin (point))
+        (overlays (emacsvox-markdown--speech-overlays))
+        done)
+    (unwind-protect
+        (prog1 (atomic-change-group (apply original arguments))
+          (setq done t))
+      (unless done
+        (goto-char origin)
+        (emacsvox-markdown--restore-overlays overlays)))))
+
+(defun emacsvox-markdown--cut (target original arguments)
+  "Confirm the text removed by interactive TARGET via ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (if (and emacsvox-markdown--cutting (eq target 'markdown-footnote-kill))
+          (emacsvox-markdown--protect-cut original arguments)
+        (apply original arguments))
+    (let* ((size (buffer-size))
+           (protect (or kill-transform-function (eq target 'markdown-footnote-kill)))
+           (emacsvox-markdown--cutting (not protect))
+           ;; Some cuts have already deleted the text by the time the
+           ;; copy filter runs.  Check for refusal inside the change group.
+           (run (lambda ()
+                  (let ((copy (emacsvox--observe-copy original arguments nil 'declined)))
+                    (when (eq (cdr copy) 'declined)
+                      (user-error "Markdown cut cancelled. Nothing copied"))
+                    copy)))
+           (copy (if protect (emacsvox-markdown--protect-cut run nil) (funcall run)))
+           (count (- size (buffer-size))))
+      (when (and (> count 0) (stringp (cdr copy)))
+        (emacsvox--speak-region-result
+         (format "Cut %d character%s" count (if (= count 1) "" "s"))
+         'edit 'deletion 'delete-object 'cut))
+      (car copy))))
+
+(cl-loop
+ for target in '(markdown-kill-thing-at-point markdown-kill-block
+                 markdown-kill-outline markdown-footnote-kill)
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(defun ,advice-function (original &rest arguments)
+     "Present the Markdown cut by ORIGINAL with ARGUMENTS."
+     (emacsvox-markdown--cut ',target original arguments)))
+ (push (list target :around advice-function) emacsvox-markdown--advice))
+
 (defun emacsvox--advice-markdown-outdent-or-delete-around (original &rest arguments)
   "Present the deletion or outdent made by ORIGINAL with ARGUMENTS."
   (if (not (eq ems--interactive-fn-name 'markdown-outdent-or-delete))
@@ -1727,10 +1806,278 @@ ADDED distinguishes a new checkbox from a change to an existing one."
     ('markdown-export-and-preview "Markdown export and preview complete")
     (_ "Markdown export complete")))
 
+(defvar emacsvox-markdown--export-file nil
+  "HTML file being filled by the current Markdown export.")
+
+(defvar-local emacsvox-markdown--live-output nil
+  "Name and file attributes of this buffer's disposable HTML preview.")
+
+(defun emacsvox-markdown--check-output (file &optional expected)
+  "Stop before overwriting changes to FILE or losing its EXPECTED buffer."
+  (let ((buffer (find-buffer-visiting file)))
+    (when (and expected (not (eq buffer expected)))
+      (user-error "HTML destination changed during export"))
+    (when buffer
+      (with-current-buffer buffer
+        (when (buffer-modified-p)
+          (user-error "HTML destination has unsaved edits"))
+        (require 'emacsvox-speak)
+        (unless (emacsvox--generated-file-current-p file)
+          (user-error "HTML destination changed on disk"))))))
+
+(defun emacsvox-markdown--conversion-source (&optional visible-file)
+  "Capture speech marks on the text Markdown converts.
+For a VISIBLE-FILE copy use the current restriction."
+  (save-restriction
+    (when (and markdown-command-needs-filename (not visible-file)) (widen))
+    (let* ((region (and (not markdown-command-needs-filename) (use-region-p)))
+           (start (if region (region-beginning) (point-min)))
+           (end (if region (region-end) (point-max))))
+      (when (emacsvox-markdown--marked-range-p start end)
+        (emacsvox--protect-typed-text (buffer-substring-no-properties start end) start end)))))
+
+(defun emacsvox-markdown--mark-html-value (value kind voice)
+  "Restore privacy KIND and VOICE on occurrences of VALUE in HTML."
+  (let (found)
+    ;; The converter may escape a value differently in a URL and a label.
+    (dolist (rendered (delete-dups (list value (xml-escape-string value t))))
+      (goto-char (point-min))
+      (while (and (not (string-empty-p rendered)) (search-forward rendered nil t))
+        (setq found t)
+        (let ((start (- (point) (length rendered))))
+          (when kind
+            (emacsvox--protect-yanked-range start (point) kind t))
+          (when voice
+            (with-silent-modifications
+              (put-text-property start (point) 'personality voice)
+              (emacsvox--overlay-nonsticky start (point) '(personality)))))))
+    ;; A converter can rewrite the entire value.  Its original offsets
+    ;; no longer identify a safe excerpt for the history.
+    (when (and kind (not found))
+      (emacsvox--protect-yanked-range (point-min) (point-max) kind t))))
+
+(defun emacsvox-markdown--mark-html (source)
+  "Keep the speech properties of SOURCE on converted HTML in this buffer."
+  (save-excursion
+    (save-match-data
+      (let ((case-fold-search nil)
+            (text (string-trim source)))
+        (goto-char (point-min))
+        (if (and (not (string-empty-p text)) (search-forward text nil t)
+                 (not (save-excursion (search-forward text nil t))))
+            ;; A paragraph wrapped in tags still has its original offsets.
+            (emacsvox-markdown--restore-label
+             (- (point) (length text)) (cons text (emacsvox-aural--mask-passwords text)))
+          (require 'xml)
+          (pcase-dolist (`(,from ,to ,properties) (object-intervals source))
+            (let ((kind (plist-get properties 'emacsvox-aural--password-source))
+                  (voice (plist-get properties 'personality)))
+              (when (or kind voice)
+                (emacsvox-markdown--mark-html-value
+                 (substring-no-properties source from to) kind voice)))))))))
+
+(defun emacsvox-markdown--convert (original name &optional exporting)
+  "Run ORIGINAL with NAME and keep speech marks on the result.
+While EXPORTING a narrowed document, give file readers just the
+visible text, including unsaved changes."
+  (let* ((copy (and exporting markdown-command-needs-filename
+                    buffer-file-name (buffer-narrowed-p)))
+         (source (emacsvox-markdown--conversion-source copy))
+         (result
+          (if (not copy)
+              (funcall original name)
+            (let ((file (make-temp-file
+                         (expand-file-name ".markdown-input-" (file-name-directory buffer-file-name))
+                         nil (file-name-extension buffer-file-name t))))
+              (unwind-protect
+                  (progn
+                    (write-region (point-min) (point-max) file nil 'silent)
+                    (let ((buffer-file-name file)) (funcall original name)))
+                (when (file-exists-p file) (delete-file file)))))))
+    (when (and source result (get-buffer result))
+      (with-current-buffer result (emacsvox-markdown--mark-html source)))
+    result))
+
+(defun emacsvox--advice-markdown-around (original &optional name)
+  "Run ORIGINAL in a temporary buffer before replacing a file buffer named NAME."
+  (let ((file emacsvox-markdown--export-file)
+        (target (and name (get-buffer name)))
+        (source (current-buffer)))
+    (if (not (and file target (eq target (find-buffer-visiting file))))
+        (emacsvox-markdown--convert original name)
+      ;; Markdown erases its output before running the converter.  A
+      ;; failed command must leave the visiting buffer and its marks alone.
+      (emacsvox-markdown--check-output file target)
+      (with-temp-buffer
+        (let ((staged (current-buffer))
+              (emacsvox-markdown--export-file nil))
+          (with-current-buffer source
+            (emacsvox-markdown--convert original (buffer-name staged) t))
+          (emacsvox-markdown--check-output file target)
+          (with-current-buffer target
+            (atomic-change-group
+              (erase-buffer)
+              (insert-buffer-substring staged)))))
+      name)))
+
+(defun emacsvox-markdown--output-state (file)
+  "Identify FILE and its last change, ignoring reads by the previewer."
+  (when-let* ((attributes (and file (file-attributes file))))
+    (cons (expand-file-name file) (nthcdr 5 attributes))))
+
+(defun emacsvox-markdown--export (original file)
+  "Export the visible text to FILE and let ORIGINAL save the complete source."
+  (let* ((source (current-buffer))
+         (narrowed (buffer-narrowed-p))
+         (start (point-min)) (end (point-max)) (here (point))
+         ;; Markdown takes its source snapshot before the export hooks
+         ;; run.  Its later erase-buffer widens before reinserting it.
+         (markdown-before-export-hook
+          (if narrowed
+              (cons (lambda () (narrow-to-region start end)) markdown-before-export-hook)
+            markdown-before-export-hook))
+         bounds)
+    (unwind-protect
+        (save-restriction
+          (when narrowed (widen))
+          (let* ((overlays (emacsvox-markdown--speech-overlays))
+                 (text (when (or narrowed overlays)
+                         (buffer-substring-no-properties (point-min) (point-max))))
+                 (restore
+                  (lambda (beg limit old)
+                    (when (and text (zerop old) (eq source (current-buffer))
+                               (= beg (point-min)) (= limit (point-max))
+                               (equal text (buffer-substring-no-properties beg limit)))
+                      (setq text nil)
+                      (emacsvox-markdown--restore-overlays overlays)
+                      ;; Recreate the restriction markers before save hooks
+                      ;; can change offsets in the restored document.
+                      (when narrowed
+                        (setq bounds (list (copy-marker start) (copy-marker end t)
+                                           (copy-marker here)))))))
+                 (after-change-functions (if text (cons restore after-change-functions)
+                                           after-change-functions)))
+            (funcall original file)))
+      (when (and bounds (buffer-live-p source))
+        (with-current-buffer source
+          (widen)
+          (narrow-to-region (car bounds) (cadr bounds))
+          (goto-char (nth 2 bounds)))))))
+
+(defun emacsvox--advice-markdown-export-around (original &optional output)
+  "Check the HTML destination and announce an actual export by ORIGINAL."
+  (let* ((file (or output (markdown-export-file-name ".html")))
+         (emacsvox-markdown--export-file (and file (expand-file-name file)))
+         (live (bound-and-true-p markdown-live-preview-currently-exporting)))
+    (when file
+      (when (and live
+                 (equal emacsvox-markdown--export-file (car emacsvox-markdown--live-output))
+                 (not (equal emacsvox-markdown--live-output
+                             (emacsvox-markdown--output-state file))))
+        (user-error "HTML destination changed on disk"))
+      (emacsvox-markdown--check-output file))
+    (let ((result (emacsvox-markdown--export original file)))
+      (when result
+        (when (and live (equal (expand-file-name result) (car emacsvox-markdown--live-output)))
+          (setq emacsvox-markdown--live-output (emacsvox-markdown--output-state result)))
+        (when (ems-interactive-p 'markdown-export)
+          (emacsvox-markdown--submit-message
+           (emacsvox-markdown--operation-message 'markdown-export)
+           (emacsvox-markdown-facts-at-point 'markdown-operation-completed)
+           'notification)))
+      result)))
+
+(defun emacsvox-markdown--preview-file (file)
+  "Use the active temporary preview in place of the usual export FILE."
+  (or (car emacsvox-markdown--live-output) file))
+
+(defun emacsvox-markdown--release-preview ()
+  "Remove only our own unchanged preview, preserving later edits."
+  (when-let* ((state emacsvox-markdown--live-output)
+              (file (car state)))
+    (setq emacsvox-markdown--live-output nil)
+    (remove-hook 'kill-buffer-hook #'emacsvox-markdown--release-preview t)
+    (remove-hook 'change-major-mode-hook #'emacsvox-markdown--release-preview t)
+    ;; An unsuccessful conversion can leave an empty temporary file
+    ;; buffer behind.  Never close a displayed or modified buffer here.
+    (when-let* ((buffer (find-buffer-visiting file))
+                ((not (buffer-modified-p buffer)))
+                ((not (get-buffer-window buffer t)))
+                ((equal state (emacsvox-markdown--output-state file))))
+      (kill-buffer buffer))
+    (when (and (not (find-buffer-visiting file))
+               (equal state (emacsvox-markdown--output-state file)))
+      (delete-file file))))
+
+(defun emacsvox-markdown--preview (original)
+  "Run ORIGINAL with a separate HTML file for disposable previews.
+Keep the file beside the source so relative links still resolve.
+An intentionally retained export keeps its ordinary name."
+  (let ((policy markdown-live-preview-delete-export)
+        (directory (and buffer-file-name (file-name-directory buffer-file-name))))
+    (when (and emacsvox-markdown--live-output
+               (or (not policy)
+                   (not (equal directory (file-name-directory
+                                          (car emacsvox-markdown--live-output))))))
+      (emacsvox-markdown--release-preview))
+    (if (not (and directory (memq policy '(delete-on-export delete-on-destroy))))
+        (funcall original)
+      (let ((first (not emacsvox-markdown--live-output))
+            (source (current-buffer))
+            (markdown-live-preview-delete-export nil)
+            done)
+        (unless emacsvox-markdown--live-output
+          (let ((file (make-temp-file (expand-file-name ".markdown-preview-" directory)
+                                      nil ".html")))
+            (setq emacsvox-markdown--live-output (emacsvox-markdown--output-state file))
+            (add-hook 'kill-buffer-hook #'emacsvox-markdown--release-preview 95 t)
+            (add-hook 'change-major-mode-hook #'emacsvox-markdown--release-preview nil t)))
+        (unwind-protect
+            (let* ((preview (car emacsvox-markdown--live-output))
+                   (backup backup-enable-predicate)
+                   (backup-enable-predicate
+                    (lambda (path) (and (not (equal path preview)) (funcall backup path)))))
+              (prog1 (funcall original) (setq done t)))
+          (when (and (buffer-live-p source)
+                     (or (eq policy 'delete-on-export) (and first (not done))))
+            (with-current-buffer source (emacsvox-markdown--release-preview))))))))
+
+(defun emacsvox--advice-markdown-live-preview-remove-around (original)
+  "Let ORIGINAL close the view and remove only the owned preview file."
+  (let ((markdown-live-preview-delete-export nil))
+    (prog1 (funcall original) (emacsvox-markdown--release-preview))))
+
+(defun emacsvox--advice-markdown-kill-ring-save-around (original)
+  "Confirm the HTML that ORIGINAL put on the kill ring."
+  (if (not (ems-interactive-p 'markdown-kill-ring-save))
+      (funcall original)
+    (pcase-let ((`(,result . ,saved) (emacsvox--observe-copy original nil t 'declined)))
+      (cond
+       ((stringp saved)
+        (emacsvox--speak-region-result
+         (format "Copied %d character%s" (length saved) (if (= (length saved) 1) "" "s"))
+         nil nil 'mark-object 'copy))
+       ((eq saved 'declined)
+        (emacsvox--speak-region-result "Nothing copied" nil nil nil 'copy-declined)))
+      result)))
+
+(push '(markdown-kill-ring-save :around emacsvox--advice-markdown-kill-ring-save-around)
+      emacsvox-markdown--advice)
+(push '(markdown :around emacsvox--advice-markdown-around)
+      emacsvox-markdown--advice)
+(push '(markdown-export :around emacsvox--advice-markdown-export-around)
+      emacsvox-markdown--advice)
+(push '(markdown-live-preview-get-filename :filter-return emacsvox-markdown--preview-file)
+      emacsvox-markdown--advice)
+(push '(markdown-live-preview-export :around emacsvox-markdown--preview)
+      emacsvox-markdown--advice)
+(push '(markdown-live-preview-remove :around
+        emacsvox--advice-markdown-live-preview-remove-around)
+      emacsvox-markdown--advice)
+
 (cl-loop
  for target in
- '(markdown-check-refs markdown-export markdown-export-and-preview
-   markdown-preview)
+ '(markdown-check-refs markdown-export-and-preview markdown-preview)
  for advice-function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -1744,21 +2091,49 @@ ADDED distinguishes a new checkbox from a change to an existing one."
         'notification))))
  (push (list target :after advice-function) emacsvox-markdown--advice))
 
+(defvar emacsvox-markdown--completion nil
+  "Marker for the last change during interactive markup completion.")
+
+(defun emacsvox--advice-markdown-completion-change-around (original)
+  "Remember where ORIGINAL completed a heading or horizontal rule."
+  (if (not emacsvox-markdown--completion)
+      (funcall original)
+    (let ((tick (buffer-chars-modified-tick)))
+      (prog1 (funcall original)
+        (unless (= tick (buffer-chars-modified-tick))
+          (set-marker emacsvox-markdown--completion (point)))))))
+
+(dolist (target '(markdown-complete-atx markdown-complete-setext markdown-complete-hr))
+  (push (list target :around #'emacsvox--advice-markdown-completion-change-around)
+        emacsvox-markdown--advice))
+
+(defun emacsvox-markdown--complete (target original arguments)
+  "Read the last change ORIGINAL made with ARGUMENTS for interactive TARGET."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    ;; Region completion scans to the end after the last edit.  Each
+    ;; heading formatter leaves point on its title, even for Setext.
+    (let ((emacsvox-markdown--completion (make-marker)))
+      (unwind-protect
+          (prog1 (apply original arguments)
+            (when (eq (marker-buffer emacsvox-markdown--completion) (current-buffer))
+              (save-excursion
+                (goto-char emacsvox-markdown--completion)
+                (emacsvox-markdown--present-current-line
+                 (emacsvox-markdown-facts-at-point 'markdown-completion-completed)
+                 'edit))))
+        (set-marker emacsvox-markdown--completion nil)))))
+
 (cl-loop
- for target in
- '(markdown-complete-region markdown-complete-buffer
-   markdown-complete-at-point markdown-complete)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in '(markdown-complete-region markdown-complete-buffer
+                 markdown-complete-at-point markdown-complete)
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
- `(defun ,advice-function (&rest _)
-     "Present completed Markdown content."
-     (when (ems-interactive-p ',target)
-       (emacsvox-markdown--present-current-line
-        (emacsvox-markdown-facts-at-point
-         'markdown-completion-completed)
-        'edit))))
- (push (list target :after advice-function) emacsvox-markdown--advice))
+  `(defun ,advice-function (original &rest arguments)
+     "Present the changed Markdown content from ORIGINAL and ARGUMENTS."
+     (emacsvox-markdown--complete ',target original arguments)))
+ (push (list target :around advice-function) emacsvox-markdown--advice))
 
 (defconst emacsvox-markdown--removed-targets
   '(markdown-beginning-of-block

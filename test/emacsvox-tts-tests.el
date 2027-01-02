@@ -558,6 +558,53 @@
         :realizations_truncated :false :degraded_acss [] :degraded_effects []
         :message :null :base_rate 0.65 :effective_disabled_engine_ids (or disabled ["winrt"])))
 
+(ert-deftest emacsvox-tts-preview-protects-sample-on-wire-and-in-results ()
+  "Only visible words reach playback.  Keep their marks out of the result."
+  (dolist (emacsvox-emoji-naming-enabled '(nil t))
+    (with-temp-buffer
+      (setq-local voice-lock-mode t)
+      (setq buffer-invisibility-spec '(fold))
+      (emacsvox-test--with-complete-preview
+        (let* ((sample (concat "Blue " (propertize "Pears" 'secret t)
+                               (propertize " Plums" 'invisible 'fold)
+                               (propertize " Mango" 'personality '(bold inaudible))
+                               " " (propertize "Peach" 'emacsvox-aural--password-source 'concealed-text)
+                               (propertize " Pie" 'invisible 'other 'help-echo "Apricot")))
+               (entry (plist-put (emacsvox-test--complete-preview-entry) :text sample)))
+          (tts-preview-voices (list entry) (lambda (value) (push value results)))
+          (should (equal (plist-get (emacsvox-test--omnivox-decode-command (car writes)) :text)
+                         "Blue Pears hidden text Pie"))
+          (should (equal sample "Blue Pears Plums Mango Peach Pie"))
+          (should (get-text-property 5 'secret sample))
+          (omnivox--control-process-filter
+           speaker (emacsvox-test--omnivox-event (emacsvox-test--complete-preview-response 41)))
+          (let* ((item (car (plist-get (car results) :results)))
+                 (text (plist-get (plist-get item :request-snapshot) :text)))
+            (should (eq (plist-get item :status) 'completed))
+            (should (string-prefix-p "Blue " text))
+            (should (string-suffix-p " Pie" text))
+            (should-not (string-match-p (regexp-opt '("Pears" "Plums" "Mango" "Peach" "Apricot"))
+                                        (prin1-to-string results)))))))))
+
+(ert-deftest emacsvox-tts-preview-freezes-sample-and-rejects-silent-comparisons ()
+  "Check the whole comparison before interrupting a running preview."
+  (with-temp-buffer
+    (setq-local voice-lock-mode t)
+    (emacsvox-test--with-complete-preview
+      (let* ((text (copy-sequence "Blue"))
+             (one (plist-put (emacsvox-test--complete-preview-entry) :text text))
+             (two (plist-put (emacsvox-test--complete-preview-entry)
+                             :text (propertize "Green" 'personality 'inaudible))))
+        (tts-preview-voices (list one) (lambda (value) (push value results)))
+        (aset text 0 ?C)
+        (should-error (tts-preview-voices (list one two) #'ignore) :type 'user-error)
+        (should (= stops 1))
+        (should (= (length writes) 1))
+        (omnivox--control-process-filter
+         speaker (emacsvox-test--omnivox-event (emacsvox-test--complete-preview-response 41)))
+        (let ((item (car (plist-get (car results) :results))))
+          (should (equal (plist-get (plist-get item :request-snapshot) :text) "Blue")))))))
+
 (ert-deftest emacsvox-tts-complete-preview-wire-comparison-is-frozen ()
   "Both full wire requests match fixtures and accept an actual fallback voice."
   (emacsvox-test--with-complete-preview
@@ -1730,7 +1777,8 @@
 
 (ert-deftest emacsvox-tts-swiftmac-preview-preserves-native-voice-id ()
   "SwiftMac exact preview emits the selected installed native identifier."
-  (let ((swiftmac-voice-inventory-cache
+  (let ((tts-voice-inventory-function #'swiftmac-voice-inventory)
+        (swiftmac-voice-inventory-cache
          '((:engine-id "swiftmac"
             :voice-id "com.apple.voice.compact.en-AU.Karen"
             :display-name "Karen" :language "en-AU"

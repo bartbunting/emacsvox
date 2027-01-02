@@ -732,29 +732,21 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (defconst emacsvox-test--org-structure-after-targets
   '(org-next-item org-previous-item
-    org-mark-ring-goto org-mark-ring-push
-    org-next-visible-heading org-previous-visible-heading
-    org-forward-heading-same-level org-backward-heading-same-level
     org-backward-element org-forward-element
     org-next-block org-previous-block
     org-up-element org-down-element org-up-heading
-    org-next-link org-previous-link
+    org-toggle-link-display
     org-goto org-goto-ret org-goto-left org-goto-right org-goto-quit
-    org-mark-element org-mark-subtree
-    org-backward-paragraph org-forward-paragraph
-    org-agenda-forward-block org-agenda-backward-block
+    org-mark-element
     org-cycle-list-bullet
-    org-overview org-content org-tree-to-indirect-buffer)
+    org-tree-to-indirect-buffer)
   "Native after-advice targets in the Org structure and folding slice.")
 
 (defconst emacsvox-test--org-agenda-table-after-targets
-  '(org-timestamp-down-day org-timestamp-up-day
-    org-timestamp-down org-timestamp-up
-    org-eval-in-calendar
+  '(org-eval-in-calendar
     org-agenda-next-date-line org-agenda-previous-date-line
     org-agenda-end-of-line org-agenda-recenter
     org-agenda-goto-mouse org-agenda-goto-today
-    org-agenda-quit org-agenda-exit org-agenda-Quit
     org-agenda-goto org-agenda-switch-to
     org-agenda-open-link org-agenda-clock-goto
     org-agenda-tree-to-indirect-buffer org-agenda-goto-calendar
@@ -771,8 +763,6 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-promote-subtree org-demote-subtree org-do-promote org-do-demote
     org-move-subtree-up org-move-subtree-down
     org-convert-to-odd-levels org-convert-to-oddeven-levels
-    org-cut-subtree org-copy-subtree org-paste-subtree
-    org-narrow-to-subtree
     org-toggle-archive-tag org-toggle-comment
     end-of-line
     org-beginning-of-item org-beginning-of-item-list
@@ -788,10 +778,12 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Native after-advice targets in the Org capture slice.")
 
 (defconst emacsvox-test--org-document-state-around-targets
-  '(org-todo org-priority org-set-tags-command org-schedule org-deadline
+  '(org-todo org-priority org-priority-up org-priority-down
+    org-set-tags-command org-schedule org-deadline
     org-set-effort org-inc-effort org-set-property
     org-set-property-and-value org-toggle-ordered-property
     org-update-statistics-cookies org-toggle-checkbox org-toggle-radio-button
+    org-reset-checkbox-state-subtree
     org-toggle-fixed-width org-toggle-pretty-entities
     org-toggle-timestamp-overlays
     org-insert-heading-respect-content
@@ -800,6 +792,9 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-list-make-subtree org-clone-subtree-with-time-shift
     org-transpose-element org-sort
     org-date-from-calendar org-timestamp org-timestamp-inactive
+    org-time-stamp org-time-stamp-inactive
+    org-timestamp-down-day org-timestamp-up-day
+    org-timestamp-down org-timestamp-up org-toggle-timestamp-type
     org-shiftleft org-shiftright org-shiftup org-shiftdown
     org-shiftcontrolleft org-shiftcontrolright
     org-shiftcontrolup org-shiftcontroldown
@@ -810,13 +805,19 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-paste-special org-increase-number-at-point
     org-decrease-number-at-point org-footnote-action
     org-latex-preview org-narrow-to-block org-narrow-to-element
+    org-cut-subtree org-copy-subtree org-paste-subtree
+    org-narrow-to-subtree org-toggle-narrow-to-subtree
     org-ctrl-c-ctrl-c)
   "Quiet native around-advice targets for Org document state changes.")
 
 (defconst emacsvox-test--org-agenda-line-around-targets
   '(org-agenda-todo org-agenda-todo-nextset org-agenda-todo-previousset
+    org-agenda-quit org-agenda-exit org-agenda-Quit
     org-agenda-priority org-agenda-priority-up org-agenda-priority-down
     org-agenda-do-date-earlier org-agenda-do-date-later
+    org-agenda-date-earlier org-agenda-date-later org-agenda-date-prompt
+    org-agenda-date-earlier-hours org-agenda-date-later-hours
+    org-agenda-date-earlier-minutes org-agenda-date-later-minutes
     org-agenda-schedule org-agenda-deadline
     org-agenda-set-tags org-agenda-set-effort org-agenda-set-property
     org-agenda-toggle-archive-tag
@@ -842,7 +843,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
     org-agenda-manipulate-query-subtract
     org-agenda-manipulate-query-subtract-re
     org-agenda-earlier org-agenda-later org-agenda-goto-date
-    org-agenda-date-prompt org-agenda-day-view org-agenda-week-view
+    org-agenda-day-view org-agenda-week-view
     org-agenda-year-view org-agenda-view-mode-dispatch
     org-agenda-toggle-deadlines org-agenda-toggle-diary
     org-agenda-toggle-time-grid org-agenda-dim-blocked-tasks
@@ -877,6 +878,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (defconst emacsvox-test--org-table-editor-around-targets
   '(org-table-edit-formulas org-table-edit-field
+    org-table-finish-edit-field org-table-follow-fields-with-editor
     org-table-fedit-finish org-table-fedit-abort
     org-table-fedit-ref-up org-table-fedit-ref-down
     org-table-fedit-ref-left org-table-fedit-ref-right
@@ -910,7 +912,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org clock and timer commands with native lifecycle feedback.")
 
 (defconst emacsvox-test--org-link-refile-around-targets
-  '(org-open-at-point org-insert-link org-insert-last-stored-link
+  '(org-next-link org-previous-link org-mark-ring-goto org-mark-ring-push
+    org-open-at-point org-insert-link org-insert-last-stored-link
     org-insert-all-links org-cite-insert org-store-link
     org-link-preview org-link-preview-refresh
     org-refile org-refile-copy org-refile-reverse
@@ -919,9 +922,15 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org link and refile commands with native result ownership.")
 
 (defconst emacsvox-test--org-visibility-around-targets
-  '(org-cycle org-shifttab org-fold-reveal org-fold-show-children org-fold-show-subtree
+  '(org-cycle org-shifttab org-cycle-global org-global-cycle org-force-cycle-archived
+    org-fold-hide-block-toggle org-fold-hide-drawer-toggle
+    org-overview org-cycle-overview org-content org-cycle-content
+    org-fold-hide-sublevels org-fold-hide-block-all org-fold-hide-drawer-all
+    org-fold-hide-entry org-fold-show-entry org-fold-hide-subtree org-fold-show-subtree
+    org-fold-reveal org-fold-show-children org-fold-show-branches org-fold-show-all
     org-cycle-force-archived org-ctrl-c-tab org-occur org-sparse-tree
-    org-match-sparse-tree)
+    org-match-sparse-tree org-tags-sparse-tree org-show-todo-tree org-check-deadlines
+    org-check-before-date org-check-after-date org-check-dates-range)
   "Org visibility and outline-search commands with native feedback.")
 
 (defconst emacsvox-test--org-misc-around-targets
@@ -932,7 +941,10 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-structure-advice-is-directly-registered ()
   "Org structure advice uses native advice directly."
-  (dolist (target '(org-metaleft org-metaright org-metaup org-metadown org-meta-return
+  (dolist (target '(org-mark-subtree org-next-visible-heading org-previous-visible-heading
+                    org-backward-paragraph org-forward-paragraph
+                    org-forward-heading-same-level org-backward-heading-same-level
+                    org-metaleft org-metaright org-metaup org-metadown org-meta-return
                     org-shiftmetaleft org-shiftmetaright org-shiftmetaup org-shiftmetadown))
     (let ((function (intern (format "emacsvox--advice-%s-around" target))))
       (should (advice-member-p function target))))
@@ -967,13 +979,13 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (push (cons content arguments) submissions))))
-        (emacsvox--advice-org-occur-around
-         (lambda (&rest _))))
+        (should (= 1 (org-occur "Match"))))
       (should (= (length submissions) 1))
+      (should (equal (caar submissions) "1 match"))
       (should
        (equal
         (plist-get (cdar submissions) :facts)
-        '(:role heading :level 1 :visibility expanded
+        '(:role org-content
           :events (focus-entered) :org-action sparse-tree-opened)))
       (should (eq (plist-get (cdar submissions) :occasion) 'navigation)))))
 
@@ -1212,6 +1224,20 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (should-not (plist-get facts :org-checkbox-state))
         (should (eq (plist-get facts :org-action) 'context-action))))))
 
+(ert-deftest emacsvox-org-context-defers-to-a-hook-that-reported-the-action ()
+  "Leave the generic button cue out when a hook claims C-c C-c."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "Question")
+    (let ((org-ctrl-c-ctrl-c-hook
+           (list (lambda ()
+                   (when (ems-interactive-p 'org-ctrl-c-ctrl-c)
+                     (tts-speak "Calling LLM")
+                     t)))))
+      (let ((wire (car (emacsvox-test--org-command-output 'org-ctrl-c-ctrl-c))))
+        (should (string-search "Calling LLM" wire))
+        (should-not (string-search "button.ogg" wire))))))
+
 (ert-deftest emacsvox-org-checkbox-preserves-item-presentation ()
   "Preserve the description, suppressed text and emphasis of the item."
   (with-temp-buffer
@@ -1353,7 +1379,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org structure movement submits its source line and semantic intent once."
   (with-temp-buffer
     (emacsvox-test--activate-org-mode #'org-mode)
-    (insert "* Heading\n")
+    (insert "* Start\n* Heading\n")
     (goto-char (point-min))
     (let ((tts-punctuation-mode 'some)
           (ems--interactive-fn-name 'org-next-visible-heading)
@@ -1362,7 +1388,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (push (cons content arguments) submissions))))
-        (emacsvox--advice-org-next-visible-heading-after))
+        (org-next-visible-heading 1))
       (should (= (length submissions) 1))
       (let ((submission (car submissions)))
         (should (equal (substring-no-properties (car submission))
@@ -1403,7 +1429,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Heading navigation submits one semantic speech operation."
   (with-temp-buffer
     (emacsvox-test--activate-org-mode #'org-mode)
-    (insert "** Heading\n")
+    (insert "* Start\n** Heading\n")
     (goto-char (point-min))
     (let ((ems--interactive-fn-name 'org-next-visible-heading)
           submission)
@@ -1411,7 +1437,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq submission (cons content arguments)))))
-        (emacsvox--advice-org-next-visible-heading-after))
+        (org-next-visible-heading 1))
       (should
        (equal
         (plist-get (cdr submission) :facts)
@@ -1865,7 +1891,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 (ert-deftest emacsvox-org-paragraph-feedback-is-one-native-submission ()
   "Org paragraph movement submits the paragraph with one leading cue."
   (with-temp-buffer
-    (insert "First paragraph.\n\nSecond paragraph.\n")
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Start\nFirst paragraph.\n\nSecond paragraph.\n")
     (goto-char (point-min))
     (let ((ems--interactive-fn-name 'org-forward-paragraph)
           submission)
@@ -1873,7 +1900,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (((symbol-function 'emacsvox-aural-submit)
             (lambda (content &rest arguments)
               (setq submission (cons content arguments)))))
-        (emacsvox--advice-org-forward-paragraph-after))
+        (org-forward-paragraph 1))
       (should
        (equal
         (string-trim-right
@@ -1982,8 +2009,15 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
             (if (eq before folded)
                 (progn
                   (should-not (member "now" words))
-                  (should-not (plist-get facts :events))
-                  (should (eq (plist-get context :occasion) 'inspection)))
+                  (if (eq command 'org-ctrl-c-tab)
+                      ;; Only the body changed.  The heading remains open.
+                      (progn
+                        (should (string-search "Children" wire))
+                        (should (equal (plist-get facts :events) '(state-changed)))
+                        (should-not (plist-get facts :org-action))
+                        (should (eq (plist-get context :occasion) 'state-change)))
+                    (should-not (plist-get facts :events))
+                    (should (eq (plist-get context :occasion) 'inspection))))
               (should (equal (last words 5)
                              (list "Heading" "1" "is" "now" (if folded "folded" "opened"))))
               (should (= 1 (cl-count "Heading" words :test #'equal)))
@@ -2015,7 +2049,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Org agenda and table advice uses native advice directly."
   (should (advice-member-p #'emacsvox--advice-org-table-previous-row-around
                            'org-table-previous-row))
-  (dolist (target '(org-agenda-show-and-scroll-up org-agenda-show-scroll-down
+  (dolist (target '(org-agenda-forward-block org-agenda-backward-block
+                    org-agenda-show-and-scroll-up org-agenda-show-scroll-down
                     org-agenda-show org-agenda-show-mouse))
     (should (advice-member-p (intern (format "emacsvox--advice-%s-around" target)) target)))
   (dolist (target emacsvox-test--org-agenda-table-after-targets)
@@ -2027,15 +2062,18 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-timestamp-feedback-is-target-aware ()
   "Only the matching timestamp command submits one complete presentation."
-  (let ((ems--interactive-fn-name 'org-timestamp-up)
-        (org-last-changed-timestamp "<2026-07-23 Thu>")
-        submissions)
-    (cl-letf
-        (((symbol-function 'emacsvox-aural-submit)
-          (lambda (content &rest arguments)
-            (push (cons content arguments) submissions))))
-      (emacsvox--advice-org-timestamp-down-after)
-      (emacsvox--advice-org-timestamp-up-after))
+  (let ((system-time-locale "C") submissions)
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "<2026-07-23 Thu>")
+      (goto-char 10)
+      (cl-letf
+          (((symbol-function 'emacsvox-aural-submit)
+            (lambda (content &rest arguments)
+              (push (cons content arguments) submissions))))
+        (org-timestamp-down)
+        (should-not submissions)
+        (call-interactively #'org-timestamp-up)))
     (should (= (length submissions) 1))
     (let* ((submission (car submissions))
            (arguments (cdr submission))
@@ -2061,16 +2099,16 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   "Timestamp speech and its compatibility cue share one resolved object."
   (with-temp-buffer
     (emacsvox-test--activate-org-mode #'org-mode)
-    (let ((ems--interactive-fn-name 'org-timestamp-up)
-          (org-last-changed-timestamp "<2026-07-23 Thu>")
-          prepared)
+    (insert "<2026-07-22 Wed>")
+    (goto-char 10)
+    (let ((system-time-locale "C") prepared)
       (cl-letf
           (((symbol-function 'tts-speak)
             (lambda (text) (setq prepared text)))
            ((symbol-function 'emacsvox-icon)
             (lambda (&rest _)
               (ert-fail "Native timestamp feedback called legacy icon transport"))))
-        (emacsvox--advice-org-timestamp-up-after))
+        (call-interactively #'org-timestamp-up))
       (let* ((plan (emacsvox-aural-concrete-plan-at 0 prepared))
              (before (emacsvox-aural-concrete-plan-before plan)))
         (should
@@ -2411,6 +2449,74 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                    (should (eq (plist-get facts :org-action) (nth 2 step)))
                    (should (memq 'object-changed (plist-get facts :events)))))))))))))
 
+(ert-deftest emacsvox-org-refile-keeps-the-selection-and-the-clipboard ()
+  "Move the selected entry, independent of the clipboard and copy filters."
+  (dolist (operation '(move copy region))
+    (dolist (filter '(refuse transform plain imported))
+      (ert-info ((format "%s with %s" operation filter))
+        (emacsvox-test--org-with-tasks
+         nil
+         (lambda (_)
+           (let* ((target (save-excursion
+                            (search-forward "* Orchard")
+                            (list "Orchard" buffer-file-name "" (match-beginning 0))))
+                  (kill-ring (list "* Lemon\n")) (kill-ring-yank-pointer kill-ring)
+                  (org-subtree-clip (car kill-ring))
+                  (voice-lock-mode t) (transient-mark-mode t)
+                  (save-interprogram-paste-before-kill nil)
+                  (calls 0)
+                  (interprogram-cut-function (lambda (&rest _) (cl-incf calls)))
+                  (interprogram-paste-function
+                   (and (eq filter 'imported) (lambda () (cl-incf calls) "* Orange\n")))
+                  (kill-transform-function
+                   (pcase filter
+                     ('refuse (lambda (_) nil))
+                     ('transform (lambda (_) "* Plum\n"))
+                     ('plain #'substring-no-properties))))
+             (save-excursion
+               (search-forward "Apples")
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+               (search-forward "Stem")
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'personality 'inaudible))
+             (when (eq operation 'region)
+               (push-mark (save-excursion (search-forward "* Berry") (match-beginning 0)) t t))
+             (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+               (emacsvox-test--org-command-output #'org-refile (and (eq operation 'copy) 3)))
+             (should (equal (buffer-substring-no-properties (point-min) (point-max))
+                            (concat (when (eq operation 'copy) "* TODO Apples\nStem\n")
+                                    (unless (eq operation 'region) "* Citrus\n")
+                                    "* Berry\n* Orchard\n** TODO Apples\nStem\n"
+                                    (when (eq operation 'region) "** Citrus\n"))))
+             (goto-char (point-min))
+             (search-forward "* Orchard")
+             (search-forward "Apples")
+             (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point)) 'hidden))
+             (search-forward "Stem")
+             (should (emacsvox-speak--muted-character-p (1- (point))))
+             (should-not (emacsvox-speak--muted-character-p (point)))
+             (should (zerop calls))
+             (should (equal kill-ring '("* Lemon\n")))
+             (should (eq kill-ring-yank-pointer kill-ring))
+             (should (equal org-subtree-clip (car kill-ring)))))
+         "* TODO Apples\nStem\n* Citrus\n* Berry\n* Orchard\n")))))
+
+(ert-deftest emacsvox-org-refile-allows-a-copy-in-the-insertion-hook ()
+  "A deliberate copy after the move still sets the next subtree to paste."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (_)
+     (let* ((target (save-excursion
+                      (search-forward "* Destination")
+                      (list "Destination" buffer-file-name "" (match-beginning 0))))
+            (kill-ring (list "* Lemon\n")) (kill-ring-yank-pointer kill-ring)
+            (org-subtree-clip (car kill-ring))
+            (interprogram-paste-function nil)
+            (org-after-refile-insert-hook (list (lambda () (org-copy-subtree)))))
+       (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+         (emacsvox-test--org-command-output #'org-refile))
+       (should (equal kill-ring '("** TODO Apples\n" "* Lemon\n")))
+       (should (equal org-subtree-clip (car kill-ring)))))))
+
 (ert-deftest emacsvox-org-refile-another-file ()
   "Disambiguate the destination file and handle filing at its top level."
   (dolist (root '(t nil))
@@ -2477,9 +2583,9 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                   (lambda (facts occasion icon text)
                     (push (list facts occasion icon text) submissions))))
               (let ((ems--interactive-fn-name 'org-overview))
-                (emacsvox--advice-org-overview-after))
+                (emacsvox--advice-org-overview-around #'ignore))
               (let ((ems--interactive-fn-name 'org-content))
-                (emacsvox--advice-org-content-after))
+                (emacsvox--advice-org-content-around #'ignore))
               (let ((ems--interactive-fn-name
                      'org-tree-to-indirect-buffer))
                 (emacsvox--advice-org-tree-to-indirect-buffer-after)))))
@@ -2546,6 +2652,74 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
      (concat "#+TITLE: Mango Green Book\n* TODO Apples\n* Projects\n"
              "** [[https://example.org/][Instructions]] [1/3]\n"
              "*** Mango Muted " (make-string 99 ?a) " Tail\n**** TODO Bananas\n"))))
+
+(ert-deftest emacsvox-org-agenda-quit-reads-the-displayed-buffer ()
+  "Respect the visible window, protected title and mutes after burying an agenda."
+  (dolist (style '(current-window other-window))
+    (dolist (case '(close sticky restore exit))
+      (ert-info ((format "Agenda %s %s" style case))
+        (emacsvox-test--org-with-tasks
+         nil
+         (lambda (source)
+           (let ((org-agenda-window-setup style)
+                 (org-agenda-restore-windows-after-quit (eq case 'restore))
+                 (org-agenda-sticky (eq case 'sticky))
+                 (org-agenda-new-buffers nil)
+                 (emacsvox-speak-messages t)
+                 (original (selected-window))
+                 (command (if (eq case 'exit) #'org-agenda-exit #'org-agenda-quit)))
+             (rename-buffer (concat "Orchard " (propertize "Mint" 'personality 'inaudible)) t)
+             (setq-local voice-lock-mode t frame-title-format nil
+                         header-line-format (concat (propertize "Orchard" 'secret t) " Mint"))
+             (org-todo-list)
+             (let ((agenda (current-buffer)))
+               (unwind-protect
+                   (progn
+                     (when (eq case 'exit) (org-agenda-columns))
+                     (let ((out (emacsvox-test--command-output command)))
+                       (should (eq original (selected-window)))
+                       (should (eq source (window-buffer)))
+                       (should (eq (buffer-live-p agenda) (eq case 'sticky)))
+                       (should (length= (cadr out) 1))
+                       (should (string-search "/close-object." (car out)))
+                       (should-not (string-search "Mint" (car out)))
+                       (emacsvox-test--check-live-only out "Orchard")))
+                 (when (buffer-live-p agenda) (kill-buffer agenda)))))))))))
+
+(ert-deftest emacsvox-org-agenda-quit-column-view-or-refused-close ()
+  "Leaving column view reads the row.  A refused close gives no success cue."
+  (dolist (command '(org-agenda-quit org-agenda-Quit))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (source)
+       (let ((org-agenda-restore-windows-after-quit nil)
+             (org-agenda-prefix-format '((todo . " ")))
+             (inhibit-message nil)
+             (emacsvox-speak-messages (eq command 'org-agenda-quit)))
+         (search-forward "Apples")
+         (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+         (org-todo-list)
+         (goto-char (point-min))
+         (search-forward "Apples")
+         (beginning-of-line)
+         (let ((agenda (current-buffer)))
+           (org-agenda-columns)
+           (should org-agenda-columns-active)
+           (let ((out (emacsvox-test--command-output command)))
+             (should (eq agenda (window-buffer)))
+             (should-not org-agenda-columns-active)
+             (should (length= (cadr out) 1))
+             (should (string-search "/off." (car out)))
+             (should-not (string-search "/close-object." (car out)))
+             (should (eq (and (string-search "to refresh" (car out)) t)
+                         emacsvox-speak-messages))
+             (emacsvox-test--check-live-only out "Apples"))
+           (let* ((kill-buffer-query-functions (list (lambda () nil)))
+                  (out (emacsvox-test--command-output command)))
+             (should (eq agenda (window-buffer)))
+             (should (buffer-live-p source))
+             (should-not (cadr out))
+             (should-not (string-search "/close-object." (car out))))))))))
 
 (ert-deftest emacsvox-org-agenda-preview-selected-window ()
   "Use the entry at point even when the source reuses the selected window."
@@ -3158,6 +3332,91 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                                               (split-string wire "\n"))))
          (when cue (should (string-search cue wire))))))))
 
+(ert-deftest emacsvox-org-agenda-bulk-regexp-has-one-result-for-a-large-list ()
+  "Mark 177 completed tasks with % without dispatching speech for each row."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (_)
+     (let ((org-agenda-bulk-marked-entries nil) (emacsvox-speak-messages nil))
+       (org-tags-view nil "TODO=\"DONE\"")
+       (goto-char (point-min))
+       (search-forward "Apples")
+       (beginning-of-line)
+       (let ((emacsvox-speak-messages t)
+             (mark (key-binding "%")))
+         (should (eq mark 'org-agenda-bulk-mark-regexp))
+         (pcase-let ((`(,wire ,plans ,history)
+                      (emacsvox-test--org-command-output
+                       (lambda () (interactive) (funcall-interactively mark ".")) nil t)))
+           (should (= 177 (length org-agenda-bulk-marked-entries)))
+           (should (= 177 (length (delete-dups (mapcar #'marker-position
+                                                      org-agenda-bulk-marked-entries)))))
+           (should (length= plans 1))
+           (should (length= history 1))
+           (should (equal (emacsvox-test--org-queued-words wire) '("177" "marked")))
+           (should (string-search "/mark-object." wire))))))
+   (mapconcat (lambda (n) (format "* DONE Apples %03d\n" n)) (number-sequence 1 177) "")))
+
+(ert-deftest emacsvox-org-agenda-bulk-archive-reports-processed-and-skipped-once ()
+  "Read the count from Org, including skipped entries and persistent marks."
+  (dolist (keep '(nil t))
+    (emacsvox-test--org-with-tasks
+     t
+     (lambda (source)
+       (let* ((org-agenda-bulk-marked-entries nil) (org-agenda-persistent-marks nil)
+              (archive (concat (buffer-file-name source) "_archive"))
+              (org-archive-location (concat archive "::"))
+              (org-archive-subtree-save-file-p t)
+              (keys (if keep (list ?p ?$) (list ?$))))
+         (unwind-protect
+             (progn
+               (org-agenda-bulk-mark-all)
+               (should (length= org-agenda-bulk-marked-entries 3))
+               ;; One task left the view since it was marked.
+               (save-excursion
+                 (goto-char (point-min))
+                 (search-forward "Pears")
+                 (let ((inhibit-read-only t))
+                   (delete-region (line-beginning-position) (line-beginning-position 2))))
+               (cl-letf (((symbol-function 'read-char-exclusive) (lambda (&rest _) (pop keys))))
+                 (pcase-let* ((emacsvox-speak-messages t)
+                              (`(,wire ,plans ,history)
+                               (emacsvox-test--org-command-output (key-binding "B") nil t)))
+                   (should-not keys)
+                   (should (length= plans 1))
+                   (should (length= history 1))
+                   (should (string-search "Acted on 2 entries" wire))
+                   (should (string-search "skipped 1" wire))
+                   (should (eq (and (string-search "kept marked" wire) t) keep))))
+               (with-current-buffer source
+                 (should (equal (buffer-string) "* TODO Pears\n")))
+               (with-temp-buffer
+                 (insert-file-contents archive)
+                 (should (string-search "Apples" (buffer-string)))
+                 (should (string-search "Bananas" (buffer-string)))
+                 (should-not (string-search "Pears" (buffer-string)))))
+           (when-let* ((buf (get-file-buffer archive)))
+             (with-current-buffer buf (set-buffer-modified-p nil) (kill-buffer)))
+           (when (file-exists-p archive) (delete-file archive)))))
+     "* TODO Apples\n* TODO Bananas\n* TODO Pears\n")))
+
+(ert-deftest emacsvox-org-agenda-bulk-no-change-when-all-were-skipped ()
+  "A valid source marker absent from the agenda gets no success sound."
+  (emacsvox-test--org-with-tasks
+   t
+   (lambda (source)
+     (let ((org-agenda-bulk-marked-entries
+            (list (with-current-buffer source (copy-marker (point-max)))))
+           (org-agenda-persistent-marks nil)
+           (emacsvox-speak-messages t))
+       (cl-letf (((symbol-function 'read-char-exclusive) (lambda (&rest _) ?$)))
+         (let ((output (emacsvox-test--org-command-output (key-binding "B"))))
+           (should (length= (cadr output) 1))
+           (should (string-search "Acted on 0 entries" (car output)))
+           (should (string-search "skipped 1" (car output)))
+           (should-not (string-search "/button." (car output)))
+           (should-not (buffer-modified-p source))))))))
+
 (ert-deftest emacsvox-org-agenda-mark-same-total-can-be-a-change ()
   "Inverting one of two marks exchanges the tasks even though the total stays one."
   (emacsvox-test--org-with-tasks
@@ -3635,15 +3894,16 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-agenda-interrupted-dates ()
   "An interrupted selection keeps its edits and reports them with the original quit."
-  (dolist (command '(org-agenda-schedule org-agenda-deadline))
+  (dolist (command '(org-agenda-schedule org-agenda-deadline org-schedule org-deadline))
     (dolist (completed '(0 1))
       (emacsvox-test--org-with-tasks
-       t
+       (memq command '(org-agenda-schedule org-agenda-deadline))
        (lambda (source)
          (let* ((org-agenda-loop-over-headlines-in-active-region t)
+                (org-loop-over-headlines-in-active-region t)
                 (transient-mark-mode t) (org-time-was-given nil)
                 (org-log-reschedule nil) (org-log-redeadline nil)
-                (schedule (eq command 'org-agenda-schedule))
+                (schedule (memq command '(org-agenda-schedule org-schedule)))
                 (field (if schedule "SCHEDULED" "DEADLINE"))
                 (this-command command) (current-prefix-arg nil)
                 (emacsvox-speak-messages nil) (asked 0))
@@ -3691,13 +3951,14 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 
 (ert-deftest emacsvox-org-agenda-planning-total-counts-selected-tasks ()
   "Count only the dates actually removed in the selection."
-  (dolist (command '(org-agenda-schedule org-agenda-deadline))
-    (let* ((schedule (eq command 'org-agenda-schedule))
+  (dolist (command '(org-agenda-schedule org-agenda-deadline org-schedule org-deadline))
+    (let* ((schedule (memq command '(org-agenda-schedule org-schedule)))
            (stamp (concat (if schedule "SCHEDULED" "DEADLINE") ": <2026-12-18 Fri>\n")))
       (emacsvox-test--org-with-tasks
-       t
+       (memq command '(org-agenda-schedule org-agenda-deadline))
        (lambda (source)
          (let ((org-agenda-loop-over-headlines-in-active-region t)
+               (org-loop-over-headlines-in-active-region t)
                (transient-mark-mode t)
                (org-log-reschedule nil) (org-log-redeadline nil))
            (set-mark (point-max))
@@ -3797,6 +4058,65 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           (lambda () (push 'table-cell events))))
     (emacsvox--advice-org-table-next-field-after)
     (should (equal events '(table-cell)))))
+
+(ert-deftest emacsvox-org-table-copy-down-keeps-the-inputs-of-an-increment ()
+  "Follow marked numbers through ordinary copies and fixed or inferred steps."
+  (dolist (step '((nil "12345670" "12345670" t)
+                  (1 "12345670" "12345671" t)
+                  (1 "12345660" "12345671" nil)
+                  (t "12345660" "12345680" t)
+                  (t "12345670" "12345680" t)
+                  (t "Count" "12345671" nil)))
+    (dolist (kind '(marked muted concealed))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (pcase-let ((`(,org-table-copy-increment ,from ,expected ,protected) step)
+                    (voice-lock-mode t))
+          (insert "| Tree  | " (if (equal from "Count") "Count" "12345660")
+                  " |\n| Pears | 12345670 |\n| Lemon | 3467 |\n")
+          (goto-char (point-min))
+          (search-forward from)
+          (let ((beg (match-beginning 0)))
+            (pcase kind
+              ('marked (overlay-put (make-overlay beg (point)) 'secret t))
+              ('muted (overlay-put (make-overlay beg (point)) 'personality 'inaudible))
+              ('concealed
+               (put-text-property beg (point) 'emacsvox-aural--password-source 'concealed))))
+          (goto-char (point-min))
+          (search-forward "1234567")
+          (let ((out (emacsvox-test--command-output #'org-table-copy-down)))
+            (ert-info ((format "%S %S" step kind))
+              (should (equal (org-table-get nil nil) expected))
+              (should (length= (cadr out) 1))
+              (if protected
+                  (pcase kind
+                    ('marked (emacsvox-test--check-live-only out expected))
+                    ('muted (should-not (string-search expected (car out))))
+                    ('concealed (should-not (string-search expected (prin1-to-string out)))))
+                (should (string-search expected (car out)))
+                (should (string-search expected (nth 2 out)))))))))))
+
+(ert-deftest emacsvox-org-table-increment-uses-matching-labels-and-dates ()
+  "Carry the step from matching rows while keeping unrelated headings separate."
+  (dolist (step '(("Card42" "Card51" "Card60" t)
+                  ("Item42" "Card51" "Card52" nil)
+                  ("132Box" "190Box" "248Box" t)
+                  ("132Tin" "190Box" "191Box" nil)
+                  ("<2027-02-01 Mon>" "<2027-02-03 Wed>" "<2027-02-05 Fri>" t)))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let ((org-table-copy-increment t))
+        (insert "| " (car step) " |\n| " (cadr step) " |\n| Old |\n")
+        (goto-char (point-min))
+        (search-forward (car step))
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (search-forward (cadr step))
+        (let ((out (emacsvox-test--command-output #'org-table-copy-down))
+              (expected (nth 2 step)))
+          (should (equal (org-table-get nil nil) expected))
+          (if (nth 3 step)
+              (emacsvox-test--check-live-only out (string-trim expected "<" ">"))
+            (should (string-search expected (nth 2 out)))))))))
 
 (ert-deftest emacsvox-org-table-copy-down-reports-only-the-result ()
   "The intermediate row move sees the displaced value before Org replaces it."
@@ -3924,6 +4244,144 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
             (should (equal (plist-get facts :events) '(state-changed)))
             (should (= row (plist-get facts :org-table-row)))
             (should (= column (plist-get facts :org-table-column)))))))))
+
+(ert-deftest emacsvox-org-table-moves-follow-speech-overlays-through-undo ()
+  "Keep a standalone speech overlay with its cell through moves, undo and redo."
+  (dolist (command '(org-table-move-column-right org-table-move-column-left
+                     org-table-move-row-up org-table-move-row-down))
+    (dolist (kind '(marked muted))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "| Tree |   11 | Plum |\n| Pears | North | South |\n| Lemon | 3467 | East |\n")
+        (goto-char (point-min))
+        (search-forward "North")
+        (let* ((voice-lock-mode t) (org-table-fix-formulas-confirm nil)
+               (ov (make-overlay (match-beginning 0) (point)))
+               (marked (eq kind 'marked)))
+          (if marked (overlay-put ov 'secret t) (overlay-put ov 'personality 'inaudible))
+          (backward-char)
+          (buffer-enable-undo)
+          (setq buffer-undo-list nil)
+          (let ((out (emacsvox-test--command-output command)))
+            (if marked (emacsvox-test--check-live-only out "North")
+              (should-not (string-search "North" (car out)))))
+          (dotimes (n 5)
+            (when (> n 0)
+              (undo-boundary)
+              (if (cl-oddp n) (undo-only 1) (undo-redo 1)))
+            (save-excursion
+              (goto-char (point-min))
+              (search-forward "North")
+              (should (= (overlay-start ov) (match-beginning 0)))
+              (should (= (overlay-end ov) (point)))
+              (dolist (bounds (list (cons (point-min) (overlay-start ov))
+                                    (cons (overlay-end ov) (point-max))))
+                (should-not (emacsvox-org--field-protection (car bounds) (cdr bounds))))))
+          (delete-overlay ov)
+          (should-not (emacsvox-org--field-protection (point-min) (point-max))))))))
+
+(ert-deftest emacsvox-org-table-align-keeps-equal-fields-distinct ()
+  "Tab, alignment and undo should keep a mute and a mark on separate cells."
+  (dolist (command '(org-table-align org-table-next-field org-ctrl-c-ctrl-c))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "| Head | Description | Another |\n|--+--+--|\n|A|Pears|Pears|\n")
+      (goto-char (point-min))
+      (search-forward "Pears")
+      (let* ((quiet (make-overlay (match-beginning 0) (point)))
+             (marked (progn (search-forward "Pears")
+                            (make-overlay (match-beginning 0) (point))))
+             (voice-lock-mode t)
+             (org-table-may-need-update t))
+        (overlay-put quiet 'personality 'inaudible)
+        (overlay-put marked 'secret t)
+        (goto-char (1+ (overlay-start quiet)))
+        (buffer-enable-undo)
+        (setq buffer-undo-list nil)
+        (let ((out (emacsvox-test--command-output command)))
+          (when (eq command 'org-table-next-field)
+            (emacsvox-test--check-live-only out "Pears")))
+        (should-not (string-search "|A|" (buffer-string)))
+        (dotimes (n 3)
+          (when (> n 0)
+            (undo-boundary)
+            (if (= n 1) (undo-only 1) (undo-redo 1)))
+          (save-excursion
+            (goto-char (point-min))
+            (dolist (ov (list quiet marked))
+              (search-forward "Pears")
+              (let ((beg (match-beginning 0)))
+                (should (= beg (overlay-start ov)))
+                (should (= (point) (overlay-end ov)))
+                (should (eq (emacsvox-aural--word-protection beg (point))
+                            (and (eq ov marked) 'hidden)))
+                (should (eq (not (emacsvox-speak--muted-character-p beg)) (eq ov marked)))))))
+        (delete-overlay quiet)
+        (delete-overlay marked)
+        (should-not (emacsvox-org--field-protection (point-min) (point-max)))))))
+
+(ert-deftest emacsvox-org-table-columns-keep-adjacent-marks-apart ()
+  "Realigning a whole row should keep speech marks on the correct equal cells."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Apple Cake | Pineapple | Orange Cream |\n| Left | Same | Same |\n")
+    (goto-char (point-min))
+    (search-forward "Same")
+    (let ((voice-lock-mode t) (org-table-fix-formulas-confirm nil)
+          (quiet (make-overlay (match-beginning 0) (point)))
+          (face (make-overlay 3 6)))
+      (overlay-put quiet 'personality 'inaudible)
+      (overlay-put face 'face 'bold)
+      (search-forward "Same")
+      (let ((marked (make-overlay (match-beginning 0) (point))))
+        (overlay-put marked 'secret t)
+        (goto-char (1+ (overlay-start quiet)))
+        (let ((out (emacsvox-test--command-output #'org-table-move-column-right)))
+          (should-not (string-search "Same" (car out))))
+        (goto-char (point-min))
+        (search-forward "Same")
+        (should (= (overlay-start marked) (match-beginning 0)))
+        (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point)) 'hidden))
+        (search-forward "Same")
+        (should (= (overlay-start quiet) (match-beginning 0)))
+        (should-not (emacsvox-aural--word-protection (match-beginning 0) (point)))
+        (should (eq (overlay-get face 'face) 'bold))
+        (delete-overlay quiet)
+        (delete-overlay marked)
+        (should-not (emacsvox-org--field-protection (point-min) (point-max)))))))
+
+(ert-deftest emacsvox-org-table-undo-honours-removed-speech-mark ()
+  "Undo the table edit without reintroducing an explicitly removed mark."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| North | West |\n")
+    (goto-char 4)
+    (let ((mark (make-overlay 3 8)) (org-table-fix-formulas-confirm nil))
+      (overlay-put mark 'secret t)
+      (buffer-enable-undo)
+      (setq buffer-undo-list nil)
+      (emacsvox-test--command-output #'org-table-move-column-right)
+      (delete-overlay mark)
+      (undo-boundary)
+      (undo-only 1)
+      (should (equal (buffer-string) "| North | West |\n"))
+      (should-not (overlay-buffer mark))
+      (should-not (emacsvox-org--field-protection (point-min) (point-max))))))
+
+(ert-deftest emacsvox-org-table-refused-move-keeps-undo-history ()
+  "Keep the existing undo list and overlay on a failed move."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (buffer-enable-undo)
+    (insert "| North | West |\n")
+    (goto-char 4)
+    (let ((mark (make-overlay 3 8)))
+      (overlay-put mark 'secret t)
+      (let ((before buffer-undo-list))
+        (dolist (cmd '(org-table-move-column-left org-table-move-row-up))
+          (should-error (emacsvox-test--command-output cmd) :type 'user-error)
+          (should (eq buffer-undo-list before))
+          (should (equal (buffer-substring (overlay-start mark) (overlay-end mark)) "North")))))))
 
 (ert-deftest emacsvox-org-table-move-error-does-not-report-success ()
   "Keep the table and the original error when the row cannot move."
@@ -4169,6 +4627,94 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
+(ert-deftest emacsvox-org-table-rectangle-keeps-marks-and-reports-each-step-once ()
+  "Follow a cut or copied rectangle into a paste that adds a new row."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (dolist (command '(org-table-copy-region org-table-cut-region org-copy-special org-cut-special))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (let ((transient-mark-mode t) (voice-lock-mode t)
+              (kill-ring (list "Old")) (org-table-clip nil)
+              (cut (memq command '(org-table-cut-region org-cut-special))))
+          (insert "| Tree  | North | West |\n| Pears | East  | Plum |\n| Lemon | Red | Blue |\n")
+          (goto-char (point-min))
+          (search-forward "North")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'personality 'inaudible)
+          (backward-char)
+          (push-mark (point) t t)
+          (search-forward "East")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (search-forward "Plum")
+          (backward-char)
+          (ert-info ((format "%S" command))
+            (let ((out (emacsvox-test--command-output command)))
+              (should (length= (cadr out) 1))
+              (should (string-search (if cut "/delete-object." "/mark-object.") (car out)))
+              (should (equal (mapcar (lambda (row) (mapcar #'string-trim row)) org-table-clip)
+                             '(("North" "West") ("East" "Plum"))))
+              (should (equal (org-table-get 1 2) (if cut "" "North"))))
+            (deactivate-mark)
+            (goto-char (point-min))
+            (search-forward "Red")
+            (backward-char)
+            (let* ((paste (if (memq command '(org-copy-special org-cut-special))
+                              #'org-paste-special #'org-table-paste-rectangle))
+                   (out (emacsvox-test--command-output paste)))
+              (should (equal (org-table-get 3 2) "North"))
+              (should (equal (org-table-get 4 2) "East"))
+              (should (length= (cadr out) 1))
+              (should (string-search "/yank-object." (car out)))
+              (should-not (string-search "North" (car out)))
+              (should-not (string-search "space" (car out)))
+              (goto-char (point-max))
+              (search-backward "East")
+              (should (eq (emacsvox-aural--word-protection (point) (+ (point) 4)) 'hidden))
+              (should (equal kill-ring '("Old"))))))))))
+
+(ert-deftest emacsvox-org-table-blank-field-respects-the-selected-rectangle ()
+  "Clear the selected cells and leave the rest of the table and clipboard alone."
+  (dolist (active '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let ((transient-mark-mode t) (org-table-clip '(("Old"))))
+        (insert "|       | ColG | ColV |\n|-------+------+------|\n"
+                "| Apple | 1234 | 6881 |\n| Pears | 3467 | 2900 |\n")
+        (goto-char (point-min))
+        (search-forward "1234")
+        (backward-char)
+        (when active
+          (push-mark (point) t t)
+          (search-forward "2900")
+          (backward-char))
+        (let ((out (emacsvox-test--command-output #'org-table-blank-field)))
+          (should (equal (org-table-to-lisp)
+                         (list '("" "ColG" "ColV") 'hline
+                               (list "Apple" "" (if active "" "6881"))
+                               (if active '("Pears" "" "") '("Pears" "3467" "2900")))))
+          (should (equal org-table-clip '(("Old"))))
+          (should (length= (cadr out) 1))
+          (should (string-search "/delete-object." (car out))))))))
+
+(ert-deftest emacsvox-org-table-unchanged-fields-use-inspection-feedback ()
+  "Read the cell without an edit cue when there is nothing to change."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Pears |       |\n| Apple |  Plum |\n")
+    (goto-char (point-min))
+    (search-forward "Pea")
+    (dolist (step '((org-table-recalculate "Pears")
+                    (org-table-blank-field "space")))
+      (when (eq (car step) 'org-table-blank-field)
+        (search-forward "|  "))
+      (let* ((out (emacsvox-test--command-output (car step)))
+             (wire (car out))
+             (plan (car (cadr out))))
+        (should (length= (cadr out) 1))
+        (should (equal (emacsvox-test--org-queued-words wire) (cdr step)))
+        (should-not (string-match-p "/\\(button\\|delete-object\\)\\." wire))
+        (should (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :org-action)
+                    'table-inspected))))))
+
 (ert-deftest emacsvox-org-table-formula-reports-resulting-cell ()
   "Formula evaluation submits the resulting cell and coordinates once."
   (with-temp-buffer
@@ -4200,6 +4746,98 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
           :org-table-presentation cell)))
       (should (eq (plist-get (cdar submissions) :occasion) 'state-change)))))
 
+(ert-deftest emacsvox-org-table-inspection-repeats-the-result-once ()
+  "Read the actual total, coordinates and toggle state on repeated requests."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (org-table-overlay-coordinates nil) (org-table-coordinate-overlays nil)
+            (org-table-formula-debug nil))
+        (insert "| Name  | Count |\n|-------+-------|\n| Pears |  1234 |\n| Apple |  3467 |\n")
+        (goto-char (point-min))
+        (search-forward "123")
+        (dolist (step '((org-table-sum "4701") (org-table-sum "4701")
+                        (org-table-field-info "@2$2") (org-table-field-info "@2$2")
+                        (org-table-toggle-coordinate-overlays "on")
+                        (org-table-toggle-coordinate-overlays "off")
+                        (org-table-toggle-formula-debugger "on")
+                        (org-table-toggle-formula-debugger "off")))
+          (ert-info ((format "%S" step))
+            (let ((out (emacsvox-test--command-output (car step))))
+              (should (length= (cadr out) 1))
+              (should (string-search (cadr step) (car out)))
+              (should (equal (car kill-ring) "4701")))))))))
+
+(ert-deftest emacsvox-org-table-sum-uses-only-contributing-cells ()
+  "Carry speech protection to the spoken and copied sum of a rectangle."
+  (dolist (kind '(marked concealed muted outside))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let ((transient-mark-mode t) (voice-lock-mode t)
+            (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (kill-transform-function #'substring-no-properties))
+        (insert "| 8222 |  125 | 1109 |\n| 9972 | 3467 | Text |\n")
+        (goto-char (point-min))
+        (dolist (word '("8222" "Text"))
+          (goto-char (point-min))
+          (search-forward word)
+          (put-text-property (match-beginning 0) (point)
+                             'emacsvox-aural--password-source 'concealed))
+        (goto-char (point-min))
+        (search-forward "1109")
+        (let ((mark (make-overlay (match-beginning 0) (point))))
+          (pcase kind
+            ('marked (overlay-put mark 'secret t))
+            ('muted (overlay-put mark 'personality 'inaudible))
+            ('concealed
+             (put-text-property (overlay-start mark) (overlay-end mark)
+                                'emacsvox-aural--password-source 'concealed))))
+        (search-backward "125")
+        (push-mark (point) t t)
+        (search-forward "Text")
+        (let* ((out (emacsvox-test--command-output #'org-table-sum))
+               (copied (car kill-ring)))
+          (should (length= (cadr out) 1))
+          (should (equal copied "4701"))
+          (pcase kind
+            ('marked
+             (emacsvox-test--check-live-only out "4701")
+             (should (eq (get-text-property 0 'emacsvox-aural--password-source copied) 'hidden)))
+            ('concealed
+             (should-not (string-search "4701" (prin1-to-string out)))
+             (should (eq (get-text-property 0 'emacsvox-aural--password-source copied)
+                         'concealed-text)))
+            ('muted
+             (should-not (string-search "4701" (car out)))
+             (should (eq (get-text-property 0 'personality copied) 'inaudible)))
+            ('outside
+             (should (string-search "4701" (car out)))
+             (should (string-search "4701" (nth 2 out)))
+             (should-not (get-text-property 0 'emacsvox-aural--password-source copied)))))))))
+
+(ert-deftest emacsvox-org-table-sum-omits-yank-hint-for-unsaved-results ()
+  "Keep the time sum protected and omit a stale yank hint after filtering."
+  (dolist (replacement '(nil "Other"))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let* ((kill-ring (list "Old")) (kill-ring-yank-pointer kill-ring)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (calls 0)
+             (kill-transform-function (lambda (_text) (cl-incf calls) replacement)))
+        (insert "| First  | 1:40 |\n| Second | 2:24 |\n")
+        (goto-char (point-min))
+        (search-forward "1:40")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (search-forward "2:24")
+        (let ((out (emacsvox-test--command-output #'org-table-sum)))
+          (should (= calls 1))
+          (should (equal (car kill-ring) (or replacement "Old")))
+          (emacsvox-test--check-live-only out "4:04:00")
+          (should-not (string-search "will insert" (car out))))))))
+
 (ert-deftest emacsvox-org-table-inspection-preserves-message ()
   "Table inspection submits Org's informative message through native policy."
   (with-temp-buffer
@@ -4226,6 +4864,733 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
         (plist-get (plist-get (cdar submissions) :facts) :org-action)
         'table-inspected))
       (should (eq (plist-get (cdar submissions) :occasion) 'inspection)))))
+
+(ert-deftest emacsvox-org-table-field-info-uses-the-referenced-sources ()
+  "Keep coordinates public and use the selected field, names and equation."
+  (dolist (standard '(nil t))
+    (dolist (kind '(marked muted concealed other))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (let ((voice-lock-mode t) (org-table-use-standard-references standard))
+          (insert "| ! | ColG  | ColV  |\n|---+-------+-------|\n"
+                  "|   |  1234 |  6881 |\n| ^ | NameG | NameV |\n"
+                  "#+TBLFM: $2=48675291+$3::$3=84257613+1\n")
+          (goto-char (point-min))
+          (dolist (word (if (eq kind 'other) '("ColV" "NameV" "84257613")
+                          '("ColG" "NameG" "48675291")))
+            (search-forward word)
+            (let ((beg (match-beginning 0)))
+              (pcase kind
+                ('marked (overlay-put (make-overlay beg (point)) 'secret t))
+                ('muted (overlay-put (make-overlay beg (point)) 'personality 'inaudible))
+                (_ (put-text-property beg (point) 'emacsvox-aural--password-source 'concealed)))))
+          (goto-char (point-min))
+          (search-forward "123")
+          (let ((out (emacsvox-test--command-output #'org-table-field-info)))
+            (should (length= (cadr out) 1))
+            (should (string-search "@2$2" (car out)))
+            (dolist (word '("ColG" "NameG" "48675291"))
+              (pcase kind
+                ('marked (emacsvox-test--check-live-only out word))
+                ('muted (should-not (string-search word (car out))))
+                ('concealed (should-not (string-search word (prin1-to-string out))))
+                ('other (should (string-search word (car out)))
+                        (should (string-search word (nth 2 out))))))))))))
+
+(ert-deftest emacsvox-org-table-formula-marks-survive-the-editor ()
+  "Keep the original numbers and marks while opening and installing formulas."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (standard '(nil t))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (let ((source (current-buffer)) (org-table-use-standard-references standard))
+          (insert "| 42 | 15 |\n#+TBLFM: $2=48675291+$1::$1=84257613+1\n")
+          (goto-char (point-min))
+          (search-forward "48675291")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (goto-char (point-min))
+          (search-forward "15")
+          (let ((out (emacsvox-test--command-output #'org-table-edit-formulas)))
+            (should-not (eq source (current-buffer)))
+            (emacsvox-test--check-live-only out "48675291")
+            (save-excursion
+              (goto-char (point-min))
+              (search-forward "84257613")
+              (should-not (emacsvox-aural--word-protection (match-beginning 0) (point))))
+            (emacsvox-test--command-output #'org-table-fedit-finish)
+            (should (eq source (current-buffer)))
+            (goto-char (point-min))
+            (search-forward "$2=48675291+$1")
+            (search-backward "48675291")
+            (should (eq (emacsvox-aural--word-protection (point) (+ (point) 8))
+                        'hidden))))))))
+
+(defun emacsvox-test--org-with-table-editor (kind check &optional text)
+  "Open a KIND editor on a disposable table with TEXT and run CHECK."
+  (let* ((formula (eq kind 'formula))
+         (name (if formula "*Edit Formulas*" "*Org Table Edit Field*"))
+         (command (if formula #'org-table-edit-formulas #'org-table-edit-field)))
+    (when (get-buffer name) (ert-skip "An existing Org table editor is open"))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((source (current-buffer)) (org-table-formula-debug nil)
+                  (org-table-use-standard-references nil) (emacsvox-speak-messages t)
+                  (org-mode-hook (remq #'emacsvox-org-mode-setup (copy-sequence org-mode-hook))))
+              (insert (or text "| Pears | 0 |\n| Nuts | 0 |\n#+TBLFM: $2=32+7\n"))
+              (goto-char 4)
+              (emacsvox-test--org-command-output command)
+              (should (eq (current-buffer) (get-buffer name)))
+              (funcall check source (current-buffer))))
+        (when-let* ((editor (get-buffer name)))
+          (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
+
+(ert-deftest emacsvox-org-table-opening-another-editor-keeps-an-unfinished-draft ()
+  "Reuse a clean editor, keep an edited draft and allow reuse after undo."
+  (dolist (kind '(field formula))
+    (emacsvox-test--org-with-table-editor
+     kind
+     (lambda (source editor)
+       (let ((command (if (eq kind 'field) #'org-table-edit-field #'org-edit-special)))
+         (select-window (get-buffer-window source))
+         (search-forward "Nuts")
+         (emacsvox-test--org-command-output command)
+         (should (eq (current-buffer) editor))
+         (goto-char (point-max))
+         (let ((start (point)))
+           (insert " Ginger")
+           (select-window (get-buffer-window source))
+           (goto-char 4)
+           (let ((out (emacsvox-test--org-warning command)))
+             (should (length= (cadr out) 1))
+             (should (string-search (if (eq kind 'field) "field draft" "formula draft")
+                                    (car out)))
+             (should-not (string-search "/open-object." (car out))))
+           (should (eq (current-buffer) source))
+           (with-current-buffer editor
+             (should (string-suffix-p " Ginger" (buffer-string)))
+             (delete-region start (point-max)))
+           (emacsvox-test--org-command-output command)
+           (should (eq (current-buffer) editor))
+           (when (eq kind 'field) (should (looking-at-p "Pears")))))))))
+
+(ert-deftest emacsvox-org-table-follow-field-pauses-with-an-edited-draft ()
+  "Following point, leaving the table and switching off must keep the draft."
+  (emacsvox-test--org-with-table-editor
+   'field
+   (lambda (source editor)
+     (with-current-buffer source (org-table-follow-field-mode 1))
+     (goto-char (point-max))
+     (insert " Ginger")
+     (select-window (get-buffer-window source))
+     (let ((org-table-exit-follow-field-mode-when-leaving-table t))
+       (search-forward "Nuts")
+       (org-table-follow-fields-with-editor)
+       (should (eq (current-buffer) source))
+       (goto-char (point-max))
+       (org-table-follow-fields-with-editor)
+       (should-error (org-table-follow-field-mode -1) :type 'user-error)
+       (should org-table-follow-field-mode)
+       (with-current-buffer editor
+         (should (string-suffix-p "Pears Ginger" (buffer-string)))
+         (should (eq (marker-buffer org-field-marker) source)))))))
+
+(ert-deftest emacsvox-org-table-aborted-formula-does-not-block-another-edit ()
+  "An explicit abort discards the edit even when Org leaves its buffer alive."
+  (emacsvox-test--org-with-table-editor
+   'formula
+   (lambda (source _)
+     (insert "Changed")
+     (emacsvox-test--org-command-output #'org-table-fedit-abort)
+     (should (eq (current-buffer) source))
+     (emacsvox-test--org-command-output #'org-table-edit-formulas)
+     (should (string-search "32+7" (buffer-string)))
+     (should-not (string-search "Changed" (buffer-string))))))
+
+(ert-deftest emacsvox-org-table-field-saves-number-signs-below-the-instructions ()
+  "The header belongs to Org.  Every line in the body belongs to the cell."
+  (emacsvox-test--org-with-table-editor
+   'field
+   (lambda (source editor)
+     (goto-char (point-max))
+     (insert "\n#Ginger")
+     (overlay-put (make-overlay (- (point) 6) (point)) 'secret t)
+     (let ((out (emacsvox-test--command-output (key-binding (kbd "C-c C-c")))))
+       (should-not (buffer-live-p editor))
+       (should (eq source (current-buffer)))
+       (should (equal (org-table-get nil nil) "#Pears #Ginger"))
+       (should (length= (cadr out) 1))
+       (emacsvox-test--check-live-only out "Ginger")
+       (should (string-search "Pears" (car out)))))
+   "| #Pears | Pears |\n"))
+
+(ert-deftest emacsvox-org-table-field-cancel-returns-to-the-original-cell ()
+  "C-c C-k can discard a draft even when the source was updated."
+  (dolist (updated '(nil t))
+    (emacsvox-test--org-with-table-editor
+     'field
+     (lambda (source editor)
+       (goto-char (point-max))
+       (insert " Ginger")
+       (when updated
+         (with-current-buffer source
+           (save-excursion (search-forward "ars") (insert " Fresh"))))
+       (let* ((before (with-current-buffer source (buffer-string)))
+              (out (emacsvox-test--command-output (key-binding (kbd "C-c C-k")))))
+         (should-not (buffer-live-p editor))
+         (should (eq source (current-buffer)))
+         (should (= (point) 4))
+         (should (equal (buffer-string) before))
+         (should (length= (cadr out) 1))
+         (should (string-search "/close-object." (car out)))
+         (should (string-search (if updated "Pears Fresh" "Pears") (car out)))
+         (should-not (string-search "Ginger" (car out))))))))
+
+(ert-deftest emacsvox-org-table-field-failed-finish-keeps-both-copies ()
+  "Keep the source and editor intact on a conflict or a failed update."
+  (dolist (case '(changed marked removed narrowed read-only locked align veto))
+    (ert-info ((format "Field failure %s" case))
+      (emacsvox-test--org-with-table-editor
+       'field
+       (lambda (source editor)
+         (goto-char (point-max))
+         (insert " Ginger")
+         (with-current-buffer source
+           (save-excursion
+             (pcase case
+               ('changed (search-forward "ars") (insert " Fresh"))
+               ('marked (overlay-put (make-overlay 3 8) 'secret t))
+               ('removed (delete-region 1 (line-beginning-position 2)))
+               ('narrowed (narrow-to-region (line-beginning-position 2) (point-max)))
+               ('read-only (setq buffer-read-only t))
+               ('locked (put-text-property 3 4 'read-only t)))))
+         (let* ((before (with-current-buffer source (buffer-string)))
+                (draft (buffer-string)) (start (point))
+                (out
+                 (let ((kill-buffer-query-functions
+                        (if (eq case 'veto) (list (lambda () nil)) kill-buffer-query-functions))
+                       (align (symbol-function 'org-table-align)))
+                   (cl-letf (((symbol-function 'org-table-align)
+                              (lambda (&rest args)
+                                (prog1 (apply align args)
+                                  (when (eq case 'align) (user-error "Alignment failed"))))))
+                     (emacsvox-test--org-warning #'org-ctrl-c-ctrl-c)))))
+           (should (length= (cadr out) 1))
+           (should-not (string-search "/close-object." (car out)))
+           (should (string-search (pcase case
+                                    ((or 'changed 'marked) "Cell changed") ('removed "missing")
+                                    ('narrowed "narrowed") ('align "Alignment failed")
+                                    ('veto "could not close") (_ "read-only"))
+                                  (car out)))
+           (should (eq (current-buffer) editor))
+           (should (eq (window-buffer) editor))
+           (should (= (point) start))
+           (should (equal draft (buffer-string)))
+           (should (equal before (with-current-buffer source (buffer-string))))
+           (when (eq case 'marked)
+             (should-not (string-search "Pears" (prin1-to-string out)))
+             (with-current-buffer source
+               (should (eq (emacsvox-aural--word-protection 3 8) 'hidden))))
+           (when (memq case '(align veto narrowed read-only))
+             (with-current-buffer source (widen) (setq buffer-read-only nil))
+             (emacsvox-test--org-command-output #'org-ctrl-c-ctrl-c)
+             (should (eq (current-buffer) source))
+             (should (equal (org-table-get nil nil) "Pears Ginger")))))))))
+
+(ert-deftest emacsvox-org-table-formula-conflicts-keep-the-draft-and-source ()
+  "Do not replace newer definitions, reveal marked formulas or apply over newer cells."
+  (dolist (case '(changed marked removed added narrowed read-only protected data))
+    (ert-info ((format "Formula conflict %s" case))
+      (emacsvox-test--org-with-table-editor
+       'formula
+       (lambda (source editor)
+         (goto-char (point-min))
+         (if (eq case 'added)
+             (insert "$2 = 54+1\n")
+           (search-forward "32")
+           (replace-match "54"))
+         (with-current-buffer source
+           (save-excursion
+             (pcase case
+               ('changed (search-forward "32") (replace-match "88"))
+               ('marked (search-forward "32")
+                        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+               ('removed (search-forward "32") (delete-region (line-beginning-position) (point-max)))
+               ('added (goto-char (point-max)) (insert "#+TBLFM: $2=1200\n"))
+               ('narrowed (narrow-to-region (point-min) (line-beginning-position 3)))
+               ('read-only (setq buffer-read-only t))
+               ('protected (search-forward "32")
+                           (put-text-property (match-beginning 0) (point) 'read-only t))
+               ('data (search-forward "0") (replace-match "437")))))
+         (let* ((draft (buffer-string))
+                (before (with-current-buffer source
+                          (save-restriction (widen) (buffer-string))))
+                (out (emacsvox-test--org-warning
+                      #'org-table-fedit-finish (when (eq case 'data) '(4)))))
+           (should (length= (cadr out) 1))
+           (should (string-search "Formula draft kept" (car out)))
+           (should-not (string-search "/close-object." (car out)))
+           (should (eq (current-buffer) editor))
+           (should (eq (window-buffer) editor))
+           (should (equal draft (buffer-string)))
+           (with-current-buffer source
+             (save-restriction (widen) (should (equal before (buffer-string))))
+             (when (eq case 'marked)
+               (search-forward "32")
+               (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point)) 'hidden))))
+           (when (eq case 'data)
+             ;; Installing without recalculating leaves the newer number alone.
+             (emacsvox-test--org-command-output #'org-table-fedit-finish)
+             (should (eq (current-buffer) source))
+             (should (equal (org-table-get 1 2) "437"))
+             (should (string-search "$2=54+7" (buffer-string))))))
+       (and (eq case 'added) "| Pears | 0 |\n| Nuts | 0 |\n")))))
+
+(ert-deftest emacsvox-org-table-formula-failure-rolls-back-both-buffers ()
+  "Keep spreadsheet notation, focus and the previous table until a retry succeeds."
+  (dolist (case '(store apply veto))
+    (ert-info ((format "Formula failure %s" case))
+      (emacsvox-test--org-with-table-editor
+       'formula
+       (lambda (source editor)
+         (emacsvox-test--org-command-output #'org-table-fedit-toggle-ref-type)
+         (goto-char (point-min))
+         (search-forward "32")
+         (replace-match "54")
+         (let* ((before (with-current-buffer source (buffer-string)))
+                (start (point))
+                (draft (buffer-string))
+                (target (if (eq case 'store) 'org-table-store-formulas 'org-table-recalculate))
+                (original (symbol-function target))
+                (out
+                 (let ((kill-buffer-query-functions
+                        (if (eq case 'veto) (list (lambda () nil)) kill-buffer-query-functions)))
+                   (cl-letf (((symbol-function target)
+                              (lambda (&rest args)
+                                (prog1 (apply original args)
+                                  (unless (eq case 'veto) (user-error "Update failed"))))))
+                     (emacsvox-test--org-warning #'org-table-fedit-finish '(4))))))
+           (should (length= (cadr out) 1))
+           (should (string-search (if (eq case 'veto) "could not close" "Update failed") (car out)))
+           (should-not (string-search "/close-object." (car out)))
+           (should (eq (window-buffer) editor))
+           (should (eq (current-buffer) editor))
+           (should (equal draft (buffer-string)))
+           (should org-table-buffer-is-an)
+           (should (= (point) start))
+           (should (equal before (with-current-buffer source (buffer-string))))
+           (emacsvox-test--org-command-output #'org-table-fedit-finish '(4))
+           (should-not (buffer-live-p editor))
+           (should (eq (current-buffer) source))
+           (should (equal (org-table-get 1 2) "61"))
+           (should (equal (org-table-get 2 2) "61"))))))))
+
+(ert-deftest emacsvox-org-table-formula-finish-never-closes-a-different-draft ()
+  "A renamed editor can finish after the other formula editor closes."
+  (emacsvox-test--org-with-table-editor
+   'formula
+   (lambda (source editor)
+     (unwind-protect
+         (progn
+           (rename-buffer " *Previous formula draft*" t)
+           (goto-char (point-min))
+           (search-forward "32")
+           (replace-match "54")
+           (with-temp-buffer
+             (rename-buffer "*Edit Formulas*")
+             (insert "$2 = 37+81")
+             (with-current-buffer editor
+               (should-error (org-table-fedit-finish) :type 'user-error))
+             (should (equal (buffer-string) "$2 = 37+81")))
+           (should (string-search "54+7" (buffer-string)))
+           (emacsvox-test--org-command-output #'org-table-fedit-finish)
+           (should (eq source (current-buffer)))
+           (should (string-search "$2=54+7" (buffer-string))))
+       (when (buffer-live-p editor) (kill-buffer editor))))))
+
+(ert-deftest emacsvox-org-table-field-editor-keeps-marked-words-separate ()
+  "Carry the cell's speech marks through editing without muting added text."
+  (skip-when (get-buffer "*Org Table Edit Field*"))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let ((source (current-buffer)) (emacsvox-speak-messages t) (voice-lock-mode t)
+            (org-mode-hook (remove #'emacsvox-org-mode-setup org-mode-hook)))
+        (insert "| Pears | North East West |\n")
+        (goto-char (point-min))
+        (search-forward "North")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (search-forward "West")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'personality 'inaudible)
+        (let ((opened (emacsvox-test--command-output #'org-table-edit-field)))
+          (should-not (eq source (current-buffer)))
+          (goto-char (point-max))
+          (insert " South")
+          (let ((closed (emacsvox-test--command-output #'org-ctrl-c-ctrl-c)))
+            (should (eq source (current-buffer)))
+            (should (equal (org-table-get nil nil) "North East West South"))
+            (dolist (out (list opened closed))
+              (should (length= (cadr out) 1))
+              (emacsvox-test--check-live-only out "North")
+              (should (string-search "East" (car out)))
+              (should-not (string-search "West" (car out))))
+            (should (string-search "South" (car closed)))))))))
+
+(ert-deftest emacsvox-org-table-field-prefix-reports-display-and-follow-mode ()
+  "Use the display cue only when revealing text, and report each follow toggle."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Pears | North |\n")
+    (goto-char (point-min))
+    (search-forward "North")
+    (put-text-property (match-beginning 0) (point) 'invisible t)
+    (backward-char)
+    (let ((font-lock-mode nil) (emacsvox-speak-messages t))
+      (dolist (first '(t nil))
+        (let ((out (emacsvox-test--command-output #'org-table-edit-field '(4))))
+          (should (length= (cadr out) 1))
+          (should (string-search "North" (car out)))
+          (should (eq first (and (string-search "/button." (car out)) t)))))
+      (dolist (command '(org-table-edit-field org-table-follow-field-mode))
+        (dolist (enabled '(t nil))
+          (let ((out (emacsvox-test--command-output
+                      command (and (eq command 'org-table-edit-field) '(16)))))
+            (should (eq org-table-follow-field-mode enabled))
+            (should (length= (cadr out) 1))
+            (should (string-search (if enabled "/on." "/off.") (car out)))
+            (should (string-search "follow" (downcase (car out))))
+            (should-not (string-search "North" (car out)))))))))
+
+(ert-deftest emacsvox-org-table-formula-keeps-its-inputs-private ()
+  "Test unchanged values, chains, relative ranges and explicit rows."
+  (dolist (case '(("$1+1;N" "48675292" marked)
+                  ("$-2+1" "48675292" muted)
+                  ("vsum($1..$2)" "48675303" concealed)
+                  ("@2$1" "48675291" marked)
+                  ("vsum(@2$1..@3$1)" "48675300" muted)
+                  ("@3$1" "9" public)
+                  ("$2+1" "13" public)))
+    (pcase-let ((`(,formula ,answer ,kind) case))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (let ((voice-lock-mode t) (org-table-formula-debug nil))
+          (insert "| Row | Qty | Sum | Next |\n|---+---+---+---|\n"
+                  "| 48675291 | 12 | 48675292 | 0 |\n| 9 | 8 | 3 | 4 |\n"
+                  "#+TBLFM: $3=" formula "::$4=$3+1\n")
+          (goto-char (point-min))
+          (search-forward "48675291")
+          (let ((start (match-beginning 0)))
+            (pcase kind
+              ('muted (overlay-put (make-overlay start (point)) 'personality 'inaudible))
+              ('concealed (put-text-property start (point) 'emacsvox-aural--password-source
+                                             'concealed))
+              (_ (overlay-put (make-overlay start (point)) 'secret t))))
+          (search-forward "48675292")
+          (backward-char)
+          (let ((out (emacsvox-test--command-output #'org-table-recalculate '(4))))
+            (should (equal (org-table-get 2 3) answer))
+            (pcase kind
+              ('marked (emacsvox-test--check-live-only out answer))
+              ('muted (should-not (string-search answer (car out))))
+              ('concealed (should-not (string-search answer (prin1-to-string out))))
+              ('public (should (string-search answer (car out)))
+                       (should (string-search answer (nth 2 out)))))
+            (when (equal formula "$1+1;N")
+              (should (equal (org-table-get 2 4) "48675293"))
+              (org-table-goto-line 2)
+              (org-table-goto-column 4)
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'emacsvox-org-table-speak-current-element)
+               "48675293")
+              (org-table-goto-line 3)
+              (org-table-goto-column 4)
+              (should-not (emacsvox-aural--word-protection (point) (1+ (point)))))))))))
+
+(ert-deftest emacsvox-org-table-formula-from-another-table ()
+  "Follow a remote value into a local calculation and its dependent cell."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "#+NAME: fruit\n| 48675291 |\n\n"
+            "| Row | Sum | Next |\n|---+---+---|\n| 14 | 1234 | 0 |\n"
+            "#+TBLFM: $2=remote(fruit,@1$1)+1::$3=$2+1\n")
+    (goto-char (point-min))
+    (search-forward "48675291")
+    (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+    (search-forward "123")
+    (let ((org-table-formula-debug nil))
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'org-table-recalculate '(4))
+       "48675292")
+      (org-table-goto-column 3)
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'emacsvox-org-table-speak-current-element)
+       "48675293"))))
+
+(ert-deftest emacsvox-org-table-formula-default-and-application-keep-marks ()
+  "Accept a stored formula through a plain minibuffer and apply it again."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (standard '(nil t))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((org-table-use-standard-references standard)
+                  (org-table-formula-debug nil))
+              (insert "| Value | Sum |\n|---+---|\n| 11 | 2 |\n"
+                      "#+TBLFM: $2=48675291+$1;N\n")
+              (goto-char (point-min))
+              (search-forward "48675291")
+              (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+              (goto-char (point-min))
+              (search-forward " 2")
+              (cl-letf (((symbol-function 'read-string)
+                         (lambda (_ initial &rest _) (substring-no-properties initial))))
+                (emacsvox-test--check-live-only
+                 (emacsvox-test--command-output #'org-table-eval-formula)
+                 "48675302"))
+              (save-excursion
+                (search-forward "48675291")
+                (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point))
+                            'hidden)))
+              (org-table-put 2 2 "0")
+              (org-table-goto-line 2)
+              (org-table-goto-column 2)
+              (emacsvox-test--command-output #'org-edit-special)
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'org-table-fedit-finish '(4))
+               "48675302")))
+        (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor))))))
+
+(ert-deftest emacsvox-org-table-formula-shortcut-and-real-exits ()
+  "Read the formula once, then the save notice or the resulting source field."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (action '(abort save apply))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((source (current-buffer)) (org-table-formula-debug nil)
+                  (org-table-use-standard-references nil) (emacsvox-speak-messages t))
+              (insert "| Row | Sum |\n|---+---|\n| Plum | 1234 |\n| Tree | 6881 |\n"
+                      "#+TBLFM: $2=12+32\n")
+              (goto-char (point-min))
+              (search-forward "123")
+              (let* ((start (point))
+                     (opened (emacsvox-test--command-output #'org-edit-special))
+                     (closed (emacsvox-test--command-output
+                              (if (eq action 'abort)
+                                  #'org-table-fedit-abort #'org-table-fedit-finish)
+                              (and (eq action 'apply) '(4)))))
+                (should (eq source (current-buffer)))
+                (should (length= (cadr opened) 1))
+                (should (string-search "12+32" (car opened)))
+                (should (length= (cadr closed) 1))
+                (should (string-search "/close-object." (car closed)))
+                (should-not (string-search "{space " (car closed)))
+                (if (eq action 'abort) (should (= (point) start)) (should (bolp)))
+                (pcase action
+                  ('abort (should (string-search "1234" (car closed))))
+                  ('save
+                   (should (equal (org-table-get 2 2) "1234"))
+                   (should (string-search "New formulas installed" (car closed))))
+                  ('apply
+                   (should (equal (org-table-get 2 2) "44"))
+                   (should (equal (emacsvox-test--org-queued-words (car closed)) '("44"))))))))
+        (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor))))))
+
+(ert-deftest emacsvox-org-table-formula-navigates-the-source ()
+  "Keep focus in the formula editor and read the cell in the source window."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (save-window-excursion
+    (unwind-protect
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (let ((source (current-buffer)) (org-table-use-standard-references nil)
+                (org-table-overlay-coordinates nil)
+                (emacsvox-org-table-after-movement-function
+                 #'emacsvox-org-table-speak-current-element))
+            (insert "| Fruit | Kind |\n|-------+------|\n| Pears | 1234 |\n"
+                    "| Berry | 6881 |\n#+TBLFM: $2=@1$1+$1+13\n")
+            (goto-char (point-min))
+            (search-forward "6881")
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+            (search-backward "1234")
+            (forward-char 2)
+            (emacsvox-test--command-output #'org-edit-special)
+            (let ((editor (selected-window)) (start (point)) (table (get-buffer-window source)))
+              (dolist (step '((org-table-fedit-line-down "6881")
+                              (org-table-fedit-line-down "6881")
+                              (org-table-fedit-line-up "1234")
+                              (org-table-fedit-line-up "Kind")))
+                (let ((out (emacsvox-test--command-output (car step))))
+                  (should (length= (cadr out) 1))
+                  (if (equal (cadr step) "6881")
+                      (emacsvox-test--check-live-only out "6881")
+                    (should (string-search (cadr step) (car out))))
+                  (should-not (string-search "Pears" (prin1-to-string (cdr out))))
+                  (should-not (string-search "/button." (car out)))
+                  (should (= (window-point table) (marker-position org-pos)))
+                  (should (eq editor (selected-window)))
+                  (should (= start (point)))))
+              (let ((before (window-point table)))
+                (should-error (emacsvox-test--command-output #'org-table-fedit-line-up)
+                              :type 'beginning-of-buffer)
+                (should (eq editor (selected-window)))
+                (should (= (window-point table) before))
+                (should (= start (point)))))
+            (emacsvox-test--command-output #'org-table-fedit-abort)))
+      (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor)))))
+
+(ert-deftest emacsvox-org-table-formula-references-and-toggles ()
+  "Read the actual reference or toggle result, even on a repeated request."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (save-window-excursion
+    (unwind-protect
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (let ((org-table-use-standard-references nil)
+                (org-table-overlay-coordinates nil) (org-table-coordinate-overlays nil))
+            (insert "| Fruit | Kind |\n|-------+------|\n| Pears | 1234 |\n"
+                    "#+TBLFM: $2=@1$1+$1+13\n")
+            (goto-char (point-min))
+            (search-forward "Fruit")
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+            (search-forward "123")
+            (emacsvox-test--command-output #'org-edit-special)
+            (search-forward "@1$1")
+            (backward-char)
+            (dotimes (_ 2)
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'org-table-show-reference) "Fruit"))
+            (search-forward "+$1")
+            (backward-char)
+            (dotimes (_ 2)
+              (let* ((inhibit-message nil) (emacsvox-speak-messages t)
+                     (out (emacsvox-test--command-output
+                           (lambda ()
+                             (interactive)
+                             (let ((this-command 'org-table-show-reference))
+                               (call-interactively this-command)
+                               (org-table-fedit-post-command))))))
+                (should (length= (cadr out) 1))
+                (should (string-search "Column 1" (car out)))))
+            (let ((quiet (make-overlay (1- (point)) (1+ (point))))
+                  (voice-lock-mode t))
+              (overlay-put quiet 'personality 'inaudible)
+              (should-not (string-search
+                           "Column 1" (car (emacsvox-test--command-output #'org-table-show-reference))))
+              (delete-overlay quiet))
+            (search-forward "13")
+            (backward-char)
+            (should-not (string-search
+                         "highlighted" (car (emacsvox-test--command-output #'org-table-show-reference))))
+            (search-backward "@1$1")
+            (forward-char)
+            (should-not (string-search
+                         "/button." (car (emacsvox-test--command-output #'org-table-fedit-ref-up))))
+            (let ((out (emacsvox-test--command-output #'org-table-fedit-ref-down)))
+              (should (string-search "@2$1" (car out)))
+              (should (string-search "/button." (car out))))
+            (dolist (step '((org-table-fedit-toggle-ref-type "A1")
+                            (org-table-fedit-toggle-ref-type "@row$column")
+                            (org-table-fedit-toggle-coordinates "turned on")
+                            (org-table-fedit-toggle-coordinates "turned off")))
+              (let ((out (emacsvox-test--command-output (car step))))
+                (should (length= (cadr out) 1))
+                (should (string-search (cadr step) (car out)))))
+            (emacsvox-test--command-output #'org-table-fedit-abort)))
+      (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor)))))
+
+(ert-deftest emacsvox-org-table-formula-saves-the-selected-notation ()
+  "Keep cell and column formulas when the editor explicitly switches to A1."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (lhs '("$2" "@2$2"))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((org-table-use-standard-references nil)
+                  (org-table-overlay-coordinates nil) (org-table-formula-debug nil))
+              (insert "| Fruit | Qty |\n|-------+-----|\n| 48675291 | 5   |\n"
+                      "#+TBLFM: " lhs "=@1$1+12\n")
+              (goto-char (point-min))
+              (search-forward "@1$1")
+              (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+              (search-backward "5")
+              (emacsvox-test--command-output #'org-table-edit-formulas)
+              (search-forward "@1$1")
+              (backward-char)
+              (emacsvox-test--command-output #'org-table-fedit-ref-down)
+              (emacsvox-test--command-output #'org-table-fedit-toggle-ref-type)
+              (search-forward "A2")
+              (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point)) 'hidden))
+              (search-forward "12")
+              (should-not (emacsvox-org--field-protection (match-beginning 0) (point)))
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'org-table-fedit-finish '(4)) "48675303")
+              (should-not org-table-use-standard-references)
+              (should (equal (org-table-get 2 2) "48675303"))
+              (goto-char (point-min))
+              (search-forward (concat "#+TBLFM: " lhs "=@2$1"))
+              (should (eq (emacsvox-aural--word-protection (- (point) 4) (point)) 'hidden))
+              (search-forward "12")
+              (should-not (emacsvox-org--field-protection (match-beginning 0) (point)))))
+        (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor))))))
+
+(ert-deftest emacsvox-org-table-formula-respects-later-marks-on-constants ()
+  "Use current marks for a cached constant without changing Org's cache."
+  (skip-when (get-buffer "*Edit Formulas*"))
+  (dolist (kind '(marked muted concealed))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "#+CONSTANTS: price=48675291 cost=80438726\n\n"
+                    "| Item | Qty | Extra |\n|---+---+---|\n| 14 | 1234 | 0 |\n"
+                    "#+TBLFM: $2=$price::$3=$cost\n")
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (let ((org-table-use-standard-references nil) (voice-lock-mode t)
+                  (org-table-formula-debug nil) (cache org-table-formula-constants-local))
+              (goto-char (point-min))
+              (search-forward "48675291")
+              (let ((beg (match-beginning 0)))
+                (pcase kind
+                  ('marked (overlay-put (make-overlay beg (point)) 'secret t))
+                  ('muted (overlay-put (make-overlay beg (point)) 'personality 'inaudible))
+                  ('concealed (put-text-property beg (point) 'emacsvox-aural--password-source
+                                                 'concealed))))
+              (search-forward "123")
+              (emacsvox-test--command-output #'org-table-edit-formulas)
+              (search-forward "$price")
+              (backward-char 2)
+              (let ((reference (emacsvox-test--command-output #'org-table-show-reference)))
+                (emacsvox-test--command-output #'org-table-fedit-abort)
+                (dolist (out (list reference
+                                   (emacsvox-test--command-output #'org-table-recalculate '(4))))
+                  (pcase kind
+                    ('marked (emacsvox-test--check-live-only out "48675291"))
+                    ('muted (should-not (string-search "48675291" (car out))))
+                    ('concealed (should-not (string-search "48675291" (prin1-to-string out)))))))
+              (should (eq cache org-table-formula-constants-local))
+              (should-not (text-properties-at 0 (cdr (assoc "price" cache))))
+              (should (equal (org-table-get 2 2) "48675291"))
+              (should (equal (org-table-get 2 3) "80438726"))
+              (org-table-goto-column 3)
+              (should (string-search
+                       "80438726"
+                       (nth 2 (emacsvox-test--command-output
+                               #'emacsvox-org-table-speak-current-element))))))
+        (when-let* ((editor (get-buffer "*Edit Formulas*"))) (kill-buffer editor))))))
 
 (ert-deftest emacsvox-org-table-editor-lifecycle-is-semantic ()
   "Opening and closing a formula editor identifies both lifecycle states."
@@ -4446,13 +5811,13 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 (ert-deftest emacsvox-org-subtree-feedback-is-target-aware ()
   "Only the matching subtree command submits its resulting line."
   (with-temp-buffer
-    (insert "* Pasted subtree")
-    (goto-char (point-min))
+    (emacsvox-test--activate-org-mode #'org-mode)
     (let* ((ems--interactive-fn-name 'org-paste-subtree)
            (submissions
             (emacsvox-test--capture-org-submissions
-              (emacsvox--advice-org-copy-subtree-after)
-              (emacsvox--advice-org-paste-subtree-after)))
+              (emacsvox--advice-org-copy-subtree-around #'ignore)
+              (emacsvox--advice-org-paste-subtree-around
+               (lambda () (insert "* Pasted subtree") (goto-char (point-min))))))
            (arguments (cdar submissions))
            (action
             (car (plist-get arguments :compatibility-actions))))
@@ -4928,6 +6293,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
 (ert-deftest emacsvox-org-capture-advice-is-directly-registered ()
   "Org capture advice uses native advice directly."
   (should (advice-member-p #'emacsvox--advice-org-capture-finalize-around 'org-capture-finalize))
+  (should (advice-member-p #'emacsvox--advice-org-capture-refile-around 'org-capture-refile))
   (should (advice-member-p #'emacsvox--advice-org-capture-goto-last-stored-around
                            'org-capture-goto-last-stored))
   (dolist (target emacsvox-test--org-capture-after-targets)
@@ -5073,6 +6439,165 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
        (should (string-search "sample" wire))
        (should history)
        (should-not (string-search "sample" (prin1-to-string history)))))))
+
+(ert-deftest emacsvox-org-capture-keeps-editor-mutes-on-the-stored-note ()
+  "Carry the muted word into the base buffer on both save and memory-only capture."
+  (dolist (options '(nil (:no-save t)))
+    (emacsvox-test--org-with-capture
+     options
+     (lambda (file)
+       (let ((voice-lock-mode t))
+         (overlay-put (make-overlay (- (point) 6) (point)) 'personality 'inaudible)
+         (insert " Pears")
+         (dolist (out (list (emacsvox-test--command-output #'org-capture-finalize '(4))
+                            (emacsvox-test--command-output #'org-capture-goto-last-stored)))
+           (should (length= (cadr out) 1))
+           (should (string-search "Note" (car out)))
+           (should (string-search "Pears" (car out)))
+           (should-not (string-search "sample" (car out))))
+         (should (eq (current-buffer) (find-buffer-visiting file)))
+         (should (eq (buffer-modified-p) (and options t)))
+         (should (looking-at-p "[*] Note sample Pears"))
+         (search-forward "sample")
+         (should (emacsvox-speak--muted-character-p (1- (point))))
+         (should-not (emacsvox-speak--muted-character-p (point))))))))
+
+(ert-deftest emacsvox-org-capture-refile-reports-only-the-final-result ()
+  "Report a move, copy or stored note once, including a lasting jump."
+  (dolist (case '(move copy memory jump decline unsaved visit))
+    (ert-info ((format "Capture and refile %s" case))
+      (emacsvox-test--org-with-capture
+       (pcase case ((or 'memory 'unsaved) '(:no-save t)) ('jump '(:jump-to-captured t)))
+       (lambda (file)
+         (let* ((org-bookmark-names-plist nil)
+                (org-refile-last-stored-marker (make-marker))
+                (org-refile-keep nil) (org-log-refile nil)
+                (org-refile-use-cache nil) (org-after-refile-insert-hook nil)
+                (org-refile-history nil) (voice-lock-mode t)
+                (inhibit-message nil)
+                (base (find-buffer-visiting file))
+                (moved (memq case '(move copy memory jump))))
+           (overlay-put (make-overlay (- (point) 6) (point)) 'secret t)
+           (with-current-buffer base
+             (overlay-put (make-overlay 3 11) 'secret t))
+           (cl-letf (((symbol-function 'org-refile-get-location)
+                      (lambda (&rest _)
+                        (unless (memq case '(decline unsaved))
+                          (list "Existing" file "" 1)))))
+             (let* ((out (emacsvox-test--command-output
+                          #'org-capture-refile (pcase case ('copy 3) ('visit '(4)))))
+                    (wire (car out))
+                    (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+               (should (length= (cadr out) 1))
+               (should (eq (plist-get facts :org-action)
+                           (cond ((eq case 'copy) 'refile-copied) (moved 'refile-completed)
+                                 ((eq case 'unsaved) 'note-changed) (t 'capture-saved))))
+               (should-not (string-search "Saving file" wire))
+               (should-not (string-search "last note stored" wire))
+               (if moved
+                   (progn
+                     (should (string-search "/yank-object." wire))
+                     (should-not (string-search "/save-object." wire))
+                     (should (string-search (if (eq case 'copy) "Copied" "Refiled") wire))
+                     (emacsvox-test--check-live-only out "Existing"))
+                 (should-not (string-search "Existing" wire))
+                 (should (string-search (if (eq case 'unsaved) "Captured in buffer" "/save-object.")
+                                        wire)))
+               (if (eq case 'jump)
+                   (progn
+                     (should (eq (window-buffer) base))
+                     (should (looking-at-p "[*][*] Note sample"))
+                     (should (equal (plist-get facts :events) '(object-changed focus-entered)))
+                     (emacsvox-test--check-live-only out "sample"))
+                 (should-not (string-search "sample" wire)))
+               (with-current-buffer base
+                 (should (eq (and (string-search "** Note sample" (buffer-string)) t)
+                             (and moved t))))))))))))
+
+(ert-deftest emacsvox-org-capture-refile-carries-speech-marks-to-the-destination ()
+  "Visit a refiled capture without retaining private words or reading muted text."
+  (let ((org-bookmark-names-plist nil)
+        (org-refile-last-stored-marker (make-marker))
+        (org-refile-keep nil) (org-log-refile nil)
+        (org-refile-use-cache nil) (org-after-refile-insert-hook nil)
+        (org-refile-history nil) (voice-lock-mode t))
+    (emacsvox-test--org-with-capture
+     nil
+     (lambda (file)
+       (let ((target (list "Existing" file "" 1)))
+         (overlay-put (make-overlay (- (point) 6) (point)) 'personality 'inaudible)
+         (insert " Pears")
+         (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+         (cl-letf (((symbol-function 'org-refile-get-location) (lambda (&rest _) target)))
+           (emacsvox-test--org-command-output #'org-capture-refile))
+         (let ((out (emacsvox-test--command-output #'org-capture-goto-last-stored)))
+           (should (length= (cadr out) 1))
+           (should (string-search "Note" (car out)))
+           (should-not (string-search "sample" (car out)))
+           (emacsvox-test--check-live-only out "Pears"))
+         (should (looking-at-p "[*][*] Note sample Pears")))))))
+
+(ert-deftest emacsvox-org-capture-bookmark-keeps-marks-only-on-the-saved-text ()
+  "Restore marks after a file closes, without marking a replacement note."
+  (dolist (case '(jump later changed refile))
+    (ert-info ((format "Capture bookmark %s" case))
+      (emacsvox-test--org-with-capture
+       (if (eq case 'refile) '(:kill-buffer t :jump-to-captured t) '(:kill-buffer t))
+       (lambda (file)
+         (let ((org-capture-bookmark t)
+               (org-bookmark-names-plist '(:last-capture "Test note"))
+               (bookmark-default-file (concat file ".bookmarks"))
+               (bookmark-alist nil) (bookmark-save-flag nil)
+               (org-refile-last-stored-marker (make-marker))
+               (org-refile-keep nil) (org-log-refile nil)
+               (org-refile-use-cache nil) (org-after-refile-insert-hook nil)
+               (org-refile-history nil) (voice-lock-mode t)
+               (emacsvox-org--closed-capture nil)
+               (emacsvox-org--reopened-capture nil)
+               (org-mode-hook nil))
+           (overlay-put (make-overlay (- (point) 6) (point)) 'personality 'inaudible)
+           (insert " Pears")
+           (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+           (insert "\nFruit")
+           (put-text-property (- (point) 5) (point) 'secret t)
+           (pcase case
+             ('refile
+              (cl-letf (((symbol-function 'org-refile-get-location)
+                         (lambda (&rest _) (list "Existing" file "" 1))))
+                (let* ((inhibit-message nil)
+                       (out (emacsvox-test--command-output #'org-capture-refile)))
+                  (should (length= (cadr out) 1))
+                  (should (string-search "Refiled to Existing" (car out)))
+                  (should-not (string-search "sample" (car out)))
+                  (should-not (string-search "Saving file" (car out)))
+                  (emacsvox-test--check-live-only out "Pears"))))
+             ('jump
+              (let ((out (emacsvox-test--command-output #'org-capture-finalize '(4))))
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (string-search "sample" (car out)))))
+             (_
+              (emacsvox-test--org-command-output #'org-capture-finalize)
+              (should-not (find-buffer-visiting file))
+              (should-not (string-search "Pears" (prin1-to-string emacsvox-org--closed-capture)))
+              (when (eq case 'changed)
+                (with-temp-file file (insert "* Existing\n* Note orange Plums\nSeeds\n")))))
+           (let ((out (emacsvox-test--command-output #'org-capture-goto-last-stored)))
+             (should (length= (cadr out) 1))
+             (should (eq (current-buffer) (find-buffer-visiting file)))
+             (should-not (buffer-modified-p))
+             (if (eq case 'changed)
+                 (progn
+                   (should (string-search "orange" (car out)))
+                   (should-not (emacsvox-aural--word-protection (point) (point-max))))
+               (emacsvox-test--check-live-only out "Pears")
+               (should-not (string-search "sample" (car out)))
+               (search-forward "Fruit")
+               (should (eq (emacsvox-aural--word-protection (match-beginning 0) (point))
+                           'hidden))
+               (kill-buffer)
+               (let ((again (emacsvox-test--command-output #'org-capture-goto-last-stored)))
+                 (emacsvox-test--check-live-only again "Pears")
+                 (should-not (string-search "sample" (car again))))))))))))
 
 (ert-deftest emacsvox-org-capture-failed-visit-keeps-the-error ()
   "A saved note can lose its destination before a requested visit."
@@ -5463,6 +6988,1585 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                   (should (eq book (window-buffer)))
                   (should (looking-at "Saved place"))))))
         (delete-file emacsvox-eww-marks-file)))))
+
+(ert-deftest emacsvox-org-table-reads-cell-and-header-marks-at-their-own-positions ()
+  "Keep a live overlay on each requested cell out of recorded speech."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "| Fruit | Pears |\n|---+---|\n| Apples | Plums |\n")
+    (let ((emacsvox-speak-messages t) marks)
+      (dolist (name '("Pears" "Apples" "Plums"))
+        (goto-char (point-min))
+        (search-forward name)
+        (let ((overlay (make-overlay (match-beginning 0) (point))))
+          (overlay-put overlay 'secret t)
+          (push overlay marks)))
+      (let* ((here (point))
+             (command #'emacsvox-org-table-speak-both-headers-and-element)
+             (out (emacsvox-test--command-output command)))
+        (should (= here (point)))
+        (dolist (name '("Pears" "Apples" "Plums"))
+          (emacsvox-test--check-live-only out name))
+        (mapc #'delete-overlay marks)
+        (let ((again (emacsvox-test--command-output command)))
+          (dolist (name '("Pears" "Apples" "Plums"))
+            (should (string-search name (nth 2 again)))))))))
+
+(ert-deftest emacsvox-org-narrow-reports-accessible-lines-and-real-changes ()
+  "Keep the restriction, its spoken size and the change cue in agreement."
+  (dolist (command '(org-narrow-to-subtree org-narrow-to-element org-narrow-to-block
+                     org-toggle-narrow-to-subtree))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* One\n** Two\nFirst line\nSecond\n\n#+begin_example\nAlpha\nBeta\n#+end_example\n* End\n")
+      (goto-char (point-min))
+      (search-forward (if (eq command 'org-narrow-to-block) "Alpha" "First"))
+      (let* ((emacsvox-speak-messages t)
+             (original (point))
+             (first (emacsvox-test--command-output command))
+             (text (format "Narrowed to %d lines" (count-lines (point-min) (point-max)))))
+        (should (buffer-narrowed-p))
+        (should (= original (point)))
+        (should (length= (cadr first) 1))
+        (should (string-search text (car first)))
+        (should (string-search "mark-object" (car first)))
+        (should-not (string-search "yank-object" (car first)))
+        (should (eq 'narrowed (plist-get (emacsvox-aural-concrete-plan-facts (caadr first))
+                                         :org-action)))
+        (let ((again (emacsvox-test--command-output command)))
+          (should (length= (cadr again) 1))
+          (should-not (string-search "mark-object" (car again)))
+          (if (eq command 'org-toggle-narrow-to-subtree)
+              (progn
+                (should-not (buffer-narrowed-p))
+                (should (string-search "Whole buffer accessible" (car again)))
+                (should (string-search "open-object" (car again))))
+            (should (string-search text (car again)))
+            (should-not (string-search "open-object" (car again)))))))))
+
+(ert-deftest emacsvox-org-subtree-copy-reports-only-the-accepted-text ()
+  "Check refused, filtered and duplicate copies without importing stale text."
+  (dolist (case '(empty refused replace twice external save-previous))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let* ((tree "** Pears\nFirst body\n")
+             (org-subtree-clip "* Older\n")
+             (org-subtree-clip-folded t)
+             (kill-ring (unless (eq case 'empty) (list org-subtree-clip)))
+             (kill-ring-yank-pointer kill-ring)
+             (kill-do-not-save-duplicates t)
+             (declined (memq case '(empty refused)))
+             (kill-transform-function
+              (cond (declined #'ignore) ((eq case 'replace) (lambda (_) "Plum"))))
+             (save-interprogram-paste-before-kill (eq case 'save-previous))
+             (imports 0)
+             (interprogram-paste-function
+              (lambda () (cl-incf imports) "* External\n"))
+             (interprogram-cut-function nil)
+             (emacsvox-speak-messages t)
+             (last-command nil))
+        (insert "* Parent\n" tree "** Orange\n")
+        (goto-char (point-min))
+        (search-forward "First")
+        (when (eq case 'twice)
+          (emacsvox-test--command-output #'org-copy-subtree))
+        (let* ((here (point))
+               (out (emacsvox-test--command-output
+                     (if (memq case '(refused save-previous)) #'org-copy-special
+                       #'org-copy-subtree)))
+               (saved (if (eq case 'replace) "Plum" tree)))
+          (should (= here (point)))
+          (should (equal (buffer-string) (concat "* Parent\n" tree "** Orange\n")))
+          (should (= imports (if save-interprogram-paste-before-kill 1 0)))
+          (should (length= (cadr out) 1))
+          (should-not (string-match-p "yank-object\\|First body\\|Pears" (car out)))
+          (if declined
+              (progn
+                (should (string-search "Nothing copied" (car out)))
+                (should-not (string-search "mark-object" (car out)))
+                (should (equal kill-ring (unless (eq case 'empty) '("* Older\n"))))
+                (should (equal org-subtree-clip "* Older\n"))
+                (should org-subtree-clip-folded))
+            (should (string-search (format "Copied %d characters" (length saved)) (car out)))
+            (should (string-search "mark-object" (car out)))
+            (should (equal kill-ring (append (list saved)
+                                             (when save-interprogram-paste-before-kill
+                                               '("* External\n"))
+                                             '("* Older\n"))))))))))
+
+(ert-deftest emacsvox-org-subtree-paste-reads-the-inserted-level-and-heading-once ()
+  "Keep one paste cue and the heading's speech protection when changing levels."
+  (dolist (command '(org-paste-special org-paste-subtree))
+    (dolist (prefix '(1 (4) (16) nil))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (let ((org-subtree-clip nil) (org-subtree-clip-folded nil)
+              (org-markers-to-move nil)
+              (kill-ring nil) (kill-ring-yank-pointer nil)
+              (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (emacsvox-speak-messages t) (last-command nil))
+          (insert "* Parent\n** Red Pears\nFirst body\n** Orange\nAnother body\n*** Child\n")
+          (goto-char (point-min))
+          (search-forward "Pears")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (emacsvox-test--command-output #'org-copy-subtree)
+          (search-forward "Another")
+          (let ((out (emacsvox-test--command-output command prefix)))
+            (should (looking-at-p "\\*+ Red Pears"))
+            (should (length= (cadr out) 1))
+            (should (string-search (format "level %d subtree" (org-outline-level)) (car out)))
+            (should (string-search "yank-object" (car out)))
+            (should-not (string-search "First body" (car out)))
+            (emacsvox-test--check-live-only out "Pears")
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output #'emacsvox-speak-line) "Pears")))))))
+
+(ert-deftest emacsvox-org-subtree-paste-keeps-invalid-levels-out-of-the-buffer ()
+  "Reject impossible promotions before inserting, retaining the unshifted paste."
+  (dolist (command '(org-paste-special org-paste-subtree))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Parent\nBody\n* End\n")
+      (goto-char (point-min))
+      (search-forward "Body")
+      (set-buffer-modified-p nil)
+      (buffer-enable-undo)
+      (let* ((here (point))
+             (org-subtree-clip nil) (org-markers-to-move nil)
+             (kill-ring '("** Pears\nFirst body\n"))
+             (kill-ring-yank-pointer kill-ring)
+             (interprogram-paste-function nil))
+        (dolist (level '(0 -2))
+          (should-error (emacsvox-test--command-output command level) :type 'user-error)
+          (should (= (point) here))
+          (should (equal (buffer-string) "* Parent\nBody\n* End\n"))
+          (should-not (buffer-modified-p))
+          (should-not buffer-undo-list))
+        (let ((out (emacsvox-test--command-output command -1)))
+          (should (looking-at-p "\\*\\* Pears"))
+          (should (string-search "level 2 subtree" (car out))))))))
+
+(ert-deftest emacsvox-org-heading-boundaries-follow-direction-and-visible-destinations ()
+  "Reserve movement sounds for a heading that the command reached."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "Front\n* Parent\n** Pears\nBody\n*** Hidden\n** Orange\nLast\n")
+    (goto-char (point-min))
+    (search-forward "Pears")
+    (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+    (font-lock-ensure)
+    (pcase-dolist
+        (`(,start ,key ,count ,result ,moved)
+         '(("Parent" "C-c C-p" nil "No previous heading" nil)
+           ("Last" "C-c C-n" nil "No next heading" nil)
+           ("Pears" "C-c C-p" -9 "No next heading" nil)
+           ("Pears" "C-c C-n" -9 "No previous heading" nil)
+           ("Body" "C-c C-b" nil "No previous heading" nil)
+           ("Last" "C-c C-f" nil "No next heading" nil)
+           ("Body" "C-c C-f" -1 "No previous heading" nil)
+           ("Body" "C-c C-n" 0 "Body" nil)
+           ("Body" "C-c C-p" nil "Pears" t)
+           ("Body" "C-c C-f" 9 "Orange" t)
+           ("Orange" "C-c C-b" 1 "Pears" t)))
+      (goto-char (point-min))
+      (search-forward start)
+      (let ((out (emacsvox-test--command-output (key-binding (kbd key)) count)))
+        (should (length= (cadr out) 1))
+        (should (string-search result (car out)))
+        (should (eq moved (and (string-search "large-movement" (car out)) t)))
+        (when (string-prefix-p "No " result)
+          (should (equal '(operation-failed)
+                         (plist-get (emacsvox-aural-concrete-plan-facts (caadr out)) :events))))
+        (when (equal result "Pears")
+          (emacsvox-test--check-live-only out "Pears"))))
+    (goto-char (point-min))
+    (search-forward "Pears")
+    (org-fold-hide-subtree)
+    (let ((out (emacsvox-test--command-output #'org-next-visible-heading)))
+      (should (string-search "Orange" (car out)))
+      (should-not (string-search "Hidden" (car out)))
+      (should (string-search "large-movement" (car out))))))
+
+(ert-deftest emacsvox-org-mark-reports-the-growing-selection-once ()
+  "Check the extent, actual text and cue for nested and repeated marks."
+  (pcase-dolist
+      (`(,command ,prefix ,counts)
+       '((org-mark-subtree nil (4 6 8)) (org-mark-element nil (1 3 5))
+         (org-mark-subtree (4) (8)) (org-mark-subtree - (4))))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* First\nBody\n** Red Pears\nFirst Peach\n*** Child\nChildren\n** Orange\nMore\n* Last\nEnd\n")
+      (goto-char (point-min))
+      (search-forward "Peach")
+      (let ((last-command nil) (transient-mark-mode t) (mark-active nil)
+            (select-enable-clipboard nil) (emacsvox-speak-messages t))
+        (dolist (lines counts)
+          (let* ((out (emacsvox-test--command-output command prefix))
+                 (wire (car out)))
+            (should mark-active)
+            (should (= lines (count-lines (region-beginning) (region-end))))
+            (should (string-search (format "containing %d line" lines) wire))
+            (should (string-search "mark-object" wire))
+            (should-not (string-search "large-movement" wire))
+            (should (length= (cadr out) 1))
+            (should (= (cl-count "s" (split-string wire "\n") :test #'equal) 1))
+            (setq prefix nil last-command command)))))))
+
+(ert-deftest emacsvox-org-paragraph-motion-follows-the-destination-element ()
+  "Do not skip a heading or a row to read an unrelated paragraph."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "Preamble\n\n* Red Pears\nFirst Peach\nsecond line\n\n** Orange\n"
+            "| Field | Value |\n| A | New |\n\n- Plum\n- Apple\n\n* Last\nLast body\n")
+    (goto-char (point-min))
+    (dolist (word '("Pears" "Peach"))
+      (search-forward word)
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+    (font-lock-ensure)
+    (goto-char (point-min))
+    (dolist (expected '("Pears" "First Peach second line" "Orange" "Field" "Plum"
+                        "Last" "Last body" "End of buffer"))
+      (let ((out (emacsvox-test--command-output #'org-forward-paragraph)))
+        (should (length= (cadr out) 1))
+        (should (string-search expected (car out)))
+        (unless (equal expected "Last body")
+          (should-not (string-search "Last body" (car out))))
+        (when (string-match "\\(Pears\\|Peach\\)" expected)
+          (emacsvox-test--check-live-only out (match-string 1 expected)))))
+    (goto-char (point-min))
+    (search-forward "Pears")
+    (org-narrow-to-subtree)
+    (goto-char (point-min))
+    (org-fold-hide-subtree)
+    (let ((out (emacsvox-test--command-output #'org-backward-paragraph)))
+      (should (string-search "Beginning of buffer" (car out))))
+    (org-fold-show-subtree)
+    (search-forward "Apple")
+    (let ((out (emacsvox-test--command-output #'org-forward-element)))
+      (should (eobp))
+      (should (string-search "End of buffer" (car out)))
+      (should-not (string-search "large-movement" (car out))))))
+
+(ert-deftest emacsvox-org-paragraph-motion-respects-narrowed-and-folded-headings ()
+  "Read the visible heading and keep cached paragraph bounds inside the restriction."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Parent\nBody\n** Red Pears\nFirst Peach\n*** Child\nChildren\n** Orange\n")
+    (goto-char (point-min))
+    (search-forward "Pears")
+    (org-fold-hide-subtree)
+    (goto-char (point-min))
+    (search-forward "Body")
+    (beginning-of-line)
+    (let ((out (emacsvox-test--command-output #'org-forward-paragraph)))
+      (should (string-search "Pears" (car out)))
+      (should-not (string-search "Peach" (car out))))
+    (org-fold-show-subtree)
+    (search-forward "Children")
+    (org-element-at-point)
+    (org-narrow-to-subtree)
+    (goto-char (point-max))
+    (let ((out (emacsvox-test--command-output #'org-backward-paragraph)))
+      (should (string-search "Children" (car out)))
+      (should-not (string-search "Orange" (car out))))))
+
+(defun emacsvox-test--org-warning (command &optional prefix)
+  "Run COMMAND with PREFIX and report its user error through Emacsvox."
+  (emacsvox-test--command-output
+   (lambda ()
+     (interactive)
+     (let ((current-prefix-arg prefix) (this-command command))
+       (condition-case data
+           (call-interactively command)
+         (user-error (emacsvox-error-handler data nil command)))))))
+
+(ert-deftest emacsvox-org-indirect-parent-requests-stop-at-the-accessible-root ()
+  "Keep the earlier buffer, selection and position when a parent is unreachable."
+  (dolist (case '(source agenda narrowed missing))
+    (let* ((agenda (eq case 'agenda))
+           (command (if agenda #'org-agenda-tree-to-indirect-buffer
+                      #'org-tree-to-indirect-buffer))
+           (limited (memq case '(narrowed missing)))
+           (org-indirect-buffer-display 'other-window)
+           (org-last-indirect-buffer nil)
+           (org-agenda-last-indirect-buffer nil)
+           (up (symbol-function 'org-up-heading-safe))
+           (visits 0))
+      (emacsvox-test--org-with-tasks
+       agenda
+       (lambda (source)
+         (let ((origin (current-buffer)) (pos (point)))
+           (when (eq case 'narrowed) (org-narrow-to-subtree))
+           (with-current-buffer source
+             (save-excursion
+               (goto-char (point-min))
+               (search-forward (if limited "Apples" "Pears"))
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+           (unwind-protect
+               (cl-letf (((symbol-function 'org-up-heading-safe)
+                          (lambda ()
+                            ;; Bound a regression in Org's parent loop.
+                            (when (> (cl-incf visits) 12) (error "Parent loop"))
+                            (funcall up))))
+                 (let* ((out (emacsvox-test--command-output command (if limited 2 -1)))
+                        (clone org-last-indirect-buffer))
+                   (should (buffer-live-p clone))
+                   (should (eq (buffer-base-buffer clone) source))
+                   (should (length= (cadr out) 1))
+                   (emacsvox-test--check-live-only out (if limited "Apples" "Pears"))
+                   (switch-to-buffer origin)
+                   (dolist (arg (if limited '(0 1 -1) '(0 -2 -3)))
+                     (setq visits 0)
+                     (let ((warning (emacsvox-test--org-warning command arg)))
+                       (should (length= (cadr warning) 1))
+                       (should (string-search "warn-user" (car warning)))
+                       (should (string-search "No accessible parent heading" (car warning)))
+                       (should-not (string-search "Cloned" (car warning)))
+                       (should (eq (current-buffer) origin))
+                       (should (= pos (point)))
+                       (should (eq clone org-last-indirect-buffer))
+                       (should (buffer-live-p clone))))))
+             (when (buffer-live-p org-last-indirect-buffer)
+               (kill-buffer org-last-indirect-buffer)))))
+       (concat (unless (eq case 'missing) "* Pears\n") "** TODO Apples\nMore\n")))))
+
+(ert-deftest emacsvox-org-subtree-refused-cuts-preserve-the-draft-and-clipboard ()
+  "Check both cut commands with folded text, active marks and no usable undo."
+  (dolist (style '(text-properties overlays))
+    (dolist (case '(older empty append error invalid))
+      (with-temp-buffer
+        (let ((org-fold-core-style style))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (insert "* First\n** Pears\nDraft\n*** Child\nMore\n** Orange\n")
+          (goto-char (point-min))
+          (search-forward "Pears")
+          (let* ((here (point)) (secret (make-overlay (- here 5) here))
+                 (org-log-note-marker (copy-marker (1- here)))
+                 (org-markers-to-move (list (cons org-log-note-marker 1)))
+                 (previous org-markers-to-move)
+                 (org-subtree-clip "* Older\n") (org-subtree-clip-folded nil)
+                 (kill-ring (unless (eq case 'empty) (list org-subtree-clip)))
+                 (kill-ring-yank-pointer kill-ring)
+                 (interprogram-paste-function (lambda () (ert-fail "Read clipboard")))
+                 (interprogram-cut-function (lambda (_) (ert-fail "Wrote clipboard")))
+                 (save-interprogram-paste-before-kill t)
+                 (last-command (and (eq case 'append) 'kill-region))
+                 (command (if (eq case 'empty) #'org-cut-subtree #'org-cut-special))
+                 (calls 0) (transient-mark-mode t)
+                 (kill-transform-function
+                  (lambda (_)
+                    (cl-incf calls)
+                    (when (eq case 'error) (error "Filter interrupted"))
+                    (eq case 'invalid))))
+            (overlay-put secret 'secret t)
+            (overlay-put secret 'evaporate t)
+            (org-fold-hide-subtree)
+            (set-mark (1- here))
+            (activate-mark)
+            (set-buffer-modified-p nil)
+            (when (eq case 'older) (buffer-enable-undo))
+            (let ((tick (buffer-chars-modified-tick)) (undo buffer-undo-list))
+              (if (eq case 'error)
+                  (should-error (emacsvox-test--command-output command))
+                (let ((out (emacsvox-test--org-warning command)))
+                  (should (length= (cadr out) 1))
+                  (should (string-search "warn-user" (car out)))
+                  (should (string-search "Subtree cut cancelled" (car out)))
+                  (should-not (string-match-p "delete-object\\|yank-object\\|Pears" (car out)))))
+              (should (= calls 1))
+              (should (= tick (buffer-chars-modified-tick)))
+              (should (eq undo buffer-undo-list))
+              (should-not (buffer-modified-p))
+              (should (= here (point)))
+              (should (and mark-active (= (mark) (1- here))))
+              (should (equal (overlay-start secret) (- here 5)))
+              (should (org-invisible-p (line-end-position)))
+              (should (eq org-markers-to-move previous))
+              (should (= org-log-note-marker (1- here)))
+              (should (equal org-subtree-clip "* Older\n"))
+              (should-not org-subtree-clip-folded)
+              (should (equal kill-ring (unless (eq case 'empty) '("* Older\n")))))))))))
+
+(ert-deftest emacsvox-org-subtree-cut-reports-the-actual-edit ()
+  "Check a normal cut, acceptance, replacement and read-only copying."
+  (dolist (case '(normal accepted replace read-only))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (let* ((tree "** Red Pears\nBody\n")
+             (org-subtree-clip nil) (org-subtree-clip-folded nil)
+             (org-markers-to-move nil)
+             (kill-ring (list "Old")) (kill-ring-yank-pointer kill-ring)
+             (interprogram-cut-function nil)
+             (interprogram-paste-function (lambda () (ert-fail "Read clipboard")))
+             (save-interprogram-paste-before-kill nil)
+             (last-command nil) (emacsvox-speak-messages t)
+             (kill-read-only-ok t) (calls 0)
+             (kill-transform-function
+              (unless (eq case 'normal)
+                (lambda (text)
+                  (cl-incf calls)
+                  (if (eq case 'replace) "* Plum\n" text)))))
+        (insert "* First\n" tree "** Orange\n")
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (set-buffer-modified-p nil)
+        (buffer-enable-undo)
+        (setq buffer-read-only (eq case 'read-only))
+        (let* ((out (emacsvox-test--command-output #'org-cut-special)) (wire (car out)))
+          (should (length= (cadr out) 1))
+          (should-not (string-match-p "yank-object\\|Pears\\|Orange" wire))
+          (should (= calls (if (eq case 'normal) 0 1)))
+          (should (equal kill-ring (list (if (eq case 'replace) "* Plum\n" tree) "Old")))
+          (if buffer-read-only
+              (progn
+                (should-not (buffer-modified-p))
+                (should (string-search "mark-object" wire))
+                (should-not (string-search "delete-object" wire)))
+            (should (equal (buffer-string) "* First\n** Orange\n"))
+            (should (string-search (format "Cut %d characters" (length tree)) wire))
+            (should (string-search "delete-object" wire))
+            (undo-boundary)
+            (undo 1)
+            (should (equal (buffer-string) (concat "* First\n" tree "** Orange\n")))
+            (when (eq case 'accepted)
+              (let ((interprogram-paste-function nil))
+                (goto-char (point-max))
+                (emacsvox-test--check-live-only
+                 (emacsvox-test--command-output #'org-paste-subtree) "Pears")))))))))
+
+(ert-deftest emacsvox-org-copy-visible-respects-the-region-and-the-filter ()
+  "Stop inside folds and retain speech protection even for transformed copies."
+  (dolist (style '(text-properties overlays))
+    (dolist (case '(inside covered entire declined replaced))
+      (with-temp-buffer
+        (let ((org-fold-core-style style) (transient-mark-mode t)
+              (select-enable-primary nil) (select-enable-clipboard nil)
+              (interprogram-cut-function nil) (interprogram-paste-function nil)
+              (kill-do-not-save-duplicates nil)
+              (kill-transform-function
+               (pcase case ('declined #'ignore) ('replaced (lambda (_) "Peach"))))
+              (kill-ring (list "Older"))
+              (emacsvox-speak-messages t) (deactivate-mark nil))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (insert "* Red Pears\nHidden\n** Child\nMore\n* Peach\n")
+          (goto-char (point-min))
+          (dolist (word '("Pears" "Peach"))
+            (search-forward word)
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+          (goto-char (point-min))
+          (org-fold-hide-subtree)
+          (let* ((stop (line-end-position))
+                 (next (symbol-function 'org-fold-next-visibility-change))
+                 (calls 0) (kill-ring-yank-pointer kill-ring))
+            (when (eq case 'covered) (goto-char (+ stop 2)))
+            (set-mark (if (memq case '(inside covered)) (+ stop 5) (point-max)))
+            (activate-mark)
+            (cl-letf (((symbol-function 'org-fold-next-visibility-change)
+                       (lambda (&rest args)
+                         (when (> (cl-incf calls) 20) (error "Repeated fold boundary"))
+                         (apply next args))))
+              (let ((out (emacsvox-test--command-output #'org-copy-visible)))
+                (should (eq deactivate-mark 'dont-save))
+                (should (length= (cadr out) 1))
+                (if (memq case '(covered declined))
+                    (progn
+                      (should (equal kill-ring '("Older")))
+                      (should (string-search "Nothing copied" (car out)))
+                      (should-not (string-search "mark-object" (car out))))
+                  (should (string-search "mark-object" (car out)))
+                  (should (equal (car kill-ring)
+                                 (pcase case
+                                   ('inside "* Red Pears")
+                                   ('replaced "Peach")
+                                   (_ "* Red Pears\n* Peach\n"))))
+                  (with-temp-buffer
+                    (let ((paste (emacsvox-test--command-output #'yank)))
+                      (unless (eq case 'replaced)
+                        (emacsvox-test--check-live-only paste "Pears"))
+                      (unless (eq case 'inside)
+                        (emacsvox-test--check-live-only paste "Peach")))))))))))))
+
+(ert-deftest emacsvox-org-cycle-speaks-the-final-state-and-title-once ()
+  "Keep the current visibility and visible title together, even after delegation."
+  (dolist (messages '(nil t))
+    (dolist (command '(org-cycle org-shifttab org-cycle-global org-cycle-force-archived))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "* Pears\nBody\n** Child\nMore\n*** Grandchild\nLast\n")
+        (goto-char (point-min))
+        (overlay-put (make-overlay 3 8) 'secret t)
+        (font-lock-ensure)
+        (let ((emacsvox-speak-messages messages)
+              (emacsvox-aural-enabled-feature-fragments nil)
+              (last-command nil)
+              (org-cycle-subtree-status nil) (org-cycle-global-status nil))
+          (dolist (state
+                   (if (memq command '(org-shifttab org-cycle-global))
+                       '("Overview" "Contents" "Show all")
+                     '("Folded" "Children" "Subtree")))
+            (let* ((out (emacsvox-test--command-output command))
+                   (wire (car out)))
+              (should (length= (cadr out) 1))
+              (should (string-search state wire))
+              (should-not (string-search "done" wire))
+              (should (= 1 (cl-count "Pears" (emacsvox-test--org-queued-words wire)
+                                     :test #'equal)))
+              (emacsvox-test--check-live-only out "Pears")
+              (setq last-command (if (eq command 'org-cycle-force-archived)
+                                     'org-cycle command)))))))))
+
+(ert-deftest emacsvox-org-cycle-hidden-line-and-rapid-repeats ()
+  "Announce global views over hidden bodies and replace obsolete changes."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Parent\nBody\n** Child\nMore\n*** Grandchild\nLast\n")
+    (goto-char (point-min))
+    (search-forward "Body")
+    (let* ((emacsvox-speak-messages nil) (last-command nil)
+           (org-cycle-global-status nil)
+           (out (emacsvox-test--command-output #'org-shifttab)))
+      (should (org-invisible-p))
+      (should (string-search "Overview" (car out)))
+      (should-not (string-search "Body" (car out)))
+      (goto-char (point-min))
+      (setq last-command 'org-shifttab org-cycle-global-status nil)
+      (let ((rapid (emacsvox-test--command-output #'org-shifttab nil 3)))
+        (should (eq org-cycle-global-status 'all))
+        (should (length= (cadr rapid) 1))
+        (should (string-search "Show all" (car rapid)))
+        (should-not (string-match-p "Overview\\|Contents" (car rapid)))))))
+
+(ert-deftest emacsvox-org-cycle-blocks-and-drawers-report-real-changes ()
+  "Check Tab and direct toggles from the closing and opening lines."
+  (dolist (style '(text-properties overlays))
+    (dolist (step '(("end_example" "begin_example" org-cycle)
+                    (":END:" ":PROPERTIES:" org-cycle)
+                    ("begin_example" "begin_example" org-fold-hide-block-toggle)
+                    (":PROPERTIES:" ":PROPERTIES:" org-fold-hide-drawer-toggle)))
+      (with-temp-buffer
+        (let ((org-fold-core-style style) (last-command nil))
+          (emacsvox-test--activate-org-mode #'org-mode)
+          (insert "* Parent\n:PROPERTIES:\n:Value: Pears\n:END:\n"
+                  "#+begin_example\nPeach\n#+end_example\n* Next\n")
+          (font-lock-ensure)
+          (org-fold-show-all)
+          (goto-char (point-min))
+          (search-forward (car step))
+          (dolist (fold '(t nil))
+            (let* ((out (emacsvox-test--command-output (nth 2 step))) (wire (car out)))
+              (should (length= (cadr out) 1))
+              (should (eq fold (and (org-fold-folded-p (line-end-position) '(block drawer)) t)))
+              (should (string-search (cadr step) wire))
+              (should (string-search (if fold "Folded" "Opened") wire))
+              (should (string-search (if fold "close-object" "open-object") wire))
+              (should-not (string-match-p "Peach\\|Pears" (prin1-to-string out))))))))))
+
+(ert-deftest emacsvox-org-fold-direct-commands-report-only-real-changes ()
+  "Distinguish a hidden body from hidden children and a repeated command."
+  (dolist (style '(overlays text-properties))
+    (with-temp-buffer
+      (let ((org-fold-core-style style)
+            (emacsvox-aural-enabled-feature-fragments nil))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "* Red Pears\nFirst Peach\n** Child\nBody\n*** Deep\nLast\n* Next\n")
+        (goto-char (point-min))
+        (overlay-put (make-overlay 7 12) 'secret t)
+        (font-lock-ensure)
+        (org-fold-show-all)
+        (search-forward "First")
+        (dolist (step '((org-fold-hide-entry "Body hidden" close-object t nil)
+                        (org-fold-show-entry "Body shown" open-object nil nil)
+                        (org-fold-hide-subtree "Folded" close-object t t)
+                        (org-fold-show-children "Children" open-object t nil)
+                        (org-fold-show-branches "Branches" open-object t nil)
+                        (org-fold-show-subtree "Opened" open-object nil nil)))
+          (ert-info ((format "%s %s" style step))
+            (dolist (repeat '(nil t))
+              (let* ((out (emacsvox-test--command-output (car step))) (wire (car out)))
+                (should (length= (cadr out) 1))
+                (should (eq (and (org-fold-folded-p (point) 'outline) t) (nth 3 step)))
+                (should (eq (save-excursion
+                              (search-forward "Child")
+                              (and (org-fold-folded-p (match-beginning 0) 'outline) t))
+                            (nth 4 step)))
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (string-search "Peach" wire))
+                (if repeat
+                    (should-not (string-match-p "open-object\\|close-object" wire))
+                  (should (string-search (nth 1 step) wire))
+                  (should (string-search (symbol-name (nth 2 step)) wire)))))))
+        (org-fold-hide-entry)
+        (dotimes (n 2)
+          (let ((wire (car (emacsvox-test--command-output #'org-fold-show-all))))
+            (should (string-search "Showing all" wire))
+            (should (eq (zerop n) (and (string-search "open-object" wire) t)))))))))
+
+(ert-deftest emacsvox-org-fold-contents-uses-the-requested-depth ()
+  "Check the actual depth of direct requests, including the implicit one."
+  (dolist (command '(org-content org-cycle-content))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Parent\nBody\n** Child\nMore\n*** Deep\nLast\n")
+      (goto-char (point-min))
+      (search-forward "Chi")
+      (dolist (level '(nil 2 0))
+        (let* ((out (emacsvox-test--command-output command level)) (wire (car out)))
+          (should (length= (cadr out) 1))
+          (should (eq (null level) (and (org-fold-folded-p (point) 'outline) t)))
+          (should (string-search (pcase level
+                                   ('nil "to level 1") (2 "to level 2")
+                                   (0 "table of contents"))
+                                 wire)))))))
+
+(ert-deftest emacsvox-org-fold-compact-view-reads-the-visible-title ()
+  "Read the current parent or depth when the compact view hides point."
+  (dolist (style '(text-properties overlays))
+    (with-temp-buffer
+      (let ((org-fold-core-style style))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "Preface\n* Main\n** Red Pears\nFirst Peach\n*** Child\nMore\n")
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (font-lock-ensure)
+        (search-forward "First")
+        (let* ((out (emacsvox-test--command-output #'org-ctrl-c-tab)) (wire (car out)))
+          (should (org-fold-folded-p (point) 'outline))
+          (should (string-search "Children" wire))
+          (should-not (string-search "Peach" wire))
+          (emacsvox-test--check-live-only out "Pears"))
+        (dotimes (n 2)
+          (let* ((out (emacsvox-test--command-output #'org-fold-reveal)) (wire (car out)))
+            (should (string-search "Peach" wire))
+            (should (eq (zerop n) (and (string-search "button" wire) t)))))
+        (org-back-to-heading)
+        (should (string-search "to level 2"
+                               (car (emacsvox-test--command-output #'org-fold-hide-sublevels))))
+        (goto-char (point-min))
+        (should (string-search "to level 1"
+                               (car (emacsvox-test--command-output #'org-ctrl-c-tab))))))))
+
+(ert-deftest emacsvox-org-fold-bulk-commands-require-a-new-fold ()
+  "Announce successful bulk folding once without reading folded material."
+  (dolist (style '(overlays text-properties))
+    (with-temp-buffer
+      (let ((org-fold-core-style style))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "* Heading\n:PROPERTIES:\n:Value: Pears\n:END:\n"
+                "#+begin_example\nPeach\n#+end_example\n")
+        (goto-char (point-min))
+        (font-lock-ensure)
+        (org-fold-show-all)
+        (dolist (step '((org-fold-hide-block-all "Blocks folded")
+                        (org-fold-hide-drawer-all "Drawers folded")))
+          (let* ((out (emacsvox-test--command-output (car step))) (wire (car out)))
+            (should (string-search (cadr step) wire))
+            (should (string-search "close-object" wire))
+            (should-not (string-match-p "Pears\\|Peach" (prin1-to-string out)))
+            (should-not (cadr (emacsvox-test--command-output (car step))))))))))
+
+(ert-deftest emacsvox-org-sparse-counts-without-repeating-the-source-or-query ()
+  "Read the current search count, ignoring previous or disabled highlights."
+  (require 'org-agenda)
+  (dolist (highlight '(t nil))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Start\nUnrelated Peach\n** TODO Red Pears :work:\nMore Pears\n"
+              "** Other :work:\n* End\n")
+      (goto-char (point-min))
+      (search-forward "Peach")
+      (let ((org-highlight-sparse-tree-matches highlight)
+            (org-agenda-files nil) (org-occur-hook nil) (start (point))
+            (emacsvox-speak-messages nil))
+        (dolist (step '(((org-occur "Pears") "2 matches")
+                        ((org-occur "Missing" t) "0 matches")
+                        ((org-occur "TODO" t) "1 match")
+                        ((org-match-sparse-tree nil "work") "2 matches")
+                        ((org-tags-sparse-tree nil "none") "0 matches")
+                        ((org-show-todo-tree nil) "1 TODO entry")))
+          (ert-info ((format "%s %S" highlight step))
+            (let* ((out (emacsvox-test--command-output
+                         (lambda () (interactive)
+                           (apply #'funcall-interactively (car step)))))
+                   (wire (car out)))
+              (should (length= (cadr out) 1))
+              (should (= start (point)))
+              (should (string-search (cadr step) wire))
+              (should-not
+               (cl-intersection '("Pears" "Peach" "Missing" "work")
+                                (emacsvox-test--org-queued-words wire) :test #'equal))
+              (when (string-prefix-p "0 " (cadr step))
+                (should-not (string-search "large-movement" wire))))))
+        (should-not (cadr (emacsvox-test--command-output
+                           (lambda () (interactive) (org-occur "Pears")))))
+        (let* ((queries '("Pears" "TODO" "Missing"))
+               (out (emacsvox-test--command-output
+                     (lambda () (interactive)
+                       (funcall-interactively #'org-occur (pop queries))) nil 3)))
+          (should (length= (cadr out) 1))
+          (should (string-search "0 matches" (car out)))
+          (should-not (string-match-p "[12] match" (car out))))))))
+
+(ert-deftest emacsvox-org-sparse-menu-announces-each-count-once ()
+  "Let the outer menu report one result after prompting and delegation."
+  (skip-unless (display-graphic-p))
+  (require 'org-agenda)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Start\nUnrelated Peach\n** TODO Red Pears :work:\n"
+              "DEADLINE: <2000-01-01 Sat>\nMore Pears\n** Other :work:\n* End\n")
+      (goto-char (point-min))
+      (search-forward "Peach")
+      (let ((org-agenda-files nil) (org-occur-hook nil) (org-ts-type nil)
+            (org-highlight-sparse-tree-matches nil) (inhibit-message nil))
+        (dolist (step '(("rPears" "2 matches") ("rMissing" "0 matches")
+                        ("mwork" "2 matches") ("t" "1 TODO entry") ("d" "1 deadline")))
+          (ert-info ((format "%S" step))
+            (let* ((emacsvox-speak-messages t)
+                   (unread-command-events (append (car step) '(13)))
+                   (out (emacsvox-test--command-output #'org-sparse-tree))
+                   (wire (car out)))
+              (should (string-search (cadr step) wire))
+              (should-not (string-search (cadr step) wire
+                                         (1+ (string-search (cadr step) wire))))
+              (should-not (string-search "Peach" wire))
+              (should-not (string-search "match(es)" wire)))))))))
+
+(ert-deftest emacsvox-org-link-motion-identifies-the-link-and-boundary ()
+  "Read one label per move across the same line, a miss and a wrap."
+  (dolist (fontified '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Main\nSee [[https://example.invalid/Mute][Red Pears]] and [[*Main][Orange]].\n")
+      (let ((org-link-descriptive t) (org-link--search-failed nil)
+            (last-command nil) (emacsvox-speak-messages t) (inhibit-message nil))
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (goto-char (point-min))
+        (when fontified (font-lock-ensure) (org-fold-hide-subtree))
+        (dolist (step '((org-next-link "Pears" "Orange")
+                        (org-next-link "Orange" "Pears")
+                        (org-next-link nil "Orange")
+                        (org-next-link "Pears" "Orange" "Wrapped to beginning")
+                        (org-previous-link nil "Pears")
+                        (org-previous-link "Orange" "Pears" "Wrapped to end")
+                        (org-previous-link "Pears" "Orange")))
+          (ert-info ((format "%S %S" fontified step))
+            (let* ((from (point))
+                   (out (emacsvox-test--command-output (car step))) (wire (car out)))
+              (should (length= (cadr out) 1))
+              (should-not (string-search "Mute" (prin1-to-string out)))
+              (should-not (string-search (nth 2 step) wire))
+              (if (nth 1 step)
+                  (progn
+                    (should (string-search (nth 1 step) wire))
+                    (should (string-search "large-movement" wire))
+                    (when (equal "Pears" (nth 1 step))
+                      (emacsvox-test--check-live-only out "Pears")))
+                (should (= from (point)))
+                (should (string-search "No further link" wire))
+                (should-not (string-search "large-movement" wire)))
+              (when (nth 3 step) (should (string-search (nth 3 step) wire)))
+              (setq last-command (car step)))))))))
+
+(ert-deftest emacsvox-org-link-motion-respects-multiline-and-literal-links ()
+  "Read both label lines, following Org's choice of literal or descriptive display."
+  (dolist (descriptive '(t nil))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (setq-local org-link-descriptive descriptive)
+      (insert "Start [[https://example.invalid/target][First\nLast]] finish\n")
+      (goto-char (point-min))
+      (font-lock-ensure)
+      (let ((org-link--search-failed nil) (last-command nil))
+        (dotimes (n 3)
+          (let ((wire (car (emacsvox-test--command-output #'org-next-link))))
+            (if (= n 1)
+                (should (string-search "No further link" wire))
+              (should (string-search "First" wire))
+              (should (string-search "Last" wire))
+              (should-not (string-search "finish" wire))
+              (should (eq descriptive (not (string-search "target" wire))))
+              (when (= n 2) (should (string-search "Wrapped" wire)))))
+          (setq last-command 'org-next-link))))))
+
+(ert-deftest emacsvox-org-mark-ring-returns-to-the-selected-link ()
+  "Open each of two links on a line and return to that label only."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* First\n** Second\nSee [[*First][Red Pears]] or [[*Second][Orange]].\n")
+      (goto-char (point-min))
+      (search-forward "Pears")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (goto-char (point-min))
+      (font-lock-ensure)
+      (let ((org-mark-ring-length 4) (org-mark-ring-last-goto nil)
+            (org-mark-ring (cl-loop repeat 4 collect (make-marker)))
+            (org-link--search-failed nil) (last-command nil)
+            (inhibit-message nil) (emacsvox-speak-messages t))
+        (setcdr (last org-mark-ring) org-mark-ring)
+        (let ((out (emacsvox-test--command-output #'org-mark-ring-push)))
+          (should (length= (cadr out) 1))
+          (should (string-search "Position saved" (car out)))
+          (should-not (string-search "large-movement" (car out))))
+        (dolist (step '(("First" "Pears" "Orange") ("Second" "Orange" "Pears")))
+          (org-next-link)
+          (let ((origin (point)))
+            (should (string-search (car step)
+                                   (car (emacsvox-test--command-output #'org-open-at-point))))
+            (let* ((out (emacsvox-test--command-output #'org-mark-ring-goto)) (wire (car out)))
+              (should (= origin (point)))
+              (should (length= (cadr out) 1))
+              (should (string-search (nth 1 step) wire))
+              (should-not (string-search (nth 2 step) wire))
+              (when (equal "Pears" (nth 1 step))
+                (emacsvox-test--check-live-only out "Pears")))))))))
+
+(ert-deftest emacsvox-org-mark-ring-uses-the-prefix-and-keeps-the-window-on-error ()
+  "Start at the requested mark, visit the next, then hit an unused slot."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* One\n* Two\n* Three\n* End\n")
+      (let ((source (current-buffer)) (org-mark-ring-length 4)
+            (org-mark-ring (cl-loop repeat 4 collect (make-marker)))
+            (org-mark-ring-last-goto nil) (last-command nil))
+        (setcdr (last org-mark-ring) org-mark-ring)
+        (should-error (emacsvox-test--command-output #'org-mark-ring-goto))
+        (should (eq source (window-buffer)))
+        (should (eobp))
+        (goto-char (point-min))
+        (dotimes (_ 3) (org-mark-ring-push) (forward-line))
+        (let ((head org-mark-ring))
+          (dolist (step '((2 "Two") (1 "One")))
+            (let ((out (emacsvox-test--command-output #'org-mark-ring-goto (car step))))
+              (should (looking-at (concat "\\* " (cadr step))))
+              (should (string-search (cadr step) (car out)))
+              (should (eq head org-mark-ring))
+              (setq last-command 'org-mark-ring-goto)))
+          (should-error (emacsvox-test--command-output #'org-mark-ring-goto))
+          (should (eq source (window-buffer)))
+          (should (bobp))
+          (emacsvox-test--command-output #'org-mark-ring-goto)
+          (should (looking-at "\\* Three")))))))
+
+(ert-deftest emacsvox-org-mark-ring-respects-the-narrowed-destination ()
+  "Stay in place when a saved mark is on either side of the visible section."
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Pears\n* Middle\nBody\n* Last\n")
+      (let ((target (current-buffer))
+            (before (copy-marker (point-min))) (after (copy-marker (point-max))))
+        (goto-char (point-min))
+        (forward-line)
+        (org-narrow-to-subtree)
+        (forward-line)
+        (let ((start (point-min)) (end (point-max)) (pos (point)))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (insert "* Origin\n")
+            (let ((origin (current-buffer)) (here (point)) (window (selected-window))
+                  (org-mark-ring (list before after))
+                  (org-mark-ring-last-goto nil) (last-command nil))
+              (dotimes (_ 2)
+                (let ((out (emacsvox-test--org-warning #'org-mark-ring-goto)))
+                  (should (length= (cadr out) 1))
+                  (should (string-search "warn-user" (car out)))
+                  (should (string-search "outside the narrowed section" (car out)))
+                  (should-not (string-search "large-movement" (car out)))
+                  (should (eq window (selected-window)))
+                  (should (eq origin (window-buffer)))
+                  (should (eq origin (current-buffer)))
+                  (should (= here (point)))
+                  (with-current-buffer target
+                    (should (= start (point-min)))
+                    (should (= end (point-max)))
+                    (should (= pos (point))))
+                  (setq last-command 'org-mark-ring-goto)))
+              (should (eq after (car org-mark-ring-last-goto)))
+              (with-current-buffer target (widen))
+              (setq last-command nil)
+              (let ((out (emacsvox-test--command-output #'org-mark-ring-goto)))
+                (should (eq target (window-buffer)))
+                (should (= before (point)))
+                (should (string-search "Pears" (car out)))))))))))
+
+(ert-deftest emacsvox-org-link-display-announces-only-the-new-mode ()
+  "Confirm both display settings without repeating the label or target."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (setq-local org-link-descriptive t)
+    (insert "[[https://example.invalid/Mute][Pears]]")
+    (goto-char (point-min))
+    (font-lock-ensure)
+    (dolist (mode '("Literal links" "Descriptive links"))
+      (let* ((out (emacsvox-test--command-output #'org-toggle-link-display)) (wire (car out)))
+        (should (eq org-link-descriptive (equal mode "Descriptive links")))
+        (should (length= (cadr out) 1))
+        (should (string-search mode wire))
+        (should (string-search "button" wire))
+        (should-not (string-match-p "Mute\\|Pears" (prin1-to-string out)))))))
+
+(ert-deftest emacsvox-org-occur-jumps-count-distinct-accessible-starts ()
+  "Restart at point-min, visit adjacent hits and honour narrowing."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "PearsPears\n* Parent\nRed Pears\n* Last\n")
+      (goto-char (point-min))
+      (let ((next-error-last-buffer nil) (next-error-verbose t)
+            (org-occur-hook nil) (org-highlight-sparse-tree-matches t)
+            (emacsvox-speak-messages t) (inhibit-message nil))
+        (should (= 3 (org-occur "Pears")))
+        (goto-char (point-max))
+        (dolist (step '((first-error nil 1) (next-error nil 6)
+                        (next-error 0 6) (previous-error nil 1)
+                        (first-error 2 6) (next-error (4) 1)))
+          (ert-info ((format "%S" step))
+            (let ((out (emacsvox-test--command-output (car step) (nth 1 step))))
+              (should (= (nth 2 step) (point)))
+              (should (length= (cadr out) 1))
+              (should (string-search "Pears" (car out)))
+              (should-not (string-search "locus from" (car out))))))
+        (narrow-to-region 6 (point-max))
+        (emacsvox-test--command-output #'first-error)
+        (should (= 6 (point)))
+        (should-error (emacsvox-test--command-output #'previous-error) :type 'user-error)
+        (should (= 6 (point)))
+        (should-error (emacsvox-test--command-output #'first-error 3) :type 'user-error)
+        (should (= 6 (point)))))))
+
+(ert-deftest emacsvox-org-occur-preview-finds-the-hidden-source-window ()
+  "A preview stays in the caller, while a jump selects the revealed Org line."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (let ((source (current-buffer)) (next-error-last-buffer nil)
+            (next-error-verbose t) (org-occur-hook nil)
+            (org-highlight-sparse-tree-matches t))
+        (switch-to-buffer source)
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "* First\nRed Pears\n** Second\nMore Pears\n* Last\n")
+        (goto-char (point-min))
+        (while (search-forward "Pears" nil t)
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+        (goto-char (point-min))
+        (org-occur "Pears")
+        (org-fold-hide-subtree)
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Unrelated")
+          (let ((home (selected-window)) (emacsvox-speak-messages t) (inhibit-message nil))
+            (dolist (command '(next-error-no-select next-error))
+              (let* ((preview (eq command 'next-error-no-select))
+                     (out (emacsvox-test--command-output command)) (wire (car out)))
+                (should (length= (cadr out) 1))
+                (should (get-buffer-window source))
+                (should (eq preview (eq (selected-window) home)))
+                (should (eq (window-buffer) (if preview (current-buffer) source)))
+                (should-not (with-current-buffer source (org-invisible-p)))
+                (should (string-search (if preview "Red" "More") wire))
+                (should (string-search (if preview "select-object" "large-movement") wire))
+                (should-not (string-match-p "Unrelated\\|locus from" wire))
+                (emacsvox-test--check-live-only out "Pears")))))))))
+
+(ert-deftest emacsvox-org-occur-protects-pasted-queries-on-jumps-and-previews ()
+  "Exercise both Org regexp prompts with public and protected input."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (command '(org-occur org-sparse-tree))
+      (dolist (kind '(word pattern public))
+        (ert-info ((format "%s %s" command kind))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--activate-org-mode #'org-mode)
+            (insert "* First\nRed Pears and Peach\n** Second\nRed Pears here\n")
+            (goto-char (point-min))
+            (let* ((kill-ring
+                    (list (concat "Red " (pcase kind
+                                           ('word (propertize "Pears" 'secret t))
+                                           ('pattern (propertize "P.a.s" 'secret t))
+                                           ('public (propertize "Pears" 'face 'bold))))))
+                   (kill-ring-yank-pointer kill-ring)
+                   (interprogram-cut-function nil) (interprogram-paste-function nil)
+                   (minibuffer-history nil) (org-occur-hook nil)
+                   (org-highlight-sparse-tree-matches t) (next-error-last-buffer nil)
+                   (emacsvox-speak-messages t) (inhibit-message nil)
+                   (unread-command-events
+                    (append (and (eq command 'org-sparse-tree) (list ?r))
+                            (listify-key-sequence (kbd "C-y RET"))))
+                   (search (emacsvox-test--command-output command)))
+              (should (string-search "2 matches" (car search)))
+              (if (eq kind 'public)
+                  (should-not (text-properties-at 4 (car minibuffer-history)))
+                (should (emacsvox-search--masked-p (car minibuffer-history)))
+                (should (emacsvox-search--masked-p (caar org-occur-parameters))))
+              (dolist (move '(next-error next-error-no-select))
+                (let ((out (emacsvox-test--command-output move)))
+                  (should (length= (cadr out) 1))
+                  (if (eq kind 'public)
+                      (should (string-search "Pears" (nth 2 out)))
+                    (emacsvox-test--check-live-only out "Pears"))
+                  (when (and (eq kind 'word) (eq move 'next-error))
+                    (should (string-search "Peach" (nth 2 out))))))
+              (should-not (text-property-not-all (point-min) (point-max) 'secret nil)))))))))
+
+(ert-deftest emacsvox-org-occur-protection-follows-only-the-matching-lines ()
+  "Keep a protected older query without masking a separate public result."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* First\nRed Pears and Red Pears\n* Last\nOrange\n")
+      (goto-char (point-min))
+      (let ((org-occur-hook nil) (org-highlight-sparse-tree-matches t)
+            (next-error-last-buffer nil))
+        (org-occur (concat "Red " (propertize "Pears" 'secret t)))
+        (org-occur "Orange" t)
+        (dotimes (_ 2)
+          (emacsvox-test--check-live-only
+           (emacsvox-test--command-output #'next-error) "Pears"))
+        (let ((out (emacsvox-test--command-output #'next-error)))
+          (should (string-search "Orange" (nth 2 out))))
+        (org-occur "Pears")
+        (should (string-search "Pears" (nth 2 (emacsvox-test--command-output #'first-error))))))))
+
+(ert-deftest emacsvox-org-link-to-another-org-file-reads-the-destination ()
+  "Visit a marked Org heading in either window, then return to the label."
+  (dolist (open '(find-file find-file-other-window))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (destination)
+       (let ((file (buffer-file-name destination))
+             (org-link-frame-setup (cons (cons 'file open) org-link-frame-setup))
+             (org-mark-ring-length 2) (last-command nil))
+         (save-excursion
+           (search-forward "Pears")
+           (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+         (with-temp-buffer
+           (switch-to-buffer (current-buffer))
+           (emacsvox-test--activate-org-mode #'org-mode)
+           (insert (format "See [[file:%s::*Red Pears][Red fruit]] today." file))
+           (goto-char (point-min))
+           (search-forward "Red fruit")
+           (let* ((source (current-buffer))
+                  (out (emacsvox-test--command-output #'org-open-at-point))
+                  (wire (car out)))
+             (should (eq (window-buffer) destination))
+             (should (length= (cadr out) 1))
+             (should (string-search "open-object" wire))
+             (should-not (string-search "Apples" wire))
+             (emacsvox-test--check-live-only out "Pears")
+             (let ((back (emacsvox-test--command-output #'org-mark-ring-goto)))
+               (should (eq (window-buffer) source))
+               (should (string-search "Red fruit" (car back)))
+               (should-not (string-search file (car back))))))))
+     "* Apples\n** Red Pears\nBody\n")))
+
+(ert-deftest emacsvox-org-checkbox-reset-counts-only-the-current-tree ()
+  "Check real resets from a heading and a folded body, then repeat."
+  (dolist (origin '(heading body folded))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* First [0/0]\n- [X] Pears\n- [ ] Other\n- [-] Yellow\n"
+              "#+begin_example\n- [X] Example\n#+end_example\n"
+              "** Child [1/1]\n- [X] Nested\n* Next\n- [X] Leave\n")
+      (goto-char (point-min))
+      (when (eq origin 'folded) (org-fold-hide-subtree))
+      (unless (eq origin 'heading) (search-forward "Pears"))
+      (dotimes (n 2)
+        (let* ((out (emacsvox-test--command-output #'org-reset-checkbox-state-subtree))
+               (wire (car out)))
+          (should (length= (cadr out) 1))
+          (should-not (string-match-p "Pears\\|Nested" (prin1-to-string out)))
+          (if (zerop n)
+              (progn
+                (should (string-search "3 unchecked" wire))
+                (should (string-search "1 unchanged" wire))
+                (should (string-search "button" wire)))
+            (should (string-search "4 unchanged" wire))
+            (should-not (string-search "button" wire)))
+          (should (string-search "[ ] Nested" (buffer-string)))
+          (should (string-search "[X] Example" (buffer-string)))
+          (should (string-suffix-p "- [X] Leave\n" (buffer-string))))))))
+
+(ert-deftest emacsvox-org-checkbox-reports-blocked-commands-once ()
+  "Retain the reason for a blocked item or ordered selection without a change cue."
+  (dolist (messages '(nil t))
+    (dolist (group '(nil t))
+      (with-temp-buffer
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert (if group
+                    (concat "* Plan\n:PROPERTIES:\n:ORDERED: t\n:END:\n"
+                            "- [ ] First\n- [ ] Red Pears\n- [ ] Last\n")
+                  "* Plan\n- [-] Red Pears\n  - [X] First\n  - [ ] Second\n"))
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (beginning-of-line)
+        (let ((start (buffer-string)) (emacsvox-speak-messages messages)
+              (transient-mark-mode t) (inhibit-message nil))
+          (when group
+            (set-mark (line-beginning-position 2))
+            (activate-mark))
+          (let* ((command (if group #'org-toggle-checkbox #'org-ctrl-c-ctrl-c))
+                 (out (emacsvox-test--command-output command)) (wire (car out)))
+            (should (equal start (buffer-string)))
+            (should (length= (cadr out) 1))
+            (should-not (string-search "button" wire))
+            (if group
+                (progn
+                  (should (string-search "unchecked box at line 5" wire))
+                  (should (string-search "2 unchanged" wire)))
+              (should (string-search "Cannot update this checkbox" wire))
+              (should (string-search "Partial" wire))
+              (emacsvox-test--check-live-only out "Pears"))))))))
+
+(ert-deftest emacsvox-org-checkbox-folded-item-announces-the-state-only ()
+  "Keep the item hidden without losing the result of a direct toggle."
+  (dolist (style '(overlays text-properties))
+    (with-temp-buffer
+      (let ((org-fold-core-style style))
+        (emacsvox-test--activate-org-mode #'org-mode)
+        (insert "* Parent\n- [ ] Pears\n* Other\n")
+        (goto-char (point-min))
+        (org-fold-hide-subtree)
+        (search-forward "Pea")
+        (dolist (state '("Checked" "Unchecked"))
+          (let* ((out (emacsvox-test--command-output #'org-toggle-checkbox))
+                 (wire (car out)))
+            (should (org-fold-folded-p (point) 'outline))
+            (should (length= (cadr out) 1))
+            (should (string-search state wire))
+            (should (string-search "button" wire))
+            (should-not (string-search "Pears" (prin1-to-string out)))))))))
+
+(ert-deftest emacsvox-org-timestamp-protection-follows-the-edited-date ()
+  "Only the edited date inherits speech protection, even after a second edit."
+  (dolist (case '(overlay property concealed muted))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (setq-local voice-lock-mode t)
+      (insert "* Meeting\n<2027-01-02 Sat 09:30> to <2027-01-03 Sun>\n")
+      (goto-char (point-min))
+      (search-forward "09")
+      (let* ((start (match-beginning 0)) (end (point))
+             (overlay (make-overlay start end)))
+        (pcase case
+          ('overlay (overlay-put overlay 'secret t))
+          ('property (put-text-property start end 'secret t))
+          ('concealed (put-text-property start end 'emacsvox-aural--password-source 'concealed-text))
+          ('muted (overlay-put overlay 'personality 'inaudible)))
+        (goto-char start)
+        (dolist (hour '("10:30" "11:30"))
+          (let ((out (emacsvox-test--command-output #'org-timestamp-up)))
+            (should (looking-at hour))
+            (should (length= (cadr out) 1))
+            (pcase case
+              ('muted (should-not (string-search hour (car out))))
+              ('concealed (should-not (string-search hour (prin1-to-string out))))
+              (_ (emacsvox-test--check-live-only out hour))))
+          ;; Org discards the old overlay range when it replaces the timestamp.
+          (when (eq case 'muted) (move-overlay overlay (point) (+ 2 (point)))))
+        (search-forward " to ")
+        (should-not (emacsvox-aural--word-protection (point) (line-end-position)))))))
+
+(ert-deftest emacsvox-org-repeating-schedule-stays-muted-beside-deadline ()
+  "Keep the schedule silent after rescheduling and completing the task twice."
+  (dolist (agenda '(nil t))
+    (emacsvox-test--org-with-tasks
+     agenda
+     (lambda (source)
+       (let ((org-use-fast-todo-selection nil) (org-log-repeat nil)
+             (org-log-done nil) (org-log-reschedule nil) (org-time-was-given nil)
+             (voice-lock-mode t) (emacsvox-speak-messages t))
+         (with-current-buffer source
+           (save-excursion
+             (goto-char (point-min))
+             (search-forward "2027-01-03")
+             (overlay-put (make-overlay (match-beginning 0) (point)) 'personality 'inaudible)))
+         (cl-letf (((symbol-function 'org-read-date)
+                    (lambda (&rest _) (encode-time 0 0 0 4 1 2027))))
+           (let ((out (emacsvox-test--command-output
+                       (if agenda #'org-agenda-schedule #'org-schedule))))
+             (should-not (string-search "2027-01-04" (car out)))))
+         (dolist (dates '(("2027-01-11" "2027-01-13") ("2027-01-18" "2027-01-20")))
+           (let ((out (emacsvox-test--command-output
+                       (if agenda #'org-agenda-todo #'org-todo) 2)))
+             (with-current-buffer source
+               (save-excursion
+                 (goto-char (point-min))
+                 (should (search-forward (car dates) nil t))))
+             (should-not (string-search (car dates) (car out)))
+             (should (string-search (cadr dates) (car out)))))))
+     "* TODO Apples\nSCHEDULED: <2027-01-03 Sun +1w> DEADLINE: <2027-01-06 Wed +1w>\n")))
+
+(ert-deftest emacsvox-org-todo-keeps-repeat-dates-out-of-records ()
+  "Keep a repeating task's new date private in Org and Agenda."
+  (dolist (agenda '(nil t))
+    (emacsvox-test--org-with-tasks
+     agenda
+     (lambda (source)
+       (let ((org-use-fast-todo-selection nil) (org-log-repeat nil)
+             (org-log-done nil) (emacsvox-speak-messages t))
+         (with-current-buffer source
+           (save-excursion
+             (goto-char (point-min))
+             (search-forward "2027-01-02")
+             (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+         (dolist (next '("2027-01-09" "2027-01-16"))
+           (let ((out (emacsvox-test--command-output
+                       (if agenda #'org-agenda-todo #'org-todo) 2)))
+             (should (length= (cadr out) 1))
+             (emacsvox-test--check-live-only out next)
+             (with-current-buffer source
+               (save-excursion
+                 (goto-char (point-min))
+                 (should (search-forward next nil t))))))))
+     "* TODO Apples\nSCHEDULED: <2027-01-02 Sat +1w>\n")))
+
+(ert-deftest emacsvox-org-timestamp-actions-read-only-the-edited-value ()
+  "Do not repeat Shift feedback or read the previous date on bracket changes."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Plan\n<2027-01-02 Sat 09:30>--<2027-01-21 Thu>\n")
+      (goto-char (point-min))
+      (search-forward "<")
+      (backward-char)
+      (let ((org-last-changed-timestamp "<1999-01-02 Sat>")
+            (org-edit-timestamp-down-means-later nil)
+            (org-support-shift-select nil))
+        (dolist (command '(org-shiftup org-toggle-timestamp-type))
+          (let ((out (emacsvox-test--command-output command)))
+            (should (length= (cadr out) 1))
+            (should (equal (emacsvox-test--org-queued-words (car out))
+                           (list "Timestamp" "is" "now" (if (eq (char-after) ?<) "active" "inactive"))))
+            (should-not (string-search "1999-01-02" (prin1-to-string out)))))
+        (search-forward "09")
+        (backward-char)
+        (dolist (step '((org-shiftup nil "10:30") (org-shiftdown nil "09:30")
+                        (org-shiftright nil "2027-01-03") (org-shiftleft nil "2027-01-02")
+                        (org-timestamp-down 0 "09:30") (org-timestamp-up-day 0 "2027-01-02")))
+          (let* ((out (emacsvox-test--command-output (car step) (cadr step)))
+                 (wire (car out)))
+            (should (length= (cadr out) 1))
+            (should (string-search (nth 2 step) wire))
+            (should-not (string-search "2027-01-21" wire))
+            (should (eq (not (string-search "/select-object." wire)) (eq (cadr step) 0)))))
+        (goto-char (point-max))
+        (should-not (cadr (emacsvox-test--command-output #'org-toggle-timestamp-type)))))))
+
+(ert-deftest emacsvox-org-timestamp-day-away-from-a-date-reports-the-task ()
+  "On a heading the day command can change its state without editing a date."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "* Work\n")
+    (goto-char 1)
+    (let* ((org-use-fast-todo-selection nil)
+           (out (emacsvox-test--command-output #'org-timestamp-up-day)))
+      (should (equal (org-get-todo-state) "TODO"))
+      (should (length= (cadr out) 1))
+      (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (caadr out)) :org-action)
+                  'todo-changed))
+      (should-not (string-search "/select-object." (car out))))))
+
+(ert-deftest emacsvox-org-priority-from-body-and-shift-arrows ()
+  "Confirm the priority and protected title, wherever the command started."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* TODO Red Pears :shop:\nBody\n")
+      (goto-char (point-min))
+      (search-forward "Pears")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (let ((org-priority-start-cycle-with-default t)
+            (org-support-shift-select nil) (last-command nil))
+        (dolist (step '((org-priority-down nil "B") (org-priority ?B "B")
+                        (org-priority-up nil "A") (org-shiftup nil "removed")
+                        (org-shiftdown nil "B")))
+          (goto-char 1)
+          (if (memq (car step) '(org-shiftup org-shiftdown))
+              (org-fold-hide-subtree)
+            (forward-line))
+          (let* ((out (emacsvox-test--command-output (car step) (cadr step)))
+                 (wire (car out)) (expected (nth 2 step)))
+            (should (length= (cadr out) 1))
+            (should (equal (emacsvox-test--org-queued-words wire)
+                           (list "Priority" expected "Red" "Pears")))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (eq (not (string-search "/button." wire)) (eq (car step) 'org-priority)))
+            (save-excursion
+              (goto-char 1)
+              (should (equal (if (looking-at org-priority-regexp) (match-string 2) "removed")
+                             expected)))))))))
+
+(ert-deftest emacsvox-org-planning-protects-the-replacement-date ()
+  "Read the dated task from its body or agenda, keeping repeat and privacy."
+  (dolist (agenda '(nil t))
+    (dolist (schedule '(nil t))
+      (let ((command (if agenda
+                         (if schedule #'org-agenda-schedule #'org-agenda-deadline)
+                       (if schedule #'org-schedule #'org-deadline)))
+            (keyword (if schedule "SCHEDULED" "DEADLINE")))
+        (emacsvox-test--org-with-tasks
+         agenda
+         (lambda (source)
+           (let ((org-log-reschedule nil) (org-log-redeadline nil)
+                 (emacsvox-speak-messages t) (org-time-was-given nil))
+             (with-current-buffer source
+               (goto-char 1)
+               (search-forward "Apples")
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+               (search-forward "2027-01-02")
+               (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+               (search-forward "body"))
+             (cl-letf (((symbol-function 'org-read-date)
+                        (lambda (&rest _) (encode-time 0 0 0 8 1 2027))))
+               (dolist (action '(set repeat remove missing))
+                 (let* ((remove (memq action '(remove missing)))
+                        (out (emacsvox-test--command-output command (and remove '(4))))
+                        (words (emacsvox-test--org-queued-words (car out))))
+                   (should (length= (cadr out) 1))
+                   (emacsvox-test--check-live-only out "Apples")
+                   (should-not (member "body" words))
+                   (should (eq (not (string-search "/button." (car out)))
+                               (not (memq action '(set remove)))))
+                   (with-current-buffer source
+                     (should (equal (org-entry-get nil keyword)
+                                    (unless remove "<2027-01-08 Fri +1w>"))))
+                   (cond
+                    ((eq action 'missing) (should-not (member "removed" words)))
+                    (remove (should (equal words (list (if schedule "Schedule" "Deadline")
+                                                       "removed" "Apples"))))
+                    (t
+                     (emacsvox-test--check-live-only out "2027-01-08")
+                     (should (equal (car words) (if schedule "Scheduled" "Deadline")))
+                     (should (string-search "1w" (car out))))))))))
+         (concat "* TODO Apples\n" keyword ": <2027-01-02 Sat +1w>\nbody\n"))))))
+
+(ert-deftest emacsvox-org-agenda-block-jumps-and-limits ()
+  "Read the target header alone and respect both ends of a real block agenda."
+  (let ((org-agenda-custom-commands
+         '(("x" "Two views"
+            ((todo "TODO" ((org-agenda-overriding-header "Buy fruit")))
+             (todo "DONE" ((org-agenda-overriding-header "Finished Pears"))))))))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (_source)
+       (org-agenda nil "x")
+       (goto-char (point-min))
+       (search-forward "Pears")
+       (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+       (dolist (emacsvox-speak-messages '(nil t))
+         (goto-char (point-min))
+         (dolist (step '((org-agenda-backward-block "Already at the first block")
+                         (org-agenda-forward-block "Finished Pears" move)
+                         (org-agenda-forward-block "No further block")
+                         (org-agenda-forward-block "Already at the last block")
+                         (org-agenda-backward-block "Finished Pears" move)
+                         (org-agenda-backward-block "Buy fruit" move)))
+           (let* ((out (emacsvox-test--command-output (car step)))
+                  (wire (car out)))
+             (should (length= (cadr out) 1))
+             (should (equal (emacsvox-test--org-queued-words wire) (split-string (cadr step))))
+             (when (string-search "Pears" wire)
+               (emacsvox-test--check-live-only out "Pears"))
+             (if (nth 2 step)
+                 (progn (should (looking-at (cadr step)))
+                        (should (string-search "/select-object." wire)))
+               (should-not (string-search "/select-object." wire)))))))
+     "* TODO Apples\n* TODO Bananas\n* DONE Apricots\n")))
+
+(ert-deftest emacsvox-org-timestamp-prompt-and-range ()
+  "Read each inserted date once without transferring a mark to a new range end."
+  (dolist (command '(org-timestamp org-timestamp-inactive org-time-stamp org-time-stamp-inactive))
+    (with-temp-buffer
+      (emacsvox-test--activate-org-mode #'org-mode)
+      (insert "* Plan\n")
+      (let ((emacsvox-speak-messages t) (last-command nil) (day 2)
+            (inactive (memq command '(org-timestamp-inactive org-time-stamp-inactive))))
+        (cl-letf (((symbol-function 'org-read-date)
+                   (lambda (&rest _) (encode-time 0 0 0 day 1 2027))))
+          (let ((out (emacsvox-test--command-output command)))
+            (should (length= (cadr out) 1))
+            (should (string-search "2027-01-02" (car out)))
+            (should (= (char-before) (if inactive ?\] ?>))))
+          (overlay-put (make-overlay (- (point) 12) (- (point) 8)) 'secret t)
+          (setq day 8)
+          (let ((out (emacsvox-test--command-output command)))
+            (should (length= (cadr out) 1))
+            (emacsvox-test--check-live-only out "2027-01-08"))
+          (setq last-command command day 14)
+          (let ((out (emacsvox-test--command-output command)))
+            (should (length= (cadr out) 1))
+            (should (string-search "2027-01-14" (car out)))
+            (should (string-search "2027-01-14" (nth 2 out)))
+            (should-not (string-search "2027-01-08" (prin1-to-string out)))
+            (should (org-at-date-range-p t))))))))
+
+(ert-deftest emacsvox-org-timestamp-prompt-between-range-dates ()
+  "Keep the mark on the date replaced from the middle of a range separator."
+  (with-temp-buffer
+    (emacsvox-test--activate-org-mode #'org-mode)
+    (insert "<2027-01-01 Fri>--<2027-01-02 Sat>")
+    (search-backward "2027-01-02")
+    (overlay-put (make-overlay (point) (+ 10 (point))) 'secret t)
+    (backward-char 2)
+    (let ((last-command nil))
+      (cl-letf (((symbol-function 'org-read-date) (lambda (&rest _) (encode-time 0 0 0 19 1 2027))))
+        (let ((out (emacsvox-test--command-output #'org-timestamp)))
+          (should (equal (buffer-string) "<2027-01-01 Fri>--<2027-01-19 Tue>"))
+          (emacsvox-test--check-live-only out "2027-01-19")
+          (should-not (string-search "2027-01-01" (car out))))))))
+
+(ert-deftest emacsvox-org-agenda-date-adjustments-follow-the-selected-occurrence ()
+  "Read the second occurrence's edited date, even when the row shows an old time."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (source)
+     (let ((org-agenda-use-time-grid nil) (org-time-stamp-rounding-minutes '(0 5))
+           (org-agenda-move-date-from-past-immediately-to-today nil)
+           (emacsvox-speak-messages t) (last-command nil))
+       (org-agenda-list nil "2027-01-02" 3)
+       (goto-char 1)
+       (search-forward "Apples" nil nil 2)
+       (beginning-of-line)
+       (with-current-buffer source
+         (goto-char 1)
+         (dolist (word '("Apples" "2027-01-03"))
+           (search-forward word)
+           (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+       (cl-letf (((symbol-function 'org-read-date)
+                  (lambda (&rest _) (encode-time 0 0 0 19 1 2027))))
+         (dolist (step '((org-agenda-do-date-later (4) "19:30")
+                         (org-agenda-do-date-later (16) "19:35")
+                         (org-agenda-date-earlier-hours nil "18:35")
+                         (org-agenda-date-earlier-minutes nil "18:30")
+                         (org-agenda-date-later nil "2027-01-04")
+                         (org-agenda-do-date-earlier nil "2027-01-03")
+                         (org-agenda-date-later 0 "2027-01-03")
+                         (org-agenda-date-prompt nil "2027-01-19")))
+           (let* ((out (emacsvox-test--command-output (car step) (cadr step)))
+                  (wire (car out)))
+             (should (length= (cadr out) 1))
+             (emacsvox-test--check-live-only out "Apples")
+             (emacsvox-test--check-live-only out (nth 2 step))
+             (should-not (string-search "09:30" wire))
+             (should (eq (not (string-search "/button." wire)) (eq (cadr step) 0)))
+             (with-current-buffer source
+               (goto-char 1)
+               (should (search-forward "<2027-01-02 Sat 09:30>" nil t))
+               (should (search-forward (nth 2 step) nil t))))))))
+   "* TODO Apples\n<2027-01-02 Sat 09:30>\n<2027-01-03 Sun 18:30>\n"))
+
+(ert-deftest emacsvox-org-agenda-date-range-reads-both-ends ()
+  "Read both new dates, keeping protection on the marked end only."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (source)
+     (let ((org-agenda-use-time-grid nil) (org-agenda-move-date-from-past-immediately-to-today nil))
+       (org-agenda-list nil "2027-01-02" 3)
+       (goto-char 1)
+       (search-forward "Apples")
+       (with-current-buffer source
+         (goto-char 1)
+         (search-forward "2027-01-02")
+         (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+       (let ((out (emacsvox-test--command-output #'org-agenda-do-date-later)))
+         (should (length= (cadr out) 1))
+         (emacsvox-test--check-live-only out "2027-01-03")
+         (should (string-search "2027-01-05" (car out)))
+         (should (string-search "2027-01-05" (nth 2 out))))))
+   "* TODO Apples\n<2027-01-02 Sat 09:30>--<2027-01-04 Mon 12:00>\n"))
+
+(ert-deftest emacsvox-org-agenda-source-protection-on-generated-rows ()
+  "Check late marks, generated times, character review and an independent row."
+  (dolist (case '(marked late concealed muted stronger))
+    (emacsvox-test--org-with-tasks
+     nil
+     (lambda (source)
+       (let ((org-agenda-use-time-grid nil) (org-agenda-show-outline-path nil)
+             (org-agenda-timegrid-use-ampm nil) (emacsvox-speak-messages nil))
+         (cl-flet ((protect ()
+                     (with-current-buffer source
+                       (setq-local voice-lock-mode t)
+                       (goto-char 1)
+                       (dolist (word '("Pears" "09:30"))
+                         (search-forward word)
+                         (let ((start (match-beginning 0)))
+                           (pcase case
+                             ('concealed
+                              (put-text-property start (point)
+                                                 'emacsvox-aural--password-source 'concealed-text))
+                             ('muted (overlay-put (make-overlay start (point)) 'personality 'inaudible))
+                             (_ (overlay-put (make-overlay start (point)) 'secret t))))))))
+           (unless (memq case '(late stronger)) (protect))
+           (org-agenda-list nil "2027-01-02" 1)
+           (when (memq case '(late stronger)) (protect)))
+         (setq-local voice-lock-mode t)
+         (goto-char 1)
+         (search-forward "9:30")
+         (backward-char 4)
+         (when (eq case 'stronger)
+           (with-silent-modifications
+             (put-text-property (point) (+ (point) 4) 'emacsvox-aural--password-source 'concealed)))
+         (let* ((text (buffer-substring-no-properties 1 (point-max)))
+                (modified (buffer-modified-p)) (undo buffer-undo-list)
+                (out (emacsvox-test--command-output #'emacsvox-speak-char)))
+           (pcase case
+             ('muted (should-not (cadr out)))
+             ((or 'concealed 'stronger) (should (string-search "dot" (car out))))
+             (_ (emacsvox-test--check-live-only out "nine")))
+           (forward-line -1)
+           (let* ((out (emacsvox-test--command-output #'org-agenda-next-line))
+                  (wire (car out)))
+             (should (string-search "Apples" wire))
+             (if (memq case '(muted concealed stronger))
+                 (should-not (string-search "9:30" wire))
+               (emacsvox-test--check-live-only out "9:30"))
+             (if (memq case '(muted concealed))
+                 (should-not (string-search "Pears" wire))
+               (emacsvox-test--check-live-only out "Pears")))
+           (should (equal (buffer-substring-no-properties 1 (point-max)) text))
+           (should (eq (buffer-modified-p) modified))
+           (should (eq buffer-undo-list undo))
+           (let ((out (emacsvox-test--command-output #'org-agenda-next-line)))
+             (should (string-search "Yellow" (car out)))
+             (should (string-search "12:00" (nth 2 out)))))))
+     (concat "* TODO Red Pears Apples\nSCHEDULED: <2027-01-02 Sat 09:30>\n"
+             "* TODO Yellow\nSCHEDULED: <2027-01-02 Sat 12:00>\n"))))
+
+(ert-deftest emacsvox-org-agenda-protection-is-limited-to-the-matching-field ()
+  "Keep a duplicate tag and a clock in the title distinct from the marked fields."
+  (emacsvox-test--org-with-tasks
+   nil
+   (lambda (source)
+     (let ((org-agenda-use-time-grid nil) (org-agenda-timegrid-use-ampm nil))
+       (org-agenda-list nil "2027-01-02" 1)
+       (with-current-buffer source
+         (goto-char 1)
+         (dolist (word '("Pears" "09:30"))
+           (search-forward word)
+           (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+       (goto-char 1)
+       (dolist (pair '(("9:30" t) ("Pears" t) ("9:30" nil) ("Pears" nil)))
+         (search-forward (car pair))
+         (let* ((start (match-beginning 0))
+                (text (emacsvox-aural-source-substring (point) start)))
+           (should (equal text (car pair)))
+           (should (eq (and (emacsvox-aural--marked-string-p text) t) (cadr pair)))))))
+   "* TODO Red Pears Apples 9:30 :Pears:\nSCHEDULED: <2027-01-02 Sat 09:30>\n"))
 
 (provide 'emacsvox-org-tests)
 ;;; emacsvox-org-tests.el ends here

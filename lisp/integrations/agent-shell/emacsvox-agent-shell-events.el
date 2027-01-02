@@ -62,6 +62,7 @@
 (defvar emacsvox-agent-shell-tool-output-verbosity)
 (defvar emacsvox-agent-shell-speak-permissions)
 (defvar emacsvox-agent-shell-speak-tool-calls)
+(defvar emacsvox-agent-shell-speak-thought-process)
 (defvar emacsvox-agent-shell-signal-processing)
 (defvar agent-shell--state)
 (defvar emacsvox-speak-messages)
@@ -142,6 +143,9 @@ available so a timer created by an older loaded version can finish safely.")
 (defvar-local emacsvox-agent-shell--permission-action-cache nil
   "Hash table mapping pending permission requests to normalized actions.")
 
+(defvar emacsvox-agent-shell--responding-choice nil
+  "Shell, request and option key paired with the choice before removal.")
+
 (defvar-local emacsvox-agent-shell--lifecycle-subscription nil
   "Subscription token for lifecycle events in this shell.")
 
@@ -213,6 +217,29 @@ append remains covered even before the next section-hook invocation."
       (puthash qualified-id pair table))
     pair))
 
+(defun emacsvox-agent-shell--activity-text (start end state)
+  "Capture activity from START to END for automatic speech under STATE.
+Full tool output and spoken thoughts are explicit choices.  The renderer
+can collapse an entire tool or its enclosing group.  Ignore only that
+display fold in this copy, keeping separate overlays and speech marks."
+  (let ((text (emacsvox-aural-source-substring start end)))
+    (when (and (< start end)
+               (or (map-elt state :collapsed)
+                   (when-let* (((map-elt state :group-id))
+                               (range (emacsvox-agent-shell--property-range-at-position
+                                       'agent-shell-ui-state start)))
+                     (eq t (get-text-property (car range) 'invisible))))
+               (not (text-property-not-all start end 'invisible t)))
+      (let ((pos start))
+        (while (< pos end)
+          (let ((next (min (next-overlay-change pos) end)))
+            (unless (cdr (get-char-property-and-overlay pos 'invisible))
+              (remove-list-of-text-properties
+               (- pos start) (- next start)
+               (list 'invisible emacsvox-aural-source-invisible-property) text))
+            (setq pos next)))))
+    text))
+
 (defun emacsvox-agent-shell--section-marker-snapshot
     (qualified-id pair)
   "Return QUALIFIED-ID and final rendered body represented by marker PAIR."
@@ -224,15 +251,24 @@ append remains covered even before the next section-hook invocation."
               ((eq (marker-buffer end-marker) (current-buffer)))
               (body-start (marker-position start-marker))
               (body-end (marker-position end-marker))
+              ((<= (point-min) body-start))
               ((< body-start body-end))
+              ((<= body-end (point-max)))
               ((eq (get-text-property body-start 'agent-shell-ui-section)
                    'body))
               (state
                (get-text-property body-start 'agent-shell-ui-state))
               ((equal qualified-id (map-elt state :qualified-id)))
-              (body
-               (string-trim
-                (buffer-substring body-start body-end)))
+              ;; The advancing marker also follows unrelated insertions at
+              ;; its end.  Stop when the renderer's body or fragment ends.
+              (limit (next-single-property-change
+                      body-start 'agent-shell-ui-section nil body-end))
+              (end (next-single-property-change
+                    body-start 'agent-shell-ui-state nil limit))
+              (body (string-trim
+                     (if (map-elt state :group-id)
+                         (emacsvox-agent-shell--activity-text body-start end state)
+                       (emacsvox-aural-source-substring body-start end))))
               ((not (string-empty-p body))))
     (cons qualified-id body)))
 
@@ -271,7 +307,7 @@ the body retains semantic faces and omits markup that is no longer displayed."
               ((< body-start body-end))
               (body
                (string-trim
-                (buffer-substring body-start body-end)))
+                (emacsvox-aural-source-substring body-start body-end)))
               ((not (string-empty-p body))))
     (cons qualified-id body)))
 
@@ -436,7 +472,7 @@ the body retains semantic faces and omits markup that is no longer displayed."
 (defun emacsvox-agent-shell--setting-warning-text (text)
   "Return the concise Agent Shell setting warning represented by TEXT."
   (when (stringp text)
-    (let ((plain (substring-no-properties text)))
+    (let ((plain (emacsvox-agent-shell--event-text text)))
       (when (string-match "Warning:[^\n\r]*" plain)
         (string-trim-right (match-string 0 plain) "[ \t│]+")))))
 
@@ -457,7 +493,7 @@ the body retains semantic faces and omits markup that is no longer displayed."
               ((< body-start body-end))
               (warning
                (emacsvox-agent-shell--setting-warning-text
-                (buffer-substring body-start body-end)))
+                (emacsvox-aural-source-substring body-start body-end)))
               (digest (secure-hash 'sha256 warning)))
     (unless (hash-table-p emacsvox-agent-shell--setting-warning-cache)
       (setq emacsvox-agent-shell--setting-warning-cache
@@ -562,6 +598,7 @@ copied once, when the turn completes or the out-of-turn debounce timer fires."
     (clrhash emacsvox-agent-shell--setting-warning-cache))
   (setq emacsvox-agent-shell--response-turn-active-p nil
         emacsvox-agent-shell--last-completed-answer nil
+        emacsvox-agent-shell--answer-sources nil
         emacsvox-agent-shell--latest-turn-outcome nil
         emacsvox-agent-shell--setting-warning-cache nil)
   (emacsvox-agent-shell--out-of-turn-cleanup))
@@ -603,17 +640,63 @@ replace raw input while leaving an older command or location in place."
         (if raw (and (listp raw) (map-elt raw 'description))
           (map-elt tool :description)))))
 
+(defun emacsvox-agent-shell--permission-copy (text other &optional aligned)
+  "Keep speech marks where the permission fields TEXT and OTHER overlap.
+Only match a complete field.  An operation can already appear in the
+title, sometimes more than once.  When ALIGNED, the button matched TEXT
+before the source reader masked its password fields in OTHER."
+  (if (not (and (stringp text) (stringp other)
+                (> (length text) 0) (> (length other) 0)
+                (or (text-properties-at 0 other) (next-property-change 0 other))))
+      text
+    (let* ((copy (copy-sequence text))
+           (size (min (length text) (length other)))
+           (source (emacsvox-aural--mask-passwords other nil t))
+           (short (< (length text) (length other)))
+           (pos 0))
+      (while (setq pos (cond (aligned (and (zerop pos) (= (length text) (length other)) 0))
+                             (short (string-search text other pos))
+                             (t (string-search other text pos))))
+        (let* ((start (if short pos 0))
+               (end (+ start size))
+               (delta (if short (- pos) pos)))
+          (while (< start end)
+            (let ((next (next-property-change
+                         start source
+                         (if aligned (next-single-property-change start 'personality copy end)
+                           end)))
+                  (voice (get-text-property start 'personality source)))
+              (cond
+               ((get-text-property start 'emacsvox-aural--masked-password source)
+                (put-text-property (+ delta start) (+ delta next)
+                                   'emacsvox-aural--password-source 'concealed copy))
+               ((get-text-property start 'emacsvox-aural--password-source source)
+                (put-text-property (+ delta start) (+ delta next) 'secret t copy)))
+              (when (emacsvox-aural--string-invisible-p source start)
+                (put-text-property (+ delta start) (+ delta next)
+                                   emacsvox-aural-source-invisible-property t copy))
+              (when (and voice
+                         (or (emacsvox-aural-voice-inaudible-p voice)
+                             (and aligned (not (get-text-property start 'personality copy)))))
+                (put-text-property (+ delta start) (+ delta next) 'personality voice copy))
+              (setq start next))))
+        (setq pos (+ pos size)))
+      copy)))
+
 (defun emacsvox-agent-shell--permission-operation (tool id)
   "Describe the operation of TOOL identified by ID for focused inspection."
   (let* ((raw (map-elt tool :raw-input))
+         (name (map-elt tool :title))
+         (input (emacsvox-agent-shell--permission-input tool))
          (title (or (emacsvox-agent-shell--permission-field-text
-                     (map-elt tool :title) "permission description")
+                     (emacsvox-agent-shell--permission-copy name input)
+                     "permission description")
                     (when-let* ((name (emacsvox-agent-shell--permission-field-text
                                        id "tool identifier")))
                       (concat "Tool " name))
                     "Unknown tool"))
          (detail (emacsvox-agent-shell--permission-field-text
-                  (emacsvox-agent-shell--permission-input tool) "tool input")))
+                  (emacsvox-agent-shell--permission-copy input name) "tool input")))
     (cond
      (detail (if (string-search detail title) title (concat title ". " detail)))
      ((or raw (map-elt tool :kind) (not (map-elt tool :title)))
@@ -699,8 +782,11 @@ replace raw input while leaving an older command or location in place."
                   (lambda (candidate)
                     (equal option-id (map-elt candidate :option-id)))
                   actions))
+         (choice (when (equal (car emacsvox-agent-shell--responding-choice)
+                              (list (current-buffer) key option-id))
+                   (cdr emacsvox-agent-shell--responding-choice)))
          (option (emacsvox-agent-shell--permission-field-text
-                  (map-elt action :option) "permission choice"))
+                  (or choice (map-elt action :option)) "permission choice"))
          (kind (map-elt action :kind)))
     (when (and key
                (hash-table-p emacsvox-agent-shell--permission-action-cache))
@@ -812,7 +898,7 @@ replace raw input while leaving an older command or location in place."
          (detail
           (cond
            ((and (stringp message) (not (string-empty-p (string-trim message))))
-            (string-trim (substring-no-properties message)))
+            (string-trim (emacsvox-agent-shell--event-text message)))
            (code (format "code %s" code))
            (t nil))))
     (emacsvox-agent-shell--deliver-announcement
@@ -927,14 +1013,20 @@ status and terminal-output history so late updates remain deduplicated."
        (emacsvox-agent-shell--question-event event))
       ('session-selected
        (emacsvox-agent-shell--interaction-cleanup)
+       (emacsvox-agent-shell--cancel-pending-speech)
        (emacsvox-agent-shell--out-of-turn-cleanup)
        (setq emacsvox-agent-shell--response-turn-active-p nil
              emacsvox-agent-shell--last-completed-answer nil
+             emacsvox-agent-shell--answer-sources nil
              emacsvox-agent-shell--latest-turn-outcome nil))
       ('session-restored
+       (emacsvox-agent-shell--cancel-pending-speech)
+       (emacsvox-agent-shell--out-of-turn-cleanup)
        (setq emacsvox-agent-shell--response-turn-active-p nil
+             emacsvox-agent-shell--answer-sources nil
              emacsvox-agent-shell--last-completed-answer
-             (emacsvox-agent-shell--rendered-latest-agent-answer)
+             (emacsvox-agent-shell--review-answer
+              (emacsvox-agent-shell--rendered-latest-agent-answer))
              emacsvox-agent-shell--latest-turn-outcome
              (and emacsvox-agent-shell--last-completed-answer
                   'completed)))
@@ -996,73 +1088,81 @@ status and terminal-output history so late updates remain deduplicated."
 (defun emacsvox-agent-shell--speak-rendered-blocks (blocks answer)
   "Present ordered BLOCKS and their combined ANSWER at this frame's speech level."
   (when (emacsvox-agent-shell--should-speak-p (current-buffer))
-    (let ((response-only (eq (emacsvox-agent-shell--effective-speech-level) 'response)))
+    (let ((response-only (eq (emacsvox-agent-shell--effective-speech-level) 'response))
+          parts)
       (dolist (item blocks)
-        (unless (and response-only (eq (cdr item) 'agent-message))
-          (emacsvox-agent-shell--speak-content (car item) (cdr item))))
-      ;; Response level applies its unsolicited-content budget once per turn.
-      (when (and response-only answer)
-        (emacsvox-agent-shell--speak-content answer 'agent-message)))))
+        (cond
+         ((eq (cdr item) 'agent-message)
+          (unless response-only (push (car item) parts)))
+         ((and (eq (cdr item) 'thought)
+               (not (memq emacsvox-agent-shell-speak-thought-process '(speak icon))))
+          nil)
+         (t
+          ;; A later answer would replace earlier speech on the same key.
+          ;; Preserve the order of text around a thought or plan.
+          (when parts
+            (emacsvox-agent-shell--submit-automatic-text-feedback
+             (string-join (nreverse parts) "\n")
+             (emacsvox-agent-shell-content-facts 'agent-message)
+             'continuous nil nil 'ordered)
+            (setq parts nil))
+          (emacsvox-agent-shell--speak-content (car item) (cdr item)))))
+      ;; Response uses one budget for the turn.  In Full, join consecutive
+      ;; answer sections so the last one cannot displace its neighbours.
+      (when-let* ((text (if response-only answer
+                          (and parts (string-join (nreverse parts) "\n")))))
+        (emacsvox-agent-shell--speak-content text 'agent-message)))))
+
+(defun emacsvox-agent-shell--pending-block (qualified-id pair)
+  "Read the final body and type of QUALIFIED-ID from its marker PAIR.
+Keep the complete answer for explicit review even when narrowing
+hides part of it.  Widen only for this snapshot, never for delivery."
+  (save-restriction
+    (widen)
+    (when-let* ((body (or (and pair
+                               (cdr (emacsvox-agent-shell--section-marker-snapshot
+                                     qualified-id pair)))
+                          ;; A timer from an older version can still hold text.
+                          (and (hash-table-p emacsvox-agent-shell--pending-bodies)
+                               (gethash qualified-id emacsvox-agent-shell--pending-bodies))))
+                (text (string-trim body))
+                ((not (string-empty-p text))))
+      (let* ((start (and (markerp (car-safe pair))
+                         (eq (marker-buffer (car pair)) (current-buffer))
+                         (marker-position (car pair))))
+             (state (and start (< start (point-max))
+                         (get-text-property start 'agent-shell-ui-state)))
+             (block-id (if (string-match "-\\([^-]+\\)$" qualified-id)
+                           (match-string 1 qualified-id)
+                         qualified-id)))
+        (cons text (emacsvox-agent-shell--classify-block block-id qualified-id state start))))))
 
 (defun emacsvox-agent-shell--deliver-pending-blocks (buffer qualified-ids)
   "Deliver pending QUALIFIED-IDS from BUFFER and return its agent answer.
 Clear the stored bodies after taking their final rendered snapshots."
-  (when (and buffer (buffer-live-p buffer))
+  (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (let (blocks answer-bodies)
-        (dolist (qualified-id qualified-ids)
-          (let* ((pair
-                  (and
-                   (hash-table-p
-                    emacsvox-agent-shell--pending-section-markers)
-                   (gethash
-                    qualified-id
-                    emacsvox-agent-shell--pending-section-markers)))
-                 (snapshot
-                  (and pair
-                       (emacsvox-agent-shell--section-marker-snapshot
-                        qualified-id pair)))
-                 (content
-                  (or
-                   (cdr-safe snapshot)
-                   (and
-                    (hash-table-p emacsvox-agent-shell--pending-bodies)
-                    (gethash
-                     qualified-id
-                     emacsvox-agent-shell--pending-bodies))))
-                 (body-start
-                  (and (markerp (car-safe pair))
-                       (eq (marker-buffer (car pair)) (current-buffer))
-                       (marker-position (car pair))))
-                 (state
-                  (and body-start
-                       (< body-start (point-max))
-                       (get-text-property
-                        body-start 'agent-shell-ui-state)))
-                 (block-id
-                  (if (string-match "-\\([^-]+\\)$" qualified-id)
-                      (match-string 1 qualified-id)
-                    qualified-id))
-                 (block-type
-                  (emacsvox-agent-shell--classify-block
-                   block-id qualified-id state body-start)))
-            (when content
-              (let ((trimmed (string-trim content)))
-                (when (not (string-empty-p trimmed))
-                  (when (eq block-type 'agent-message)
-                    (push trimmed answer-bodies))
-                  (push (cons trimmed block-type) blocks))))))
-        (let ((answer
-               (when answer-bodies
-                 (string-join (nreverse answer-bodies) "\n"))))
-          (emacsvox-agent-shell--speak-rendered-blocks (nreverse blocks) answer)
-          (emacsvox-agent-shell--clear-section-markers
-           emacsvox-agent-shell--pending-section-markers)
-          (when emacsvox-agent-shell--pending-bodies
-            (clrhash emacsvox-agent-shell--pending-bodies))
-          (setq emacsvox-agent-shell--pending-section-markers nil
-                emacsvox-agent-shell--pending-speech-qualified-ids nil
-                emacsvox-agent-shell--pending-speech-timer nil)
+      (let (blocks answer-bodies sources outside)
+        (unwind-protect
+            (dolist (id qualified-ids)
+              (let* ((pair (and (hash-table-p emacsvox-agent-shell--pending-section-markers)
+                                (gethash id emacsvox-agent-shell--pending-section-markers)))
+                     (block (emacsvox-agent-shell--pending-block id pair)))
+                (when block
+                  (when (and pair (buffer-narrowed-p)
+                             (or (< (car pair) (point-min)) (> (cdr pair) (point-max))))
+                    (setq outside t))
+                  (when (eq (cdr block) 'agent-message)
+                    (push (emacsvox-agent-shell--answer-source (car pair) (car block))
+                          sources)
+                    (push (car block) answer-bodies))
+                  (push block blocks))))
+          (emacsvox-agent-shell--cancel-pending-speech))
+        (let ((answer (and answer-bodies (string-join (nreverse answer-bodies) "\n"))))
+          (when answer
+            (setq emacsvox-agent-shell--answer-sources (cons answer (nreverse sources))))
+          (unless outside
+            (emacsvox-agent-shell--speak-rendered-blocks (nreverse blocks) answer))
           answer)))))
 
 (defun emacsvox-agent-shell--execute-delayed-speech (buffer qualified-ids)
@@ -1110,7 +1210,7 @@ Returns one of: \\='agent-message, \\='user-message, \\='thought,
     (let ((clean
            (replace-regexp-in-string
             "[[:space:]\n\r]+" " "
-            (string-trim (substring-no-properties text)))))
+            (string-trim (emacsvox-agent-shell--event-text text)))))
       (if (> (length clean) 120)
           (concat (substring clean 0 117) "...")
         clean))))
@@ -1171,13 +1271,13 @@ Returns one of: \\='agent-message, \\='user-message, \\='thought,
 (defun emacsvox-agent-shell--tool-content-block-text (block)
   "Extract speakable text from ACP tool content BLOCK."
   (cond
-   ((stringp block) (substring-no-properties block))
+   ((stringp block) (emacsvox-agent-shell--event-text block))
    ((consp block)
     (let ((text (or (map-elt block :text) (map-elt block 'text)))
           (content (or (map-elt block :content) (map-elt block 'content))))
       (cond
-       ((stringp text) (substring-no-properties text))
-       ((stringp content) (substring-no-properties content))
+       ((stringp text) (emacsvox-agent-shell--event-text text))
+       ((stringp content) (emacsvox-agent-shell--event-text content))
        ((consp content)
         (emacsvox-agent-shell--tool-content-block-text content)))))
    (t nil)))
@@ -1324,7 +1424,7 @@ Return nil when the configured verbosity requests status cues only."
                      start 'agent-shell-ui-state nil (point-max)))))
     (setf (plist-get emacsvox-agent-shell--rendering-tool-update :output)
           (emacsvox-agent-shell--remove-visual-chrome-for-speech
-           (buffer-substring start end)))))
+           (emacsvox-agent-shell--activity-text start end state)))))
 
 (defun emacsvox-agent-shell--on-notification-around (original &rest arguments)
   "Join public tool status with the output rendered by ORIGINAL.

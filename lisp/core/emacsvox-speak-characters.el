@@ -147,10 +147,14 @@ Speech flushes as you type."
                       ((and (eq last-command-event ?\n) emacsvox--newline-echo-count)
                        (prog1 emacsvox--newline-echo-count
                          (setq emacsvox--newline-echo-count 0)))
-                      ;; Org passes its count straight through.  Electric
-                      ;; keys can also delegate interactively while leaving
-                      ;; their own name in `this-command'.
-                      ((or (memq this-command '(self-insert-command org-self-insert-command))
+                      ;; Some electric keys pass the count straight through.
+                      ;; Others delegate interactively under their own name.
+                      ((or (memq this-command
+                                 '(self-insert-command comint-magic-space
+                                   org-self-insert-command texinfo-insert-quote
+                                   haskell-indentation-common-electric-command
+                                   haskell-interactive-mode-space
+                                   yaml-electric-bar-and-angle yaml-electric-dash-and-dot))
                            (eq (bound-and-true-p ems--interactive-fn-name)
                                'self-insert-command))
                        (prefix-numeric-value current-prefix-arg))
@@ -321,7 +325,7 @@ A string NAME describes a mode-specific insertion such as a quote pair."
     (emacsvox--delayed-phonetic-cancel)
     (pcase-let
         ((`(,buffer ,window ,position ,tick ,events ,keys ,submission
-                    ,process ,char ,context ,review-valid-p)
+                    ,process ,char ,context ,review-valid-p ,marked)
           request))
       (when (and emacsvox-delayed-phonetic-mode
                  (not (input-pending-p))
@@ -345,7 +349,7 @@ A string NAME describes a mode-specific insertion such as a quote pair."
                             (not (stringp (get-char-property position 'display))))))
             (let ((emacsvox-aural-submission-context context)
                   (emacsvox-speak--redact-character
-                   (and (not review-valid-p) (emacsvox-aural--marked-at-p position)))
+                   (or marked (and (not review-valid-p) (emacsvox-aural--marked-at-p position))))
                   (emacsvox-aural-submission-occasion 'navigation))
               (tts-speak
                (emacsvox-speak--character-text (emacsvox-get-phonetic-string char))))))))))
@@ -369,7 +373,7 @@ point and the selected window.  It runs in the captured source buffer."
                 (buffer-chars-modified-tick) num-nonmacro-input-events num-input-keys
                 emacsvox-aural--submission-sequence tts-speaker-process char
                 (emacsvox-aural-capture-context nil 'navigation)
-                review-valid-p))
+                review-valid-p (and emacsvox-speak--redact-character t)))
     (setq emacsvox--delayed-phonetic-timer
           (run-with-idle-timer
            emacsvox-delayed-phonetic-delay nil

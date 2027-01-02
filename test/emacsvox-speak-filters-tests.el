@@ -244,5 +244,67 @@
               (set-buffer-modified-p nil)
               (kill-buffer))))))))
 
+(ert-deftest emacsvox-speak-filters-skip-stale-settings ()
+  "Leave a stale editor and its file alone, even with matching timestamps."
+  (ert-with-temp-directory directory
+    (let* ((file (expand-file-name "filters" directory))
+           (other (expand-file-name "replacement" directory))
+           (initial "Saved\n")
+           (make-backup-files nil))
+      (dolist (change '(edit replace delete during-save))
+        (with-temp-file file (insert initial))
+        (let ((editor (find-file-noselect file)) generated)
+          (unwind-protect
+              (with-current-buffer editor
+                (goto-char 3)
+                (narrow-to-region 2 5)
+                (let ((time (visited-file-modtime))
+                      (undo buffer-undo-list))
+                  (pcase change
+                    ('edit
+                     (with-temp-file file (insert "saved\n"))
+                     (set-file-times file time))
+                    ('replace
+                     (with-temp-file other (insert initial))
+                     (set-file-times other time)
+                     (rename-file other file t))
+                    ('delete (delete-file file)))
+                  (should
+                   (eq 'file-changed
+                       (emacsvox--save-generated-settings
+                        file
+                        (lambda ()
+                          (setq generated t)
+                          (when (eq change 'during-save)
+                            (with-temp-file file (insert "Newer\n")))
+                          (insert "Generated\n")))))
+                  (should (eq generated (eq change 'during-save)))
+                  (should (eq undo buffer-undo-list))
+                  (should (equal (list (point-min) (point) (point-max)) '(2 3 5)))
+                  (should-not (buffer-modified-p))
+                  (widen)
+                  (should (equal initial (buffer-string)))
+                  (should (equal (when (file-exists-p file)
+                                   (with-temp-buffer (insert-file-contents file) (buffer-string)))
+                                 (pcase change
+                                   ('edit "saved\n")
+                                   ('replace initial)
+                                   ('during-save "Newer\n"))))))
+            (when (buffer-live-p editor)
+              (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))))
+
+(ert-deftest emacsvox-speak-filters-discard-failed-output ()
+  "A failed generator leaves no partial settings or extra file buffer."
+  (ert-with-temp-directory directory
+    (let ((file (expand-file-name "filters" directory)))
+      (with-temp-file file (insert "Original\n"))
+      (should-error
+       (emacsvox--save-generated-settings
+        file (lambda () (insert "Partial") (error "Incomplete"))))
+      (should-not (find-buffer-visiting file))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (should (equal "Original\n" (buffer-string)))))))
+
 (provide 'emacsvox-speak-filters-tests)
 ;;; emacsvox-speak-filters-tests.el ends here

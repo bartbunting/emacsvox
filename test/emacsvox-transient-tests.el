@@ -48,8 +48,8 @@
                             emacsvox--advice-transient-toggle-debug-after)
     (transient-set-level :after
                          emacsvox--advice-transient-set-level-after)
-    (transient-copy-menu-text :after
-                              emacsvox--advice-transient-copy-menu-text-after)
+    (transient-copy-menu-text :around
+                              emacsvox--advice-transient-copy-menu-text-around)
     (transient-scroll-up :after
                          emacsvox--advice-transient-scroll-up-after)
     (transient-scroll-down :after
@@ -63,6 +63,7 @@
     (transient--stack-pop :around emacsvox--advice-transient--stack-pop-around)
     (transient--show-hint :around emacsvox--advice-transient--show-hint-around)
     (transient--invalid :around emacsvox--advice-transient--invalid-around)
+    (transient--do-suspend :around emacsvox--advice-transient--do-suspend-around)
     (transient-suspend :around
                        emacsvox--advice-transient-suspend-around)
     (transient-backward-button
@@ -362,11 +363,14 @@
 (ert-deftest emacsvox-transient-copy-menu-text-is-presented ()
   "Copying menu text reports completion through one native transaction."
   (let ((ems--interactive-fn-name 'transient-copy-menu-text)
-        submissions)
+        (kill-ring nil) (kill-ring-yank-pointer nil)
+        (interprogram-cut-function nil) (interprogram-paste-function nil)
+        (kill-transform-function nil) submissions)
     (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (content &rest arguments)
                  (push (cons content arguments) submissions))))
-      (emacsvox--advice-transient-copy-menu-text-after))
+      (emacsvox--advice-transient-copy-menu-text-around
+       (lambda () (kill-new "Options"))))
     (should (equal (caar submissions) "Transient menu copied"))
     (should
      (equal
@@ -536,6 +540,8 @@
   "Interactive suspension builds the browse buffer after one original call."
   (let ((buffer-name "*Transient-Emacsvox*")
         (emacsvox-transient-cache "Transient choices")
+        (transient--exitp 'suspend)
+        (transient--stack '((ignore)))
         (ems--interactive-fn-name 'transient-suspend)
         (calls 0)
         submissions)
@@ -933,6 +939,12 @@
                                        :description "origin/master")))
     (should (equal (emacsvox-transient--choice-text switch)
                    "Dry run, off. minus n."))
+    (let ((rendered (concat " -n " (propertize "Dry" 'secret t) " run (--dry-run)")))
+      (dolist (value '(nil "--dry-run"))
+        (oset switch value value)
+        (let ((spoken (emacsvox-transient--choice-text switch nil rendered)))
+          (should (equal spoken (if value "Dry run, on. minus n." "Dry run, off. minus n.")))
+          (should-not (string-search "Dry" (emacsvox-aural--feedback-copy spoken))))))
     (oset switch value "--dry-run")
     (should (equal (emacsvox-transient--choice-text switch)
                    "Dry run, on. minus n."))
@@ -1667,6 +1679,302 @@
      (eq
       (voice-setup-get-voice-for-face (car entry))
       (cadr entry)))))
+
+(ert-deftest emacsvox-transient-common-commands-report-once-from-menu ()
+  "Use each active command's cue, including when Transient wraps it."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--feedback-menu)
+      (let ((transient-show-menu t)
+            (transient-show-common-commands nil)
+            (transient-history nil) (transient-values nil)
+            (transient-save-history nil)
+            (emacsvox-transient-verbose-descriptions nil)
+            cues spoken)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest args)
+                     (dolist (action (plist-get args :compatibility-actions))
+                       (push (emacsvox-aural-compatibility-action-value action) cues))))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push text spoken))))
+          (unwind-protect
+              (progn
+                (execute-kbd-macro (kbd "<f8>"))
+                (dolist (entry '(("C-x t" on) ("C-x t" off) ("C-x a" on) ("C-x a" off)))
+                  (setq cues nil)
+                  (execute-kbd-macro (kbd (car entry)))
+                  (should (equal cues (cdr entry))))
+                (oset transient--prefix history '(nil ("--dry-run")))
+                (oset transient--prefix history-pos 0)
+                (setq spoken nil)
+                (execute-kbd-macro (kbd "C-M-p"))
+                (should (equal (oref transient--prefix value) '("--dry-run")))
+                (should (equal spoken '("--dry-run")))
+                (execute-kbd-macro (kbd "C-M-n"))
+                (should (equal spoken '("No arguments" "--dry-run")))
+                (setq spoken nil cues nil)
+                (transient-toggle-common)
+                (should-not cues)
+                (should-not spoken))
+            (when transient--prefix (execute-kbd-macro (kbd "C-q")))))))))
+
+(defun emacsvox-test--transient-apply-preset ()
+  "Set the menu to a dry run."
+  (interactive)
+  (transient-prefix-set '("--dry-run")))
+
+(transient-define-prefix emacsvox-test--preset-menu ()
+  "Choose a preset."
+  ["Options" ("-n" "Dry run" "--dry-run")]
+  ["Presets" ("p" "Preview" emacsvox-test--transient-apply-preset :transient t)])
+
+(ert-deftest emacsvox-transient-show-and-preset-use-real-commands ()
+  "Show repeats the menu and a preset reports its value under its own name."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--preset-menu)
+      (let ((transient-show-menu t)
+            (transient-history nil) (transient-values nil) (transient-save-history nil))
+        (unwind-protect
+            (progn
+              (execute-kbd-macro (kbd "<f8>"))
+              (let ((show (emacsvox-test--command-output
+                           (lambda () (interactive) (execute-kbd-macro (kbd "C-t")))))
+                    (preset (emacsvox-test--command-output
+                             (lambda () (interactive) (execute-kbd-macro (kbd "p"))))))
+                (should (string-search "Choose a preset" (car show)))
+                (should (equal (transient-get-value) '("--dry-run")))
+                (should (string-search "dry-run" (car preset)))
+                (should (string-search "emacsvox-test--transient-apply-preset"
+                                       (prin1-to-string (cadr preset))))))
+          (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
+
+(ert-deftest emacsvox-transient-menu-copy-checks-filter-result ()
+  "Report a real copy or a refusal without importing a clipboard entry."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--feedback-menu)
+      (let* ((transient-show-menu t)
+             (transient-history nil) (transient-values nil) (transient-save-history nil)
+             (transient-map (copy-keymap transient-map))
+             (kill-ring '("Existing")) (kill-ring-yank-pointer kill-ring)
+             (kill-transform-function (lambda (_) nil))
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (copy (lambda () (interactive) (execute-kbd-macro (kbd "<f11>")))))
+        (keymap-set transient-map "<f11>" #'transient-copy-menu-text)
+        (unwind-protect
+            (progn
+              (execute-kbd-macro (kbd "<f8>"))
+              (let ((wire (car (emacsvox-test--isolated-copy-output copy))))
+                (should (equal kill-ring '("Existing")))
+                (should (string-search "Nothing copied" wire))
+                (should-not (string-search "/yank-object." wire)))
+              (setq kill-transform-function nil)
+              (let ((wire (car (emacsvox-test--isolated-copy-output copy))))
+                (should (string-search "Dry run" (car kill-ring)))
+                (should (string-search "Transient menu copied" wire))
+                (should (string-search "/yank-object." wire))))
+          (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
+
+(ert-deftest emacsvox-transient-suspend-browses-current-menu-and-returns ()
+  "Control Z snapshots this menu even before the display delay expires."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--feedback-menu)
+      (insert "Draft")
+      (let ((origin (current-buffer)) (window (selected-window))
+            (transient-history nil) (transient-values nil) (transient-save-history nil)
+            (transient--stack nil) (transient-show-menu t)
+            (emacsvox-transient--announced-prefix nil)
+            (emacsvox-transient-cache "Earlier menu"))
+        (unwind-protect
+            (dolist (delay '(t 120))
+              (setq transient-show-menu delay emacsvox-transient-cache "Earlier menu")
+              (execute-kbd-macro (kbd "<f8>"))
+              (should (eq (window-live-p transient--window) (eq delay t)))
+              (should (eq (key-binding (kbd "C-z")) 'transient-suspend))
+              (let ((wire (car (emacsvox-test--command-output
+                                (lambda () (interactive) (execute-kbd-macro (kbd "C-z")))))))
+                (should (eq major-mode 'emacsvox-transient-mode))
+                (should (string-search "/close-object." wire))
+                (should-not (string-search "/open-object." wire)))
+              (should-not transient--prefix)
+              (should transient--stack)
+              (should (string-search "Dry run" (buffer-string)))
+              (should-not (string-search "Earlier menu" (buffer-string)))
+              (should-not (text-property-not-all (point-min) (point-max) 'button-data nil))
+              (should-not (next-button (point-min) t))
+              (should (eq (key-binding "r") 'transient-resume))
+              (execute-kbd-macro "r")
+              (should (eq (current-buffer) origin))
+              (should (eq (selected-window) window))
+              (should (eq (oref transient--prefix command) 'emacsvox-test--feedback-menu))
+              (execute-kbd-macro (kbd "C-q"))
+              (should (equal (buffer-string) "Draft"))
+              (should (= (point) (point-max))))
+          (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
+
+(ert-deftest emacsvox-transient-resume-keeps-selected-command ()
+  "Return to the same command from suspension and the Help overview."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map (make-sparse-keymap))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--navigation-menu)
+      (let ((origin (current-buffer)) (transient-show-menu t)
+            (transient-history nil) (transient-values nil) (transient-save-history nil)
+            (emacsvox-transient-verbose-descriptions nil)
+            (emacsvox-transient-navigation-style 'section-wrap))
+        (unwind-protect
+            (dolist (keys '(("C-z" "r") ("? ?" "q")))
+              (execute-kbd-macro (kbd "<f8> <down> <down>"))
+              (should (eq (key-binding (kbd "C-z")) 'transient-suspend))
+              (execute-kbd-macro (kbd (car keys)))
+              (should (eq major-mode 'emacsvox-transient-mode))
+              (let ((wire (car (emacsvox-test--command-output
+                                (lambda () (interactive) (execute-kbd-macro (cadr keys)))))))
+                (should (eq (current-buffer) origin))
+                (should (window-live-p transient--window))
+                (with-selected-window transient--window
+                  (should (button-at (point)))
+                  (should (string-search "Second action" (button-label (button-at (point))))))
+                (should (string-search "Second action" wire)))
+              (execute-kbd-macro (kbd "C-q")))
+          (when transient--prefix (execute-kbd-macro (kbd "C-q"))))))))
+
+(ert-deftest emacsvox-transient-preset-protects-compound-values ()
+  "Read visible arguments live, withhold masked fields and retain public neighbours."
+  (require 'emacsvox-test-speech)
+  (let ((marked (propertize "Peach" 'secret t))
+        (masked (propertize "Quince" 'emacsvox-aural--password-source 'concealed-text))
+        (muted (propertize "Mango" 'personality 'inaudible))
+        (voice-lock-mode t))
+    (dolist (value (list (list "Pears" (cons "spice" marked) (vector masked) (list muted))
+                         (list "Pears" (vector marked) (cons "fruit" masked))
+                         (cons "Pears" marked)))
+      (let ((out (emacsvox-test--command-output
+                  (lambda () (interactive)
+                    (let ((ems--interactive-fn-name 'sample-preset))
+                      (emacsvox--advice-transient-prefix-set-after value))))))
+        (emacsvox-test--check-live-only out "Peach")
+        (should (string-search "Pears" (car out)))
+        (should (string-search "Pears" (nth 2 out)))
+        (should-not (string-search "Quince" (prin1-to-string out)))
+        (should-not (string-search "Mango" (car out)))))))
+
+(ert-deftest emacsvox-transient-review-tracks-marks-on-unchanged-words ()
+  "Apply current marks, masks and mutes when reviewing the same item."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((description (copy-sequence "Yacht Pears"))
+             (item (transient-suffix :key "x" :description description :command #'ignore))
+             (transient--window (selected-window))
+             (transient--prefix (transient-prefix :command #'ignore))
+             (emacsvox-transient-verbose-descriptions nil)
+             (voice-lock-mode t)
+             (review (lambda () (emacsvox-test--command-output
+                                 #'emacsvox-transient--review-word))))
+        (insert-text-button "x Yacht Pears" 'button-data item)
+        (goto-char (point-min))
+        (should (string-search "Yacht" (nth 2 (funcall review))))
+        (put-text-property 0 5 'secret t description)
+        (emacsvox-test--check-live-only (funcall review) "Yacht")
+        (put-text-property 0 5 'emacsvox-aural--password-source 'concealed-text description)
+        (should-not (string-search "Yacht" (prin1-to-string (funcall review))))
+        (set-text-properties 0 5 '(personality inaudible) description)
+        (should-not (string-search "Yacht" (car (funcall review))))
+        (let ((voice-lock-mode nil))
+          (should (string-search "Yacht" (car (funcall review)))))
+        (set-text-properties 0 5 '(invisible t) description)
+        (should (string-search "Pears" (car (funcall review))))))))
+
+(ert-deftest emacsvox-transient-review-protects-rendered-menu-words ()
+  "Read the displayed label with its own marks during navigation and review."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((item (transient-suffix :key "x" :description "Yacht Pears" :command #'ignore))
+             (transient--window (selected-window))
+             (transient--prefix (transient-prefix :command #'ignore))
+             (emacsvox-transient-verbose-descriptions nil)
+             (voice-lock-mode t))
+        (insert-text-button "x Yacht Pears" 'button-data item)
+        (goto-char (point-min))
+        (let ((mark (make-overlay 3 8)))
+          (overlay-put mark 'secret t)
+          (dolist (command (list (lambda () (interactive) (emacsvox-transient--speak-button))
+                                 #'emacsvox-transient--repeat-item
+                                 #'emacsvox-transient--review-word))
+            (emacsvox-test--check-live-only (emacsvox-test--command-output command) "Yacht"))
+          (overlay-put mark 'personality 'inaudible)
+          (let ((wire (car (emacsvox-test--command-output #'emacsvox-transient--repeat-item))))
+            (should (string-search "Pears" wire))
+            (should-not (string-search "Yacht" wire)))
+          (delete-overlay mark))
+        (put-text-property 3 8 'emacsvox-aural--password-source 'concealed-text)
+        (let ((out (emacsvox-test--command-output #'emacsvox-transient--repeat-item)))
+          (should (string-search "Pears" (car out)))
+          (should-not (string-search "Yacht" (prin1-to-string out))))))))
+
+(ert-deftest emacsvox-transient-review-letters-protect-delayed-phonetics ()
+  "Carry a reviewed letter's recording policy into its phonetic name."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((description (propertize "Y%" 'secret t))
+             (item (transient-suffix :key "x" :description description :command #'ignore))
+             (transient--window (selected-window))
+             (transient--prefix (transient-prefix :command #'ignore))
+             (emacsvox-transient-verbose-descriptions nil)
+             (emacsvox-delayed-phonetic-mode t)
+             (emacsvox--delayed-phonetic-request nil)
+             (emacsvox--delayed-phonetic-timer nil)
+             (voice-lock-mode t)
+             (read-letter
+              (lambda () (interactive)
+                (emacsvox-transient--review-character)
+                (when emacsvox--delayed-phonetic-request
+                  (cl-letf (((symbol-function 'input-pending-p) #'ignore))
+                    (emacsvox--delayed-phonetic-announce emacsvox--delayed-phonetic-request))))))
+        (insert-text-button "x Y%" 'button-data item)
+        (goto-char (point-min))
+        (unwind-protect
+            (progn
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output read-letter) "Yankee")
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'emacsvox-transient--review-next-character)
+               "percent")
+              (put-text-property 0 2 'personality 'inaudible description)
+              (emacsvox-transient--repeat-item)
+              (should-not (string-search "Yankee" (car (emacsvox-test--command-output read-letter))))
+              (should-not
+               (string-search "percent"
+                              (car (emacsvox-test--command-output
+                                    #'emacsvox-transient--review-next-character)))))
+          (emacsvox--delayed-phonetic-cancel))))))
 
 (provide 'emacsvox-transient-tests)
 ;;; emacsvox-transient-tests.el ends here

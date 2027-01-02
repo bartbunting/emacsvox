@@ -619,9 +619,14 @@ When on a close delimiter, speak matching delimiter after a small delay. "
   (unless (and (derived-mode-p 'agent-shell-mode) (= (point) (point-max)))
     (tts-notify (emacsvox-get-current-percentage-verbosely))))
 
+(advice-add 'indent-for-tab-command :around #'emacsvox--advice-indent-for-tab-command-around
+            '((name . emacsvox)))
+(advice-add 'indent-region :around #'emacsvox--advice-indent-region-around
+            '((name . emacsvox)))
+
 (emacsvox-advice--define-interactive-after-advice
-    (tab-to-tab-stop indent-for-tab-command reindent-then-newline-and-indent
-     indent-sexp indent-pp-sexp indent-region indent-relative)
+    (tab-to-tab-stop reindent-then-newline-and-indent
+     indent-sexp indent-pp-sexp indent-relative)
     "Speak the current column after indenting."
   (emacsvox-icon 'fill-object)
   (emacsvox-speak-current-column))
@@ -632,22 +637,24 @@ When on a close delimiter, speak matching delimiter after a small delay. "
   (let ((emacsvox-aural-submission-occasion 'navigation))
     (emacsvox-speak-sentence)))
 
+(defvar emacsvox--inhibit-sexp-feedback nil
+  "Non-nil when the enclosing command will read the destination itself.")
+
 (defun emacsvox--sexp-movement-around (target original arguments)
   "Call ORIGINAL with ARGUMENTS and speak the movement made by TARGET."
-  (if (ems-interactive-p target)
-      (let ((start (point))
-            (end (line-end-position))
-            (emacsvox-show-point t)
-            result)
-        (setq result (apply original arguments))
-        (let ((emacsvox-aural-submission-occasion 'navigation))
-          (if (>= end (point))
-              (let ((emacsvox-speak--passage-icon 'large-movement))
-                (emacsvox-speak-region start (point)))
-            (emacsvox-icon 'large-movement)
-            (emacsvox-speak-line)))
-        result)
-    (apply original arguments)))
+  (if (or emacsvox--inhibit-sexp-feedback (not (ems-interactive-p target)))
+      (apply original arguments)
+    (let ((buffer (current-buffer)) (start (point))
+          (beg (line-beginning-position)) (end (line-end-position))
+          (emacsvox-show-point t))
+      (prog1 (apply original arguments)
+        (cond
+         ((or (not (eq buffer (current-buffer))) (not (<= beg (point) end)))
+          (emacsvox--present-code-line 'core 'large-movement))
+         ((/= start (point))
+          (let ((emacsvox-aural-submission-occasion 'navigation)
+                (emacsvox-speak--passage-icon 'large-movement))
+            (emacsvox-speak-region start (point)))))))))
 
 (defmacro emacsvox-advice--define-sexp-movement-advice (targets)
   "Define native around advice for each movement command in TARGETS."
@@ -685,14 +692,30 @@ When on a close delimiter, speak matching delimiter after a small delay. "
     (emacsvox-icon 'large-movement)
     (emacsvox-speak-line)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (forward-page backward-page)
-    "Speak the page after moving."
-  (let ((emacsvox-aural-submission-occasion 'navigation)
-        (emacsvox-speak--passage-icon 'scroll))
-    (emacsvox-speak-page)))
+(defun emacsvox--advice-page-around (original &rest args)
+  "Read the page reached by ORIGINAL with ARGS, or report the end."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(forward-page backward-page))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let ((start (point)))
+        (prog1 (apply original args)
+          (unless (= start (point))
+            (let ((emacsvox-aural-submission-occasion 'navigation)
+                  (emacsvox-speak--passage-icon 'scroll))
+              (if (eobp)
+                  (emacsvox-aural--submit-passage
+                   (emacsvox-get-current-percentage-verbosely) 'scroll)
+                (emacsvox-speak-page)))))))))
+
+(dolist (command '(forward-page backward-page))
+  (advice-add command :around #'emacsvox--advice-page-around '((name . emacsvox))))
 
 (require 'emacsvox-advice-windows)
+
+(dolist (command '(scroll-left scroll-right))
+  (advice-add command :around #'emacsvox--advice-scroll-horizontal-around
+              '((name . emacsvox))))
 
 (dolist (command '(scroll-other-window scroll-other-window-up scroll-other-window-down))
   (advice-add command :around #'emacsvox--advice-scroll-other-window-around
@@ -705,10 +728,14 @@ When on a close delimiter, speak matching delimiter after a small delay. "
   (let ((emacsvox-aural-submission-module
          (or emacsvox-aural-submission-module emacsvox-aural-module 'core)))
     (emacsvox--speak-scrolled-window)
-    (tts-notify
-     (propertize
-      (concat (emacsvox-speak--position-percentage) " ")
-      'personality 'voice-smoothen))))
+    ;; On a shared speaker the second stop would discard the page.
+    (let ((tts-stop-immediately
+           (and tts-stop-immediately
+                (not (eq tts-speaker-process (tts-notify-process))))))
+      (tts-notify
+       (propertize
+        (concat (emacsvox-speak--position-percentage) " ")
+        'personality 'voice-smoothen)))))
 
 ;;;  Advise modify case commands to speak
 
@@ -862,6 +889,12 @@ When on a close delimiter, speak matching delimiter after a small delay. "
       (emacsvox-advice-completion--minibuffer-candidate)))
 
 (require 'emacsvox-advice-messages)
+
+(advice-add 'shell-command :around #'emacsvox--advice-shell-command-around
+            '((name . emacsvox)))
+
+(advice-add 'map-y-or-n-p :around #'emacsvox--advice-map-y-or-n-p-around
+            '((name . emacsvox)))
 
 (advice-add
  'momentary-string-display :around
@@ -1057,7 +1090,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 ;;;  Advice centering and filling commands:
 
 (advice-add
- 'center-line :after #'emacsvox--advice-center-line-after
+ 'center-line :around #'emacsvox--advice-center-line-around
  '((name . emacsvox)))
 
 (advice-add
@@ -1065,14 +1098,16 @@ When on a close delimiter, speak matching delimiter after a small delay. "
  '((name . emacsvox)))
 
 (advice-add
- 'center-paragraph :after #'emacsvox--advice-center-paragraph-after
+ 'center-paragraph :around #'emacsvox--advice-center-paragraph-around
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (fill-paragraph lisp-fill-paragraph)
-    "Announce completion of interactive paragraph filling."
-  (emacsvox-icon 'fill-object)
-  (message "Filled current paragraph"))
+(advice-add
+ 'fill-paragraph :around #'emacsvox--advice-fill-paragraph-around
+ '((name . emacsvox)))
+
+(advice-add
+ 'lisp-fill-paragraph :around #'emacsvox--advice-lisp-fill-paragraph-around
+ '((name . emacsvox)))
 
 (advice-add
  'fill-region :around #'emacsvox--advice-fill-region-around
@@ -1350,39 +1385,38 @@ Pass ARGUMENTS through to the composer."
   (advice-add command :around #'emacsvox--advice-kill-buffer-around
               '((name . emacsvox))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (quit-window)
-    "Announce the destination after quitting a window."
-  (emacsvox-speak--destination 'close-object 'all))
+;; Let list modes claim their own interactive quit first.
+(advice-add 'quit-window :around #'emacsvox--advice-quit-window-around
+            '((name . emacsvox) (depth . 10)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (delete-windows-on delete-other-frames delete-completion-window)
-    "Announce a change to the window configuration."
-  (emacsvox-speak--destination 'window-resize))
+(dolist (command '(delete-frame delete-other-frames))
+  (advice-add command :around #'emacsvox--advice-delete-frame-around
+              '((name . emacsvox))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (split-window-below split-window-right)
-    "Announce the selected view after splitting the window."
-  (emacsvox-speak--window-destination 'window-resize t))
+(dolist (command '(delete-windows-on quit-windows-on delete-completion-window))
+  (advice-add command :around #'emacsvox--advice-delete-windows-on-around
+              '((name . emacsvox))))
+
+(dolist (command emacsvox--window-split-commands)
+  (advice-add command :around #'emacsvox--advice-split-window-around
+              '((name . emacsvox))))
+
+(advice-add 'window-swap-states :around #'emacsvox--advice-swap-windows-around
+            '((name . emacsvox)))
 
 ;; Advice on `other-window-backward' waits for its definition on Emacs 30.
-(emacsvox-advice--define-interactive-after-advice
-    (other-window other-window-backward next-window-any-frame
-                  previous-window-any-frame switch-to-buffer-other-window)
-    "Announce the selected window before its buffer status."
-  (emacsvox-speak--window-destination 'select-object))
+(dolist (target emacsvox--window-selection-commands)
+  (advice-add target :around #'emacsvox--advice-other-window-around
+              '((name . emacsvox))))
+
+(dolist (target emacsvox--buffer-selection-commands)
+  (advice-add target :around #'emacsvox--advice-select-buffer-around
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
     (find-file-other-window)
     "Identify the window selected for the file."
   (emacsvox-speak--window-destination 'open-object))
-
-(emacsvox-advice--define-interactive-after-advice
-    (other-frame switch-to-prev-buffer switch-to-next-buffer
-                 switch-to-buffer bury-buffer next-buffer previous-buffer
-                 switch-to-buffer-other-frame)
-    "Announce a change of selected buffer or frame."
-  (emacsvox-speak--destination 'select-object))
 
 (advice-add
  'pop-to-buffer :after #'emacsvox--advice-pop-to-buffer-after
@@ -1397,12 +1431,12 @@ Pass ARGUMENTS through to the composer."
  '((name . emacsvox)))
 
 (advice-add
- 'make-frame-command :after #'emacsvox--advice-make-frame-command-after
+ 'make-frame-command :around #'emacsvox--advice-make-frame-command-around
  '((name . emacsvox)))
 
-(advice-add
- 'move-to-window-line :after #'emacsvox--advice-move-to-window-line-after
- '((name . emacsvox)))
+(dolist (target '(move-to-window-line move-to-window-line-top-bottom))
+  (advice-add target :around #'emacsvox--advice-move-to-window-line-around
+              '((name . emacsvox))))
 
 (advice-add
  'rename-buffer :after #'emacsvox--advice-rename-buffer-after
@@ -1446,24 +1480,22 @@ Pass ARGUMENTS through to the composer."
 (require 'emacsvox-advice-help)
 
 (advice-add
- 'help-do-xref :after #'emacsvox--advice-help-do-xref-after
+ 'help-do-xref :around #'emacsvox--help-xref
  '((name . emacsvox)))
 
 (advice-add
  'help-xref-go-back :after
- #'emacsvox--advice-help-xref-go-back-after
+ #'emacsvox--help-history-after
  '((name . emacsvox)))
 
 (advice-add
  'help-xref-go-forward :after
- #'emacsvox--advice-help-xref-go-forward-after
+ #'emacsvox--help-history-after
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (help-view-source)
-    "Announce viewing source from Help."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'open-object))
+(dolist (target '(help-view-source help-find-source))
+  (advice-add target :filter-return (apply-partially #'emacsvox--help-source target)
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
     (help-customize)
@@ -1508,22 +1540,16 @@ Pass ARGUMENTS through to the composer."
             '((name . emacsvox)))
 (add-hook 'help-fns-describe-variable-functions #'emacsvox--protect-variable-help-title)
 
-(emacsvox-advice--define-interactive-after-advice
-    (describe-function describe-variable describe-symbol
-     describe-face describe-font
-     describe-syntax
-     describe-package
-     describe-char-after describe-character-set
-     describe-chars-in-region
-     describe-coding-system describe-current-coding-system
-     describe-current-display-table describe-fontset
-     describe-help-keys describe-input-method
-     describe-language-environment
-     describe-minor-mode describe-minor-mode-from-indicator
-     describe-minor-mode-from-symbol
-     describe-personal-keybindings describe-theme)
-    "Speak help produced by an interactive description command."
-  (emacsvox-speak-help))
+(dolist (target '(describe-function describe-command describe-variable describe-symbol
+                  describe-face describe-font describe-syntax describe-package
+                  describe-char-after describe-character-set describe-chars-in-region
+                  describe-coding-system describe-current-coding-system
+                  describe-current-display-table describe-fontset
+                  describe-help-keys describe-input-method describe-language-environment
+                  describe-minor-mode describe-minor-mode-from-indicator
+                  describe-minor-mode-from-symbol describe-personal-keybindings describe-theme))
+  (advice-add target :around (apply-partially #'emacsvox--help-description target)
+              '((name . emacsvox))))
 
 (emacsvox-advice--define-interactive-after-advice
     (help-with-tutorial)
@@ -1761,11 +1787,6 @@ can prevent COMMAND from exposing the whole buffer."
  '((name . emacsvox)))
 
 (advice-add
- 'split-window-vertically :after
- #'emacsvox--advice-split-window-vertically-after
- '((name . emacsvox)))
-
-(advice-add
  'delete-window :around #'emacsvox--advice-delete-window-around
  '((name . emacsvox)))
 
@@ -1774,11 +1795,6 @@ can prevent COMMAND from exposing the whole buffer."
     "Announce the current window dimensions."
   (message "Current window has %s lines and %s columns"
            (window-height) (window-width)))
-
-(advice-add
- 'split-window-horizontally :after
- #'emacsvox--advice-split-window-horizontally-after
- '((name . emacsvox)))
 
 (dolist (command '(transpose-chars transpose-lines transpose-words transpose-sexps))
   (advice-add command :around #'emacsvox--advice-transpose-around
@@ -1805,11 +1821,10 @@ can prevent COMMAND from exposing the whole buffer."
 (emacsvox-advice--define-interactive-after-advice
     (view-emacs-news)
     "Cue and speak the mode line after displaying Emacs news."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'open-object))
 
 (advice-add
- 'help-form-show :after #'emacsvox--advice-help-form-show-after
+ 'help-form-show :around #'emacsvox--help-form
  '((name . emacsvox)))
 
 (defcustom emacsvox-speak-tooltips nil
@@ -1896,11 +1911,7 @@ can prevent COMMAND from exposing the whole buffer."
 
 ;;;  view echo area
 
-(emacsvox-advice--define-interactive-after-advice
-    (view-echo-area-messages)
-    "Cue the Messages buffer displayed in another window."
-  (emacsvox-icon 'open-object)
-  (message "Displayed messages in other window."))
+(advice-add 'view-echo-area-messages :filter-return #'emacsvox--view-messages)
 
 ;;;  selective display
 
@@ -2534,22 +2545,23 @@ the speech properties of matching text, leaving folds with the source."
  '((name . emacsvox)))
 
 ;;;  apropos and friends
-(emacsvox-advice--define-interactive-after-advice
-    (apropos apropos-char apropos-library
-     apropos-unicode apropos-user-option apropos-value apropos-variable
-     apropos-command apropos-documentation)
-    "Announce display of interactive Apropos results."
-  (emacsvox-icon 'help)
-  (message "Displayed apropos in other window."))
+(advice-add 'apropos-print :before #'emacsvox--apropos-values
+            '((name . emacsvox)))
+(advice-add 'apropos-format-plist :around #'emacsvox--apropos-plist
+            '((name . emacsvox)))
+(advice-add 'apropos-print-doc :before #'emacsvox--apropos-excerpt
+            '((name . emacsvox)))
 
-(defun emacsvox--advice-apropos-follow-after (&rest _)
-  "Speak Help displayed by interactively following an Apropos result."
-  (when (ems-interactive-p 'apropos-follow)
-    (emacsvox-icon 'select-object) (emacsvox-speak-help)))
+(dolist (target '(apropos apropos-char apropos-library apropos-unicode
+                  apropos-user-option apropos-value apropos-variable
+                  apropos-command apropos-documentation apropos-function
+                  apropos-local-variable apropos-local-value apropos-follow))
+  (advice-add target :around (apply-partially #'emacsvox--apropos-search target)
+              '((name . emacsvox))))
 
-(advice-add
- 'apropos-follow :after #'emacsvox--advice-apropos-follow-after
- '((name . emacsvox)))
+(dolist (target '(apropos-next-symbol apropos-previous-symbol))
+  (advice-add target :around (apply-partially #'emacsvox--apropos-move target)
+              '((name . emacsvox))))
 
 ;;;  toggling debug state
 
@@ -3032,11 +3044,8 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
 
 ;;; Help Navigation:
 
-(emacsvox-advice--define-interactive-after-advice
-    (help-goto-next-page help-goto-previous-page)
-    "Speak the destination after navigating between Help pages."
-  (emacsvox-icon 'scroll)
-  (emacsvox-speak-line))
+(dolist (target '(help-goto-next-page help-goto-previous-page))
+  (advice-add target :around #'emacsvox--help-page-move '((name . emacsvox))))
 
 ;;; C-x x commands
 

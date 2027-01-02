@@ -1,0 +1,403 @@
+#+title: Packages and modules in the second speech audit
+#+date: 2027-01-02
+#+startup: overview
+
+* How much is left
+
+At =6f06cb283=, 32 integration files still need command checks.
+Another 44 have specific follow-ups and 161 need listening, live
+tools or checks after upgrades. These groups describe the next
+step for each file. Work on shared speech behaviour and settings
+can affect many packages at once.
+
+Each integration appears under its main remaining check. The 237
+files include helpers and packages split across several files.
+Org alone has 15 files in its integration directory. The 178 shared
+modules follow the packages. The separate [[file:speech-audit-priorities.org::*Terminal integrations][terminal audit]] covers
+128 files, including VTerm. Together these account for all 543 Lisp
+files in this snapshot.
+
+Open a section to see its remaining checks. Each name links to the
+source. Short names omit the usual =emacsvox-= prefix and =.el=
+ending. See the [[file:speech-audit-priorities.org][current priorities]] for changes since this snapshot,
+the [[file:speech-audit-2.org][audit record]] for individual results and the [[file:speech-audit-priorities.org::*6. Final verification and listening][final checks]] for
+manual updates, listening and verification.
+
+* Next command checks
+
+** [[file:speech-audit-priorities.org::*Dates, calculations and accessible graphics][Dates, calculations and accessible graphics]]
+
+Check plots, diagrams, text recognition, place
+details, reviews and opening hours.
+
+[[file:../../lisp/integrations/emacsvox-gnuplot.el][gnuplot]],
+[[file:../../lisp/integrations/emacsvox-mermaid.el][mermaid]], [[file:../../lisp/integrations/emacsvox-ocr.el][ocr]], [[file:../../lisp/integrations/gmaps.el][gmaps]], [[file:../../lisp/integrations/omaps.el][omaps]].
+
+** [[file:speech-audit-priorities.org::*Media, sound controls and audio marks][Media, sound controls and audio marks]]
+
+Compare cues with playback, position, volume and device state.
+
+[[file:../../lisp/integrations/emacsvox-amark.el][amark]], [[file:../../lisp/integrations/emacsvox-abc-mode.el][abc-mode]], [[file:../../lisp/integrations/emacsvox-emms.el][emms]], [[file:../../lisp/integrations/emacsvox-empv.el][empv]], [[file:../../lisp/integrations/emacsvox-m-player.el][m-player]], [[file:../../lisp/integrations/amixer.el][amixer]], [[file:../../lisp/integrations/ladspa.el][ladspa]],
+[[file:../../lisp/integrations/emacsvox-pipewire.el][pipewire]], [[file:../../lisp/integrations/sox.el][sox]].
+
+** [[file:speech-audit-priorities.org::*Desktop and system tools][Desktop and system tools]]
+
+Test service failures and log navigation with local samples.
+
+[[file:../../lisp/integrations/emacsvox-dbus.el][dbus]], [[file:../../lisp/integrations/emacsvox-enwc.el][enwc]], [[file:../../lisp/integrations/emacsvox-nm.el][nm]], [[file:../../lisp/integrations/emacsvox-net-utils.el][net-utils]], [[file:../../lisp/integrations/emacsvox-journalctl.el][journalctl]], [[file:../../lisp/integrations/emacsvox-syslog.el][syslog]], [[file:../../lisp/integrations/light.el][light]],
+[[file:../../lisp/integrations/xbacklight.el][xbacklight]].
+
+** [[file:speech-audit-priorities.org::*Games and entertainment][Games and entertainment]]
+
+Check valid moves, coordinates, turns, results and voices. The two
+Tetris files support one game.
+
+[[file:../../lisp/integrations/emacsvox-2048.el][2048]], [[file:../../lisp/integrations/emacsvox-chess.el][chess]], [[file:../../lisp/integrations/emacsvox-gomoku.el][gomoku]], [[file:../../lisp/integrations/emacsvox-mines.el][mines]], [[file:../../lisp/integrations/emacsvox-solitaire.el][solitaire]], [[file:../../lisp/integrations/emacsvox-sudoku.el][sudoku]],
+[[file:../../lisp/integrations/emacsvox-tetris.el][emacsvox-tetris]], [[file:../../lisp/integrations/tetris.el][tetris]], [[file:../../lisp/integrations/emacsvox-entertain.el][entertain]], [[file:../../lisp/integrations/emacsvox-xkcd.el][xkcd]].
+
+* Targeted follow-ups
+
+** [[file:speech-audit-priorities.org::*Org][Org]]
+
+Listen to table and formula edits, captures, bulk Agenda actions,
+task states, dates, Agenda blocks, Org SRS questions, hints and
+table blanks, outline folds and link destinations.
+
+[[file:../../lisp/integrations/org/emacsvox-org.el][org]], [[file:../../lisp/integrations/org/emacsvox-org-babel.el][org-babel]], [[file:../../lisp/integrations/org/emacsvox-org-agenda-editing.el][org-agenda-editing]], [[file:../../lisp/integrations/org/emacsvox-org-agenda-navigation.el][org-agenda-navigation]],
+[[file:../../lisp/integrations/org/emacsvox-org-agenda-reading.el][org-agenda-reading]], [[file:../../lisp/integrations/org/emacsvox-org-capture.el][org-capture]], [[file:../../lisp/integrations/org/emacsvox-org-checkboxes.el][org-checkboxes]],
+[[file:../../lisp/integrations/org/emacsvox-org-context.el][org-context]], [[file:../../lisp/integrations/org/emacsvox-org-editing.el][org-editing]], [[file:../../lisp/integrations/org/emacsvox-org-export-feedback.el][org-export-feedback]], [[file:../../lisp/integrations/org/emacsvox-org-links.el][org-links]],
+[[file:../../lisp/integrations/org/emacsvox-org-outline.el][org-outline]], [[file:../../lisp/integrations/org/emacsvox-org-presentation.el][org-presentation]], [[file:../../lisp/integrations/org/emacsvox-org-tables.el][org-tables]], [[file:../../lisp/integrations/org/emacsvox-org-tasks.el][org-tasks]],
+[[file:../../lisp/integrations/emacsvox-org-srs.el][org-srs]], [[file:../../lisp/integrations/emacsvox-orgalist.el][orgalist]], [[file:../../lisp/integrations/emacsvox-outline.el][outline]], [[file:../../lisp/integrations/emacsvox-muggle-org-navigation.el][muggle-org-navigation]],
+[[file:../../lisp/integrations/emacsvox-muggle-org-table.el][muggle-org-table]], [[file:../../lisp/integrations/emacsvox-muggle-outliner.el][muggle-outliner]].
+
+** [[file:speech-audit-priorities.org::*Shell and assistant output][Shell and assistant output]]
+
+Listen to streaming answers, focus changes, questions without
+a newline in Shell and failed prompt searches in Eshell. Review
+Ellama recovery after intervening edits.
+
+[[file:../../lisp/integrations/emacsvox-comint.el][comint]], [[file:../../lisp/integrations/emacsvox-eshell.el][eshell]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell.el][agent-shell]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-events.el][agent-shell-events]],
+[[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-frames.el][agent-shell-frames]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-interaction.el][agent-shell-interaction]],
+[[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-motion.el][agent-shell-motion]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-navigation.el][agent-shell-navigation]],
+[[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-presentation.el][agent-shell-presentation]], [[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-render.el][agent-shell-render]],
+[[file:../../lisp/integrations/agent-shell/emacsvox-agent-shell-tables.el][agent-shell-tables]], [[file:../../lisp/integrations/emacsvox-gptel.el][gptel]], [[file:../../lisp/integrations/emacsvox-ellama.el][ellama]].
+
+** [[file:speech-audit-priorities.org::*Mail, contacts and chat][Mail, contacts and chat]]
+
+Check pasted subject lines in Message.
+
+[[file:../../lisp/integrations/emacsvox-message.el][message]].
+
+** [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][Web pages, feeds, reading and libraries]]
+
+Check redirected pages, search results and exports. Defer
+Bookshare, CalibreDB, Feeds, Nov and Webspace for now.
+
+[[file:../../lisp/integrations/emacsvox-we.el][we]], [[file:../../lisp/integrations/emacsvox-url-template.el][url-template]], [[file:../../lisp/integrations/emacsvox-google.el][google]], [[file:../../lisp/integrations/emacsvox-websearch.el][websearch]], [[file:../../lisp/integrations/emacsvox-bookshare.el][bookshare]],
+[[file:../../lisp/integrations/emacsvox-calibredb.el][calibredb]], [[file:../../lisp/integrations/emacsvox-feeds.el][feeds]], [[file:../../lisp/integrations/emacsvox-nov.el][nov]], [[file:../../lisp/integrations/emacsvox-webspace.el][webspace]].
+
+* Listening, live tools and checks after upgrades
+
+** [[file:speech-audit-priorities.org::*Dates, calculations and accessible graphics][Calendar, appointments and tasks]]
+
+Listen to moves, marks, diary entries, holidays and reminders.
+Check the date and location used for searches. In Todo, check
+category jumps, marked tasks, editing and filtered lists.
+
+[[file:../../lisp/integrations/emacsvox-calendar.el][calendar]], [[file:../../lisp/integrations/emacsvox-todo-mode.el][todo-mode]].
+
+** [[file:speech-audit-2.org::*Calculations and spoken mathematics][Calculations and spoken mathematics]]
+
+Listen to stack changes, typed digits, quick answers and
+mathematical expressions. Try rapid moves through a fraction
+and check a private result in Recent Feedback.
+
+[[file:../../lisp/integrations/emacsvox-calc.el][calc]], [[file:../../lisp/integrations/emacsvox-calculator.el][calculator]], [[file:../../lisp/integrations/emacsvox-maths.el][maths]].
+
+** [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][Windows, Help, shortcuts and lists]]
+
+Listen to successful switches and refusals, swaps, flag changes and
+visible row text. Try Avy jumps, repeated commands and copies. When
+several targets match, Avy still displays the labels without speaking
+the matching text.
+
+[[file:../../lisp/integrations/emacsvox-windmove.el][windmove]], [[file:../../lisp/integrations/emacsvox-ace-window.el][ace-window]], [[file:../../lisp/integrations/emacsvox-tab-bar.el][tab-bar]], [[file:../../lisp/integrations/emacsvox-tabulated-list.el][tabulated-list]], [[file:../../lisp/integrations/emacsvox-avy.el][avy]].
+
+Check Help links, the last page, shortcut menus, restoration of a
+suspended menu and process identity after a refresh.
+
+[[file:../../lisp/integrations/emacsvox-exwm.el][exwm]], [[file:../../lisp/integrations/emacsvox-helpful.el][helpful]], [[file:../../lisp/integrations/emacsvox-info.el][info]], [[file:../../lisp/integrations/emacsvox-man.el][man]], [[file:../../lisp/integrations/emacsvox-woman.el][woman]], [[file:../../lisp/integrations/emacsvox-view.el][view]], [[file:../../lisp/integrations/emacsvox-which-key.el][which-key]], [[file:../../lisp/integrations/emacsvox-hydra.el][hydra]],
+[[file:../../lisp/integrations/emacsvox-transient.el][transient]], [[file:../../lisp/integrations/emacsvox-proced.el][proced]], [[file:../../lisp/integrations/emacsvox-muggle-info.el][muggle-info]], [[file:../../lisp/integrations/emacsvox-muggle-navigate.el][muggle-navigate]],
+[[file:../../lisp/integrations/emacsvox-muggle-view.el][muggle-view]].
+
+** [[file:speech-audit-priorities.org::*Markdown][Markdown]]
+
+Listen to headings, links, tables, completions, cuts and HTML
+copies. Review refused cuts, source saves and disposable previews.
+
+[[file:../../lisp/integrations/emacsvox-markdown.el][markdown]].
+
+** [[file:speech-audit-priorities.org::*Notmuch][Notmuch]]
+
+Listen to result counts, thread movement, archive results and
+reply attribution. Try =M-p= to reach the first thread and again
+to leave the list. Check the link back to Search, including after a
+refresh. Listen to the save suggestion when no viewer opens.
+
+[[file:../../lisp/integrations/notmuch/emacsvox-notmuch.el][notmuch]], [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-events.el][notmuch-events]], [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-operations.el][notmuch-operations]],
+[[file:../../lisp/integrations/notmuch/emacsvox-notmuch-search.el][notmuch-search]], [[file:../../lisp/integrations/notmuch/emacsvox-notmuch-show.el][notmuch-show]].
+
+** [[file:speech-audit-priorities.org::*Flyspell][Flyspell]]
+
+Listen to repeated corrections in text, code and mail. Review
+forward wrapping, stale choices and failed insertions.
+
+[[file:../../lisp/integrations/emacsvox-flyspell.el][flyspell]].
+
+** [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][Files, buffers and bookmarks]]
+
+Listen to group edits, names, prompts, refusals, permissions and virtual
+listings. Retest archive extraction, FFAP and Ebuku after upgrades.
+
+[[file:../../lisp/integrations/emacsvox-ibuffer.el][ibuffer]], [[file:../../lisp/integrations/emacsvox-ffap.el][ffap]], [[file:../../lisp/integrations/emacsvox-dired.el][dired]], [[file:../../lisp/integrations/emacsvox-wdired.el][wdired]],
+[[file:../../lisp/integrations/emacsvox-bookmark.el][bookmark]], [[file:../../lisp/integrations/emacsvox-bs.el][bs]], [[file:../../lisp/integrations/emacsvox-buff-menu.el][buff-menu]], [[file:../../lisp/integrations/emacsvox-desktop.el][desktop]], [[file:../../lisp/integrations/emacsvox-arc.el][arc]], [[file:../../lisp/integrations/emacsvox-tar.el][tar]], [[file:../../lisp/integrations/emacsvox-ffip.el][ffip]], [[file:../../lisp/integrations/emacsvox-ebuku.el][ebuku]].
+
+** [[file:speech-audit-priorities.org::*EPUB shelves][EPUB shelves]]
+
+Listen to the opening cue, refresh and the row after a deletion.
+
+[[file:../../lisp/integrations/emacsvox-epub.el][epub]].
+
+** [[file:speech-audit-priorities.org::*Questions, credentials and private fields][Questions, credentials and private fields]]
+
+Listen to field Help and masked values. Retest EasyPG redraw after
+upgrades.
+
+[[file:../../lisp/integrations/emacsvox-widget.el][widget]], [[file:../../lisp/integrations/emacsvox-forms.el][forms]], [[file:../../lisp/integrations/emacsvox-custom.el][custom]], [[file:../../lisp/integrations/emacsvox-epa.el][epa]].
+
+** [[file:speech-audit-priorities.org::*Completion and choice][Completion and choice]]
+
+Check timing, previews, delayed matches and acceptance. Include Fido
+with Icomplete and a single match in Doom with Orderless.
+
+[[file:../../lisp/integrations/emacsvox-ivy.el][ivy]], [[file:../../lisp/integrations/emacsvox-ido.el][ido]], [[file:../../lisp/integrations/emacsvox-icomplete.el][icomplete]], [[file:../../lisp/integrations/emacsvox-corfu.el][corfu]], [[file:../../lisp/integrations/emacsvox-corfu-input.el][corfu-input]], [[file:../../lisp/integrations/emacsvox-company.el][company]], [[file:../../lisp/integrations/emacsvox-consult.el][consult]],
+[[file:../../lisp/integrations/emacsvox-vertico.el][vertico]], [[file:../../lisp/integrations/emacsvox-helm.el][helm]], [[file:../../lisp/integrations/emacsvox-marginalia.el][marginalia]], [[file:../../lisp/integrations/emacsvox-embark.el][embark]], [[file:../../lisp/integrations/emacsvox-popup.el][popup]].
+
+** [[file:speech-audit-priorities.org::*Typing, reading and selection][Typing, reading and selection]]
+
+Listen to repeated edits, choices, template fields, keyboard macro
+recording, Evil search and paging.
+
+[[file:../../lisp/integrations/emacsvox-browse-kill-ring.el][browse-kill-ring]], [[file:../../lisp/integrations/emacsvox-muggle-yank.el][muggle-yank]], [[file:../../lisp/integrations/emacsvox-iedit.el][iedit]], [[file:../../lisp/integrations/emacsvox-multiple-cursors.el][multiple-cursors]],
+[[file:../../lisp/integrations/emacsvox-tempo.el][tempo]], [[file:../../lisp/integrations/emacsvox-yasnippet.el][yasnippet]], [[file:../../lisp/integrations/emacsvox-typo.el][typo]],
+[[file:../../lisp/integrations/emacsvox-evil.el][evil]], [[file:../../lisp/integrations/emacsvox-kmacro.el][kmacro]].
+
+** [[file:speech-audit-priorities.org::*Search, spelling and dictionaries][Search, spelling and dictionaries]]
+
+Listen to the first result, repeated moves, spelling in drafts,
+skipped sections and changes in the length of a correction.
+
+[[file:../../lisp/integrations/emacsvox-ispell.el][ispell]], [[file:../../lisp/integrations/emacsvox-re-builder.el][re-builder]], [[file:../../lisp/integrations/emacsvox-rg.el][rg]], [[file:../../lisp/integrations/emacsvox-deadgrep.el][deadgrep]], [[file:../../lisp/integrations/emacsvox-dictionary.el][dictionary]], [[file:../../lisp/integrations/emacsvox-sdcv.el][sdcv]].
+
+** [[file:speech-audit-priorities.org::*Other structured documents and tables][Other structured documents and tables]]
+
+Listen to document movement, visible content, previews and folds.
+Check Texinfo insertions, table edits, SES movement and formulas.
+
+[[file:../../lisp/integrations/emacsvox-texinfo.el][texinfo]], [[file:../../lisp/integrations/emacsvox-etable.el][etable]], [[file:../../lisp/integrations/emacsvox-ses.el][ses]].
+
+[[file:../../lisp/integrations/emacsvox-annotate.el][annotate]], [[file:../../lisp/integrations/emacsvox-denote.el][denote]], [[file:../../lisp/integrations/emacsvox-rst.el][rst]], [[file:../../lisp/integrations/emacsvox-nxml.el][nxml]], [[file:../../lisp/integrations/emacsvox-sgml-mode.el][sgml-mode]], [[file:../../lisp/integrations/emacsvox-enriched.el][enriched]], [[file:../../lisp/integrations/emacsvox-auctex.el][auctex]],
+[[file:../../lisp/integrations/emacsvox-reftex.el][reftex]], [[file:../../lisp/integrations/emacsvox-bibtex.el][bibtex]], [[file:../../lisp/integrations/emacsvox-folding.el][folding]], [[file:../../lisp/integrations/emacsvox-hideshow.el][hideshow]], [[file:../../lisp/integrations/emacsvox-hide-lines.el][hide-lines]].
+
+** [[file:speech-audit-priorities.org::*Mail, contacts and chat][Mail, contacts and chat]]
+
+Listen to article buttons, address choices, chat senders, nested
+quotations, draft edits, Rmail searches, summary rows, mu4e
+marks, folds and restored selections. Try quoted Gmail searches
+from Gnus with a test account.
+
+[[file:../../lisp/integrations/emacsvox-gnus.el][gnus]], [[file:../../lisp/integrations/emacsvox-bbdb.el][bbdb]], [[file:../../lisp/integrations/emacsvox-eudc.el][eudc]], [[file:../../lisp/integrations/emacsvox-erc.el][erc]], [[file:../../lisp/integrations/emacsvox-supercite.el][supercite]], [[file:../../lisp/integrations/emacsvox-rmail.el][rmail]],
+[[file:../../lisp/integrations/emacsvox-mail-quotes.el][mail-quotes]], [[file:../../lisp/integrations/emacsvox-mu4e.el][mu4e]], [[file:../../lisp/integrations/gm-nnir.el][gm-nnir]].
+
+** [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][Web pages, feeds, reading and libraries]]
+
+Listen to EWW lists, form controls, links and reading marks.
+Listen at feed boundaries and check real playback.
+Retest the Newsticker buffer guard after upgrades.
+
+[[file:../../lisp/integrations/emacsvox-eww.el][eww]], [[file:../../lisp/integrations/emacsvox-shr.el][shr]],
+[[file:../../lisp/integrations/emacsvox-elfeed.el][elfeed]], [[file:../../lisp/integrations/emacsvox-elpher.el][elpher]], [[file:../../lisp/integrations/emacsvox-newsticker.el][newsticker]], [[file:../../lisp/integrations/emacsvox-librivox.el][librivox]].
+
+** [[file:speech-audit-priorities.org::*Errors, code navigation and debugging][Errors, code navigation and debugging]]
+
+Listen in a working project with source, lists and previews visible.
+
+[[file:../../lisp/integrations/emacsvox-compile.el][compile]], [[file:../../lisp/integrations/emacsvox-debugger.el][debugger]], [[file:../../lisp/integrations/emacsvox-flymake.el][flymake]], [[file:../../lisp/integrations/emacsvox-flycheck.el][flycheck]], [[file:../../lisp/integrations/emacsvox-xref.el][xref]], [[file:../../lisp/integrations/emacsvox-eglot.el][eglot]],
+[[file:../../lisp/integrations/emacsvox-dumb-jump.el][dumb-jump]], [[file:../../lisp/integrations/emacsvox-gud.el][gud]], [[file:../../lisp/integrations/emacsvox-project.el][project]], [[file:../../lisp/integrations/emacsvox-projectile.el][projectile]], [[file:../../lisp/integrations/emacsvox-related.el][related]], [[file:../../lisp/integrations/emacsvox-elisp-refs.el][elisp-refs]],
+[[file:../../lisp/integrations/emacsvox-devdocs.el][devdocs]], [[file:../../lisp/integrations/emacsvox-speedbar.el][speedbar]], [[file:../../lisp/integrations/emacsvox-treesit.el][treesit]], [[file:../../lisp/integrations/emacsvox-combobulate.el][combobulate]], [[file:../../lisp/integrations/emacsvox-smartparens.el][smartparens]],
+[[file:../../lisp/integrations/emacsvox-muggle-smartparens.el][muggle-smartparens]].
+
+** [[file:speech-audit-priorities.org::*Languages and interactive evaluation][Languages and interactive evaluation]]
+
+Recheck edits, submissions and failures with the relevant
+interpreters, kernels and tools running.
+
+[[file:../../lisp/integrations/emacsvox-c.el][c]], [[file:../../lisp/integrations/emacsvox-cider.el][cider]], [[file:../../lisp/integrations/emacsvox-clojure.el][clojure]], [[file:../../lisp/integrations/emacsvox-cmuscheme.el][cmuscheme]], [[file:../../lisp/integrations/emacsvox-cperl.el][cperl]], [[file:../../lisp/integrations/emacsvox-ein.el][ein]], [[file:../../lisp/integrations/emacsvox-elpy.el][elpy]], [[file:../../lisp/integrations/emacsvox-ess.el][ess]],
+[[file:../../lisp/integrations/emacsvox-geiser.el][geiser]], [[file:../../lisp/integrations/emacsvox-go-mode.el][go-mode]], [[file:../../lisp/integrations/emacsvox-haskell.el][haskell]], [[file:../../lisp/integrations/emacsvox-js2.el][js2]], [[file:../../lisp/integrations/emacsvox-lispy.el][lispy]], [[file:../../lisp/integrations/emacsvox-lua.el][lua]], [[file:../../lisp/integrations/emacsvox-make-mode.el][make-mode]], [[file:../../lisp/integrations/emacsvox-perl.el][perl]],
+[[file:../../lisp/integrations/emacsvox-py.el][py]], [[file:../../lisp/integrations/emacsvox-pydoc.el][pydoc]], [[file:../../lisp/integrations/emacsvox-python.el][python]], [[file:../../lisp/integrations/emacsvox-racket.el][racket]], [[file:../../lisp/integrations/emacsvox-rpm-spec.el][rpm-spec]], [[file:../../lisp/integrations/emacsvox-ruby.el][ruby]], [[file:../../lisp/integrations/emacsvox-rust-mode.el][rust-mode]], [[file:../../lisp/integrations/emacsvox-sage.el][sage]],
+[[file:../../lisp/integrations/emacsvox-sh-script.el][sh-script]], [[file:../../lisp/integrations/emacsvox-slime.el][slime]], [[file:../../lisp/integrations/emacsvox-sql.el][sql]], [[file:../../lisp/integrations/emacsvox-tcl.el][tcl]], [[file:../../lisp/integrations/emacsvox-yaml.el][yaml]].
+
+** [[file:speech-audit-priorities.org::*Version control and package management][Version control and package management]]
+
+Listen to repository lists, section changes, edits, confirmations and
+background results.
+
+[[file:../../lisp/integrations/magit/emacsvox-magit.el][magit]], [[file:../../lisp/integrations/magit/emacsvox-magit-commit.el][magit-commit]], [[file:../../lisp/integrations/magit/emacsvox-magit-rebase.el][magit-rebase]], [[file:../../lisp/integrations/magit/emacsvox-magit-repositories.el][magit-repositories]],
+[[file:../../lisp/integrations/emacsvox-forge.el][forge]], [[file:../../lisp/integrations/emacsvox-add-log.el][add-log]], [[file:../../lisp/integrations/emacsvox-diff-mode.el][diff-mode]], [[file:../../lisp/integrations/emacsvox-ediff.el][ediff]], [[file:../../lisp/integrations/emacsvox-vdiff.el][vdiff]], [[file:../../lisp/integrations/emacsvox-package.el][package]].
+
+* Shared modules to check with the packages
+
+** [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][Windows, Help, shortcuts and lists]]
+
+Check window announcements, keys and shortcut menus.
+
+[[file:../../lisp/core/emacsvox-advice-windows.el][advice-windows]], [[file:../../lisp/core/emacsvox-speak-windows.el][speak-windows]], [[file:../../lisp/core/emacsvox-speak-status.el][speak-status]], [[file:../../lisp/core/emacsvox-advice-help.el][advice-help]],
+[[file:../../lisp/core/emacsvox-keymap.el][keymap]], [[file:../../lisp/core/emacsvox-muggles-core.el][muggles-core]], [[file:../../lisp/ui/emacsvox-muggles.el][muggles]], [[file:../../lisp/ui/emacsvox-muggles-ui.el][muggles-ui]], [[file:../../lisp/ui/extra-muggles.el][extra-muggles]].
+
+** [[file:speech-audit-priorities.org::*Settings, previews and diagnostics][Settings, previews and diagnostics]]
+
+Compare the applied and saved values, cancellation and restoration.
+
+[[file:../../lisp/ui/emacsvox-settings.el][settings]], [[file:../../lisp/ui/emacsvox-settings-changes.el][settings-changes]], [[file:../../lisp/ui/emacsvox-settings-workflows.el][settings-workflows]],
+[[file:../../lisp/ui/emacsvox-settings-integrations.el][settings-integrations]], [[file:../../lisp/ui/emacsvox-aural-menu.el][aural-menu]], [[file:../../lisp/ui/emacsvox-aural-home.el][aural-home]], [[file:../../lisp/ui/emacsvox-aural-ui.el][aural-ui]],
+[[file:../../lisp/aural/emacsvox-aural-tools.el][aural-tools]], [[file:../../lisp/aural/emacsvox-aural-preview.el][aural-preview]], [[file:../../lisp/ui/emacsvox-aural-change-feedback.el][aural-change-feedback]],
+[[file:../../lisp/ui/emacsvox-aural-doctor.el][aural-doctor]], [[file:../../lisp/ui/emacsvox-aural-editor.el][aural-editor]], [[file:../../lisp/ui/emacsvox-aural-feature-fragments.el][aural-feature-fragments]],
+[[file:../../lisp/ui/emacsvox-aural-profiles.el][aural-profiles]], [[file:../../lisp/aural/emacsvox-aural-profile-service.el][aural-profile-service]],
+[[file:../../lisp/aural/emacsvox-aural-routing-profiles.el][aural-routing-profiles]], [[file:../../lisp/ui/emacsvox-aural-overrides.el][aural-overrides]], [[file:../../lisp/ui/emacsvox-aural-sound-packs.el][aural-sound-packs]],
+[[file:../../lisp/ui/emacsvox-sound-library.el][sound-library]], [[file:../../lisp/ui/emacsvox-speech-status.el][speech-status]], [[file:../../lisp/ui/emacsvox-capitalization.el][capitalization]],
+[[file:../../lisp/ui/emacsvox-caps-lock-settings.el][caps-lock-settings]], [[file:../../lisp/ui/emacsvox-indentation.el][indentation]], [[file:../../lisp/ui/emacsvox-interaction.el][interaction]], [[file:../../lisp/ui/emacsvox-line-cues.el][line-cues]],
+[[file:../../lisp/ui/emacsvox-output-settings.el][output-settings]], [[file:../../lisp/ui/emacsvox-reading-settings.el][reading-settings]], [[file:../../lisp/ui/emacsvox-spelling.el][spelling]], [[file:../../lisp/ui/emacsvox-tone-editor.el][tone-editor]],
+[[file:../../lisp/ui/emacsvox-tree-settings.el][tree-settings]], [[file:../../lisp/ui/emacsvox-welcome.el][welcome]].
+
+** [[file:speech-audit-priorities.org::*Settings, previews and diagnostics][Voice settings]]
+
+Check previews, editing, imports and voice changes on each output.
+
+[[file:../../lisp/ui/emacsvox-voice-languages.el][voice-languages]], [[file:../../lisp/ui/emacsvox-aural-voice-bulk.el][aural-voice-bulk]], [[file:../../lisp/ui/emacsvox-aural-voice-context.el][aural-voice-context]],
+[[file:../../lisp/voices/emacsvox-aural-voice-data.el][aural-voice-data]], [[file:../../lisp/voices/emacsvox-aural-voice-drafts.el][aural-voice-drafts]], [[file:../../lisp/voices/emacsvox-aural-voice-editing.el][aural-voice-editing]],
+[[file:../../lisp/ui/emacsvox-aural-voice-editor.el][aural-voice-editor]], [[file:../../lisp/ui/emacsvox-aural-voice-engine-controls.el][aural-voice-engine-controls]],
+[[file:../../lisp/ui/emacsvox-aural-voice-menu.el][aural-voice-menu]], [[file:../../lisp/ui/emacsvox-aural-voice-palettes.el][aural-voice-palettes]],
+[[file:../../lisp/ui/emacsvox-aural-voice-transfer.el][aural-voice-transfer]], [[file:../../lisp/ui/emacsvox-aural-voice-workbench.el][aural-voice-workbench]],
+[[file:../../lisp/ui/emacsvox-aural-voice-workbench-apply.el][aural-voice-workbench-apply]], [[file:../../lisp/ui/emacsvox-aural-voice-workbench-library.el][aural-voice-workbench-library]],
+[[file:../../lisp/ui/emacsvox-aural-voice-workbench-preview.el][aural-voice-workbench-preview]],
+[[file:../../lisp/ui/emacsvox-aural-voice-workbench-routing.el][aural-voice-workbench-routing]], [[file:../../lisp/ui/emacsvox-aural-voice-workbench-views.el][aural-voice-workbench-views]].
+
+** [[file:speech-audit-priorities.org::*Settings, previews and diagnostics][Engine and output settings]]
+
+Check device selection, saved preferences and failed previews.
+
+[[file:../../lisp/ui/emacsvox-omnivox-components.el][omnivox-components]], [[file:../../lisp/ui/omnivox-catalogue.el][omnivox-catalogue]],
+[[file:../../lisp/speech/omnivox-engine-settings.el][omnivox-engine-settings]], [[file:../../lisp/ui/omnivox-engine-configuration.el][omnivox-engine-configuration]],
+[[file:../../lisp/ui/omnivox-espeak-variants.el][omnivox-espeak-variants]], [[file:../../lisp/ui/omnivox-library.el][omnivox-library]],
+[[file:../../lisp/speech/omnivox-library-apply.el][omnivox-library-apply]], [[file:../../lisp/speech/omnivox-library-runtime.el][omnivox-library-runtime]],
+[[file:../../lisp/ui/omnivox-output-devices.el][omnivox-output-devices]], [[file:../../lisp/ui/omnivox-punctuation.el][omnivox-punctuation]],
+[[file:../../lisp/speech/omnivox-inventory.el][omnivox-inventory]], [[file:../../lisp/speech/omnivox-parameters.el][omnivox-parameters]], [[file:../../lisp/speech/omnivox-preferences.el][omnivox-preferences]],
+[[file:../../lisp/speech/omnivox-preview.el][omnivox-preview]].
+
+** [[file:speech-audit-priorities.org::*Startup and support files][Startup and support files]]
+
+Start in a fresh profile. Check missing packages and services.
+
+[[file:../../lisp/emacsvox.el][emacsvox]], [[file:../../lisp/emacsvox-setup.el][setup]], [[file:../../lisp/core/emacsvox-wizards.el][wizards]], [[file:../../lisp/emacsvox-preamble.el][preamble]], [[file:../../lisp/emacsvox-autoload.el][autoload]], [[file:../../lisp/emacsvox-paths.el][paths]],
+[[file:../../lisp/emacsvox-version.el][version]], [[file:../../lisp/.skeleton.el][.skeleton]], [[file:../../lisp/core/emacsvox-extras.el][extras]].
+
+** [[file:speech-audit-priorities.org::*Questions, credentials and private fields][Questions, credentials and private fields]]
+
+Compare live words with records, replay and diagnostics.
+
+[[file:../../lisp/core/emacsvox-advice-input.el][advice-input]], [[file:../../lisp/core/emacsvox-advice-messages.el][advice-messages]], [[file:../../lisp/core/emacsvox-speak-messages.el][speak-messages]],
+[[file:../../lisp/core/emacsvox-input-protection.el][input-protection]], [[file:../../lisp/aural/emacsvox-aural-history.el][aural-history]], [[file:../../lisp/ui/emacsvox-aural-recent-feedback.el][aural-recent-feedback]],
+[[file:../../lisp/aural/emacsvox-aural-recording.el][aural-recording]], [[file:../../lisp/ui/emacsvox-aural-feedback-details.el][aural-feedback-details]].
+
+** [[file:speech-audit-priorities.org::*Completion and choice][Completion and choice]]
+
+Compare the selected choice with the final insertion.
+
+[[file:../../lisp/core/emacsvox-advice-completion.el][advice-completion]], [[file:../../lisp/core/emacsvox-speak-completion.el][speak-completion]], [[file:../../lisp/core/emacsvox-completion-field.el][completion-field]].
+
+** [[file:speech-audit-priorities.org::*Interruption, replay and engine support][Interruption, replay and engine support]]
+
+Try one and two outputs, interruptions, retries and connection loss.
+
+[[file:../../lisp/core/emacsvox-tracked-reading.el][tracked-reading]], [[file:../../lisp/speech/tts-lifecycle.el][tts-lifecycle]], [[file:../../lisp/speech/tts-queue-state.el][tts-queue-state]], [[file:../../lisp/speech/tts-speak.el][tts-speak]],
+[[file:../../lisp/speech/tts-voice-api.el][tts-voice-api]], [[file:../../lisp/speech/omnivox-remote.el][omnivox-remote]], [[file:../../lisp/aural/emacsvox-aural-transport.el][aural-transport]],
+[[file:../../lisp/speech/emacsvox-frame-speech.el][frame-speech]], [[file:../../lisp/speech/emacsvox-windows-speech.el][windows-speech]], [[file:../../lisp/speech/omnivox-audio-channels.el][omnivox-audio-channels]],
+[[file:../../lisp/speech/omnivox-audio-devices.el][omnivox-audio-devices]], [[file:../../lisp/speech/omnivox-discovery.el][omnivox-discovery]],
+[[file:../../lisp/speech/omnivox-native-codec.el][omnivox-native-codec]], [[file:../../lisp/speech/omnivox-native-guard.el][omnivox-native-guard]],
+[[file:../../lisp/speech/omnivox-choice-codec.el][omnivox-choice-codec]], [[file:../../lisp/speech/omnivox-control-codec.el][omnivox-control-codec]],
+[[file:../../lisp/speech/omnivox-parameters-codec.el][omnivox-parameters-codec]], [[file:../../lisp/aural/emacsvox-aural-replay.el][aural-replay]],
+[[file:../../lisp/aural/emacsvox-aural-timeline-codec.el][aural-timeline-codec]].
+
+** [[file:speech-audit-priorities.org::*Roles, events, identity and presentation rules][Roles, events, identity and presentation rules]]
+
+Check object identity, ordering, overrides and fallback behaviour.
+
+[[file:../../lisp/aural/emacsvox-aural.el][aural]], [[file:../../lisp/aural/emacsvox-aural-inspection.el][aural-inspection]], [[file:../../lisp/aural/emacsvox-aural-planner.el][aural-planner]],
+[[file:../../lisp/aural/emacsvox-aural-provider-workflows.el][aural-provider-workflows]], [[file:../../lisp/aural/emacsvox-aural-source.el][aural-source]], [[file:../../lisp/aural/emacsvox-aural-submission.el][aural-submission]],
+[[file:../../lisp/aural/emacsvox-aural-compiler.el][aural-compiler]], [[file:../../lisp/aural/emacsvox-aural-concrete.el][aural-concrete]], [[file:../../lisp/aural/emacsvox-aural-description.el][aural-description]],
+[[file:../../lisp/aural/emacsvox-aural-explanation.el][aural-explanation]], [[file:../../lisp/aural/emacsvox-aural-providers.el][aural-providers]], [[file:../../lisp/aural/emacsvox-aural-rules.el][aural-rules]],
+[[file:../../lisp/aural/emacsvox-aural-validation.el][aural-validation]], [[file:../../lisp/ui/emacsvox-aural-semantics.el][aural-semantics]], [[file:../../lisp/aural/emacsvox-aural-provider-markdown.el][aural-provider-markdown]],
+[[file:../../lisp/aural/emacsvox-aural-provider-org.el][aural-provider-org]], [[file:../../lisp/aural/emacsvox-aural-provider-org-srs.el][aural-provider-org-srs]],
+[[file:../../lisp/aural/emacsvox-aural-provider-notmuch.el][aural-provider-notmuch]].
+
+** [[file:speech-audit-priorities.org::*Voices, sounds and pronunciation][Voices, sounds and pronunciation]]
+
+Listen to voices, punctuation, tones and icons on available engines.
+
+[[file:../../lisp/aural/emacsvox-aural-compatibility-voice.el][aural-compatibility-voice]], [[file:../../lisp/aural/emacsvox-aural-schemes.el][aural-schemes]], [[file:../../lisp/aural/sox-gen.el][sox-gen]],
+[[file:../../lisp/core/emacsvox-speak-characters.el][speak-characters]], [[file:../../lisp/aural/emacsvox-aural-resources.el][aural-resources]], [[file:../../lisp/aural/emacsvox-aural-spatial.el][aural-spatial]], [[file:../../lisp/aural/emacsvox-sounds.el][sounds]],
+[[file:../../lisp/aural/soundscape.el][soundscape]], [[file:../../lisp/core/emacsvox-caps-lock.el][caps-lock]], [[file:../../lisp/core/emacsvox-emoji.el][emoji]], [[file:../../lisp/core/emacsvox-pronounce.el][pronounce]], [[file:../../lisp/speech/voice-setup.el][voice-setup]],
+[[file:../../lisp/voices/voice-defs.el][voice-defs]], [[file:../../lisp/speech/dectalk-voices.el][dectalk-voices]], [[file:../../lisp/speech/espeak-voices.el][espeak-voices]], [[file:../../lisp/speech/mac-voices.el][mac-voices]],
+[[file:../../lisp/speech/omnivox-voices.el][omnivox-voices]], [[file:../../lisp/speech/outloud-voices.el][outloud-voices]], [[file:../../lisp/speech/plain-voices.el][plain-voices]],
+[[file:../../lisp/speech/swiftmac-voices.el][swiftmac-voices]], [[file:../../lisp/speech/pip.el][pip]], [[file:../../lisp/speech/omnivox-language.el][omnivox-language]],
+[[file:../../lisp/speech/omnivox-punctuation-profiles.el][omnivox-punctuation-profiles]], [[file:../../lisp/voices/emacsvox-aural-voice-runtime.el][aural-voice-runtime]].
+
+** [[file:speech-audit-priorities.org::*Typing, reading and selection][Typing, reading and selection]]
+
+Check rapid edits, long readings, folds, positions and spoken ranges.
+
+[[file:../../lisp/core/emacsvox-advice.el][advice]], [[file:../../lisp/core/emacsvox-advice-editing.el][advice-editing]], [[file:../../lisp/core/emacsvox-speak.el][speak]], [[file:../../lisp/core/emacsvox-speak-navigation.el][speak-navigation]], [[file:../../lisp/core/emacsvox-hide.el][hide]],
+[[file:../../lisp/core/emacsvox-filtertext.el][filtertext]], [[file:../../lisp/core/emacsvox-reading-lines.el][reading-lines]], [[file:../../lisp/core/emacsvox-speak-filters.el][speak-filters]],
+[[file:../../lisp/core/emacsvox-speak-presentation.el][speak-presentation]].
+
+** [[file:speech-audit-priorities.org::*Search, spelling and dictionaries][Search, spelling and dictionaries]]
+
+Check repeated searches, Occur previews and replacement decisions.
+
+[[file:../../lisp/core/emacsvox-advice-search.el][advice-search]].
+
+** [[file:speech-audit-priorities.org::*Other structured documents and tables][Other structured documents and tables]]
+
+Check short rows, sorting, movement, filters, settings and speech.
+
+[[file:../../lisp/core/emacsvox-gridtext.el][gridtext]], [[file:../../lisp/core/emacsvox-tabulate.el][tabulate]], [[file:../../lisp/core/emacsvox-text-tree.el][text-tree]], [[file:../../lisp/core/tables/emacsvox-table.el][table]], [[file:../../lisp/core/tables/emacsvox-table-cells.el][table-cells]],
+[[file:../../lisp/core/tables/emacsvox-table-reader.el][table-reader]], [[file:../../lisp/core/tables/emacsvox-table-preferences.el][table-preferences]], [[file:../../lisp/core/tables/emacsvox-table-speech.el][table-speech]], [[file:../../lisp/core/tables/emacsvox-table-ui.el][table-ui]],
+[[file:../../lisp/ui/emacsvox-table-settings.el][table-settings]].
+
+** [[file:speech-audit-priorities.org::*Mail, contacts and chat][Mail, contacts and chat]]
+
+Compare quotation settings in drafts and received mail.
+
+[[file:../../lisp/ui/emacsvox-mail-quote-settings.el][mail-quote-settings]].
+
+** [[file:speech-audit-priorities.org::*Web pages, feeds, reading and libraries][Web pages, feeds, reading and libraries]]
+
+Check transformed pages, search and missing results.
+
+[[file:../../lisp/core/dom-addons.el][dom-addons]], [[file:../../lisp/core/emacsvox-xslt.el][xslt]], [[file:../../lisp/core/g-utils.el][g-utils]], [[file:../../lisp/core/gweb.el][gweb]].
+
+** [[file:speech-audit-priorities.org::*Dates, calculations and accessible graphics][Dates, calculations and accessible graphics]]
+
+Listen for the zone, offset and a single conversion result.
+
+[[file:../../lisp/core/emacsvox-speak-time.el][speak-time]].

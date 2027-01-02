@@ -6,6 +6,7 @@
 (require 'package)
 (package-initialize)
 (require 'flycheck)
+(require 'xref)
 (require 'emacsvox-test-speech)
 
 (load
@@ -154,6 +155,47 @@
             (should-not (string-search "Checking buffer" wire))
             (should (eq (eq status 'finished) (and (string-search "/task-done." wire) t)))))))))
 
+(ert-deftest emacsvox-flycheck-completion-follows-the-requested-check ()
+  "Wait for an explicit recheck queued behind a running checker."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer (generate-new-buffer-name "FruitSource"))
+      (text-mode)
+      (let* ((checker (make-symbol "fruit-check"))
+             (flycheck-checkers (list checker))
+             (flycheck-check-syntax-automatically nil)
+             (flycheck-interrupt-running-checks nil)
+             (flycheck-auto-display-errors-after-checking nil)
+             (emacsvox-speak-messages nil)
+             callback
+             (finish (lambda () (interactive) (funcall callback 'finished nil))))
+        (flycheck-define-generic-checker
+         checker "Wait for a result."
+         :start (lambda (_ cb) (setq callback cb))
+         :modes '(text-mode))
+        (flycheck-mode 1)
+        (dolist (first '(explicit automatic cancelled refused))
+          (if (eq first 'explicit)
+              (emacsvox-test--command-output #'flycheck-buffer)
+            (flycheck-buffer))
+          (let ((previous callback))
+            (emacsvox-test--command-output #'flycheck-buffer)
+            (should (flycheck-deferred-check-p))
+            (if (eq first 'cancelled)
+                (flycheck-clear t)
+              (let ((buffer-read-only (eq first 'refused)))
+                (should-not (string-search "/task-done."
+                                           (car (emacsvox-test--command-output finish))))))
+            (when (memq first '(cancelled refused))
+              (should-not (flycheck-running-p))
+              (flycheck-buffer))
+            (should (flycheck-running-p))
+            (should-not (eq callback previous))
+            (let ((wire (car (emacsvox-test--command-output finish))))
+              (should (= (if (memq first '(cancelled refused)) 1 2)
+                         (length (split-string wire "/task-done\\.")))))))))))
+
 (ert-deftest emacsvox-flycheck-clear-reports-an-actual-change ()
   "Keep the sound and words together only on a real clear."
   (save-window-excursion
@@ -165,6 +207,159 @@
         (should (string-search "/task-done." (car out)))
         (should (string-search "Cleared errors" (car out))))
       (should-not (nth 1 (emacsvox-test--command-output #'flycheck-clear))))))
+
+(defmacro emacsvox-flycheck-test--with-list (&rest body)
+  "Run BODY with the error list selected and SOURCE still visible."
+  (declare (indent 0))
+  (let ((name (make-symbol "name")))
+    `(save-window-excursion
+       (with-temp-buffer
+         (emacsvox-flycheck-test--setup)
+         (let* ((source (current-buffer))
+                (,name (generate-new-buffer-name "*Fruit Errors*"))
+                (flycheck-error-list-buffer ,name)
+                (flycheck-error-list-display-buffer-action '(display-buffer-pop-up-window))
+                (emacsvox-speak-messages nil)
+                (emacsvox-show-point nil))
+           (unwind-protect
+               (progn
+                 (flycheck-list-errors)
+                 (select-window (get-buffer-window ,name))
+                 (goto-char (point-min))
+                 ,@body)
+             (when-let* ((list-buffer (get-buffer ,name)))
+               (kill-buffer list-buffer))))))))
+
+(ert-deftest emacsvox-flycheck-list-navigation-follows-selection ()
+  "Read a moved row once, then the visited source with Return."
+  (emacsvox-flycheck-test--with-list
+    (let ((list-window (selected-window))
+          (out (emacsvox-test--command-output #'flycheck-error-list-next-error)))
+      (should (eq list-window (selected-window)))
+      (should (= 2 (line-number-at-pos)))
+      ;; Each button can have its own plan.  Count the row and cue.
+      (should (= 2 (length (split-string (car out) "Wrong fruit"))))
+      (should (= 2 (length (split-string (car out) "/select-object"))))
+      (should-not (string-search "apple" (car out)))
+      (should-not (cadr (emacsvox-test--command-output #'flycheck-error-list-next-error)))
+      (setq out (emacsvox-test--command-output #'flycheck-error-list-previous-error))
+      (should (eq list-window (selected-window)))
+      (should (= 2 (length (split-string (car out) "Lime"))))
+      (emacsvox-test--check-live-only out "Lime")
+      (should-not (string-search "Pear" (car out)))
+      (setq out (emacsvox-test--command-output #'flycheck-error-list-goto-error))
+      (should (eq (window-buffer) source))
+      (should (= 2 (line-number-at-pos)))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "/large-movement." (car out)))
+      (emacsvox-test--check-live-only out "Pear"))))
+
+(ert-deftest emacsvox-flycheck-list-skips-missing-destinations ()
+  "Do not announce a jump at the end of a list or past deleted source."
+  (emacsvox-flycheck-test--with-list
+    (goto-char (point-max))
+    (should-not (cadr (emacsvox-test--command-output #'flycheck-error-list-goto-error)))
+    (goto-char (point-min))
+    (forward-line 1)
+    (with-current-buffer source
+      (let ((inhibit-modification-hooks t))
+        (delete-region (line-end-position) (point-max))))
+    (should-not (cadr (emacsvox-test--command-output #'flycheck-error-list-goto-error)))))
+
+(ert-deftest emacsvox-flycheck-list-announces-changed-group ()
+  "A group header toggles the group without visiting a diagnostic."
+  (skip-unless (fboundp 'flycheck-error-list-toggle-group-at-point))
+  (emacsvox-flycheck-test--with-list
+    (flycheck-error-list-group-by-level)
+    (goto-char (point-min))
+    (dolist (cmd '(flycheck-error-list-goto-error flycheck-error-list-toggle-group-at-point))
+      (let ((size (buffer-size))
+            (out (emacsvox-test--command-output cmd)))
+        (should-not (= size (buffer-size)))
+        (should (derived-mode-p 'flycheck-error-list-mode))
+        (should (string-match-p "error\\|warning" (car out)))
+        (should-not (string-search "/large-movement." (car out)))
+        (should (= 2 (length (split-string (car out) "/select-object"))))))))
+
+(ert-deftest emacsvox-flycheck-list-visits-a-related-location ()
+  "Read a related source location after the list hands over focus."
+  (skip-unless (fboundp 'flycheck-error-list-visit-related-location))
+  (emacsvox-flycheck-test--with-list
+    (let ((xref--history (xref--make-xref-history))
+          (xref-history-storage #'xref-global-history))
+      (setf (flycheck-error-relations (tabulated-list-get-id))
+            (list (flycheck-related-location-new :line 3 :column 3)))
+      (let ((out (emacsvox-test--command-output #'flycheck-error-list-visit-related-location)))
+        (should (eq source (current-buffer)))
+        (should (= 3 (line-number-at-pos)))
+        (should (string-search "apple" (car out)))
+        (should (string-search "/large-movement." (car out)))
+        (should (= 1 (length (cadr out))))))))
+
+(ert-deftest emacsvox-flycheck-steps-through-related-locations ()
+  "Keep the location count with the new line when stepping in the source."
+  (skip-unless (fboundp 'flycheck-next-related-location))
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-flycheck-test--setup)
+      (goto-char 12)
+      (setf (flycheck-error-relations (get-char-property (point) 'flycheck-error))
+            (list (flycheck-related-location-new :line 3 :column 3)
+                  (flycheck-related-location-new :line 2 :column 3)))
+      (let ((xref--history (xref--make-xref-history))
+            (xref-history-storage #'xref-global-history)
+            (flycheck--related-location-walk nil)
+            (last-command nil)
+            (emacsvox-speak-messages t) (emacsvox-show-point nil)
+            (inhibit-message nil) (ems--message-filter nil))
+        (let* ((out (emacsvox-test--command-output #'flycheck-next-related-location))
+               (wire (car out)))
+          (should (= 3 (line-number-at-pos)))
+          (should (< (string-search "/large-movement." wire)
+                     (string-search "Related location 1/2" wire) (string-search "apple" wire)))
+          (should-not (string-match "^s$" wire (string-search "/large-movement." wire))))
+        (setq last-command 'flycheck-next-related-location)
+        (dolist (ems--message-filter '(nil "Related location"))
+          (let ((out (emacsvox-test--command-output #'flycheck-previous-related-location)))
+            (should (eq (not ems--message-filter)
+                        (and (string-search "Related location" (car out)) t)))
+            (if ems--message-filter
+                (should (string-search "apple" (car out)))
+              (emacsvox-test--check-live-only out "Pear"))))))))
+
+(ert-deftest emacsvox-flycheck-rechecks-from-the-list ()
+  "Confirm the requested check only while the list still follows its source."
+  (skip-unless (commandp 'flycheck-error-list-check-source))
+  (dolist (case '(immediate deferred switched closed))
+    (emacsvox-flycheck-test--with-list
+      (let* ((checker (make-symbol "fruit-check"))
+             (flycheck-checkers (list checker))
+             (flycheck-interrupt-running-checks nil)
+             (flycheck-check-syntax-automatically nil)
+             (flycheck-auto-display-errors-after-checking nil)
+             callback
+             (finish (lambda () (interactive) (funcall callback 'finished nil))))
+        (flycheck-define-generic-checker
+         checker "Check the source of the list."
+         :start (lambda (_ cb)
+                  (setq callback cb)
+                  (when (eq case 'immediate) (funcall cb 'finished nil)))
+         :modes '(text-mode))
+        (when (eq case 'deferred)
+          (with-current-buffer source (flycheck-buffer)))
+        (let ((wire (car (emacsvox-test--command-output #'flycheck-error-list-check-source))))
+          (should (eq (not (eq case 'immediate)) (and (string-search "Checking buffer" wire) t)))
+          (should (= (if (eq case 'immediate) 2 1) (length (split-string wire "/task-done")))))
+        (unless (eq case 'immediate)
+          (pcase case
+            ('deferred
+             (let ((previous callback))
+               (should-not (string-search "/task-done" (car (emacsvox-test--command-output finish))))
+               (should-not (eq callback previous))))
+            ('switched (setq flycheck-error-list-source-buffer (current-buffer)))
+            ('closed (kill-buffer (current-buffer))))
+          (let ((wire (car (emacsvox-test--command-output finish))))
+            (should (= (if (eq case 'deferred) 2 1) (length (split-string wire "/task-done"))))))))))
 
 (ert-deftest emacsvox-flycheck-list-respects-the-display-action ()
   "Distinguish an error list in this window, another window and no window."

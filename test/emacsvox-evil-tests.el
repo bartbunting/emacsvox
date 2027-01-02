@@ -612,5 +612,265 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
         (should (string-search top wire))
         (should-not (string-search "Row 000" wire))))))
 
+(ert-deftest emacsvox-evil-full-pages-and-window-lines-follow-the-display ()
+  "A page can scroll without moving point, and window motions can do the reverse."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (text-mode)
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (dotimes (n (* 5 (window-height)))
+        (insert (format "Row %03d Pears Mute\n" n))
+        (overlay-put (make-overlay (- (point) 11) (- (point) 6)) 'secret t)
+        (put-text-property (- (point) 5) (1- (point)) 'personality 'inaudible))
+      (setq-local voice-lock-mode t)
+      (goto-char 1)
+      (redisplay t)
+      (let ((scroll-margin 0) (emacsvox-show-point nil))
+        (dolist (cmd '(evil-scroll-page-down evil-scroll-page-up
+                       evil-scroll-line-down evil-scroll-line-up
+                       evil-scroll-bottom-line-to-top evil-scroll-top-line-to-bottom))
+          (let* ((start (window-start))
+                 (out (emacsvox-test--command-output cmd)))
+            (redisplay t)
+            (should-not (= start (window-start)))
+            (let ((top (buffer-substring-no-properties (window-start) (+ (window-start) 7))))
+              (should (= 1 (length (cadr out))))
+              (should (string-search "/large-movement." (car out)))
+              (should (string-search top (car out)))
+              (should-not (string-search "Mute" (car out)))
+              (emacsvox-test--check-live-only out "Pears"))))
+        (dolist (key '("M" "L" "H" "z z" "z t" "z b"))
+          (let* ((out (emacsvox-test--command-output
+                       (lambda () (interactive) (execute-kbd-macro (kbd key)))))
+                 (line (buffer-substring-no-properties (pos-bol) (+ 7 (pos-bol)))))
+            (should (= 1 (length (cadr out))))
+            (should (string-search line (car out)))
+            (should-not (string-search "Mute" (car out)))
+            (emacsvox-test--check-live-only out "Pears")))))))
+
+(ert-deftest emacsvox-evil-last-screen-reports-point-when-the-window-stays-put ()
+  "When all lines fit, read the line reached by a half-page move."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (text-mode)
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (insert "First Apple\nSecond Pears\nThird Plum\n")
+      (goto-char 1)
+      (redisplay t)
+      (let ((out (emacsvox-test--command-output 'evil-scroll-down 1)))
+        (should (= (window-start) 1))
+        (should (= 2 (line-number-at-pos)))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "Pears" (car out)))
+        (should-not (string-match-p "Apple\\|Plum" (car out))))
+      (should-not (cadr (emacsvox-test--command-output 'evil-scroll-page-up 0))))))
+
+(defun emacsvox-evil-test--search (module check)
+  "Run CHECK using MODULE with fresh search histories and synthetic text."
+  (let ((old (default-value 'evil-search-module))
+        (evil-ex-search-history nil) (evil-ex-search-pattern nil)
+        (evil-ex-search-direction 'forward) (evil-ex-search-offset nil)
+        (evil-ex-search-match-beg nil) (evil-ex-search-match-end nil)
+        (evil-ex-search-persistent-highlight nil)
+        (evil-search-forward-history nil) (evil-search-backward-history nil)
+        (isearch-forward t) (search-ring nil) (regexp-search-ring nil)
+        (last-command nil) (inhibit-message nil)
+        (interprogram-cut-function nil) (select-enable-clipboard nil)
+        (select-enable-primary nil) kill-ring kill-ring-yank-pointer)
+    (unwind-protect
+        (save-window-excursion
+          (evil-select-search-module 'evil-search-module module)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacs-lisp-mode)
+            (evil-local-mode 1)
+            (evil-normal-state)
+            (setq-local voice-lock-mode t emacsvox-speak-messages nil)
+            (funcall check)))
+      (evil-select-search-module 'evil-search-module old))))
+
+(ert-deftest emacsvox-evil-search-preserves-the-word-in-history-and-errors ()
+  "Search from whitespace.  The quoted punctuation shifts a later speech mark."
+  (require 'emacsvox-test-speech)
+  (dolist (module '(isearch evil-search))
+    (emacsvox-evil-test--search
+     module
+     (lambda ()
+       (let ((evil-symbol-word-search t) (evil-search-wrap nil))
+         (insert "  Apple+PearsMute\n")
+         (overlay-put (make-overlay 9 14) 'secret t)
+         (put-text-property 14 18 'personality 'inaudible)
+         (goto-char 1)
+         (emacsvox-test--command-output (key-binding "*"))
+         (goto-char (point-max))
+         (let* ((cmd (key-binding "n"))
+                (out (emacsvox-test--command-output
+                      (lambda ()
+                        (interactive)
+                        (condition-case err (call-interactively cmd)
+                          ((search-failed user-error) (emacsvox-error-handler err nil cmd)))))))
+           (emacsvox-test--check-live-only out "Pears")
+           (should (string-search "Apple" (car out)))
+           (should-not (string-match-p "Mute\\|secret\\|inaudible\\|search-hit" (car out))))
+         (dolist (query (list (car evil-search-forward-history)
+                              (car (if (eq module 'evil-search)
+                                       evil-ex-search-history regexp-search-ring))))
+           (should (equal query "\\_<Apple\\+PearsMute\\_>"))
+           (should (equal (emacsvox-aural--feedback-copy query)
+                          "\\_<Apple\\+hidden password Mute\\_>"))
+           (should (eq 'inaudible (get-text-property (string-search "Mute" query)
+                                                      'personality query)))))))))
+
+(ert-deftest emacsvox-evil-search-recalled-word-keeps-its-marks-in-the-prompt ()
+  "The previous query is visible when Ex displays it as the next default."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (emacsvox-evil-test--search
+   'evil-search
+   (lambda ()
+     (dotimes (_ 2)
+       (insert "RedPearsMute\n")
+       (overlay-put (make-overlay (- (point) 10) (- (point) 5)) 'secret t)
+       (put-text-property (- (point) 5) (1- (point)) 'personality 'inaudible))
+     (insert "Apple\n")
+     (goto-char 1)
+     (emacsvox-test--command-output (key-binding (kbd "g *")))
+     (dolist (keys '("/ A p p l e RET" "/ C-p C-p RET" "/ RET"))
+       (let ((out (emacsvox-test--command-output
+                   (lambda () (interactive) (execute-kbd-macro (kbd keys))))))
+         (emacsvox-test--check-live-only out "Pears")
+         (should (string-search "Red" (car out)))
+         (should-not (string-search "Mute" (car out)))
+         (let ((entry (car evil-ex-search-history)))
+           (if (equal keys "/ A p p l e RET")
+               (should (equal-including-properties entry "Apple"))
+             (should (emacsvox-aural--marked-string-p entry))
+             (should (eq 'inaudible (get-text-property 8 'personality entry))))))))))
+
+(ert-deftest emacsvox-evil-search-reads-only-the-final-match ()
+  "Protect a marked word across counted searches and wrapped repeats."
+  (require 'emacsvox-test-speech)
+  (dolist (module '(isearch evil-search))
+    (emacsvox-evil-test--search
+     module
+     (lambda ()
+       (let ((evil-symbol-word-search t) (evil-search-wrap t))
+         (insert "Red+Pears first\nRed+Pears second\nRed+Pears third\n")
+         (overlay-put (make-overlay 5 10) 'secret t)
+         (goto-char 1)
+         (pcase-dolist
+             (`(,keys ,label)
+              '(("*" "second") ("n" "third") ("N" "second") ("#" "first")
+                ("g *" "second") ("g #" "first") ("2 *" "third")
+                ("2 n" "second") ("3 n" "second")))
+           (let ((out (emacsvox-test--command-output
+                       (lambda () (interactive) (execute-kbd-macro (kbd keys))))))
+             (should (= 1 (length (cadr out))))
+             (should (string-search "search-hit" (car out)))
+             (should (string-search label (car out)))
+             (should (string-search label (prin1-to-string (cdr out))))
+             (should (string-search "Red" (prin1-to-string (cdr out))))
+             (emacsvox-test--check-live-only out "Pears")))
+         (let ((out (emacsvox-test--command-output
+                     (lambda () (interactive) (execute-kbd-macro (kbd "d *"))))))
+           (should (equal (buffer-string) "Red+Pears first\nRed+Pears third\n"))
+           (should-not (string-search "search-hit" (car out)))))))))
+
+(ert-deftest emacsvox-evil-search-repeat-requires-an-actual-pattern ()
+  (require 'emacsvox-test-speech)
+  (dolist (module '(isearch evil-search))
+    (emacsvox-evil-test--search
+     module
+     (lambda ()
+       (insert "Apple\nRed Pears\n")
+       (goto-char 1)
+       (if (eq module 'isearch)
+           (should-not (cadr (emacsvox-test--command-output (key-binding "n"))))
+         (setq evil-ex-search-pattern (evil-ex-make-search-pattern "Red"))
+         (let* ((evil-ex-search-direction 'forward)
+                (out (emacsvox-test--command-output (key-binding "n"))))
+           (should (= (point) 7))
+           (should (string-search "search-hit" (car out)))
+           (should (string-search "Pears" (car out)))))))))
+
+(ert-deftest emacsvox-evil-ex-search-announces-only-an-accepted-line ()
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (emacsvox-evil-test--search
+   'evil-search
+   (lambda ()
+     (insert "Red Pears winter\nGreen Pears summer\nLast\n")
+     (goto-char 1)
+     (dolist (keys '("/ P e C-g" "/ P e RET" "? R e RET"))
+       (let* ((out (emacsvox-test--command-output
+                    (lambda () (interactive)
+                      (condition-case nil (execute-kbd-macro (kbd keys)) (quit nil)))))
+              (wire (car out)))
+         (cond
+          ((string-suffix-p "C-g" keys)
+           (should (= 1 (point)))
+           (should-not (string-search "search-hit" wire)))
+          (t
+           (should (= (if (string-prefix-p "/" keys) 5 1) (point)))
+           (should (string-search "winter" wire))
+           (should-not (string-search "summer" wire))
+           (should (= 2 (length (split-string wire "search-hit")))))))))))
+
+(ert-deftest emacsvox-evil-isearch-skips-the-occurrence-at-point ()
+  "A quick slash search leaves the first word for the next occurrence."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (emacsvox-evil-test--search
+   'isearch
+   (lambda ()
+     (let ((isearch-lazy-count nil) (evil-search-wrap nil))
+       (insert "First Apple\nSecond Apple\n")
+       (goto-char 7)
+       (let* ((out (emacsvox-test--command-output
+                    (lambda () (interactive) (execute-kbd-macro (kbd "/ A p p l e RET")))))
+              (wire (car out)))
+         (should (= 20 (point)))
+         (should (string-search "Second" wire))
+         (should-not (string-search "First" wire))
+         (should (= 2 (length (split-string wire "search-hit")))))))))
+
+(ert-deftest emacsvox-evil-horizontal-scroll-follows-point-or-the-view ()
+  "Use the character reader only when Evil moved point to the visible edge."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (let ((auto-hscroll-mode nil) (hscroll-margin 0) (truncate-lines t)
+            (emacsvox-delayed-phonetic-mode nil))
+        (insert "a." (make-string (* 4 (window-width)) ?x))
+        (goto-char 1)
+        (redisplay t)
+        (pcase-dolist (`(,keys ,reading)
+                       '(("z h" nil) ("z l" "dot") ("z L" "l {x}") ("z L" "l {x}")
+                         ("z h" "View moved left") ("z H" "View moved left")
+                         ("z s" "View moved right") ("z e" "l {x}")))
+          (let* ((pos (point)) (left (window-hscroll))
+                 (out (emacsvox-test--command-output
+                       (lambda () (interactive) (execute-kbd-macro (kbd keys)))))
+                 (wire (car out)))
+            (if (not reading)
+                (should (string-empty-p wire))
+              (should (/= left (window-hscroll)))
+              (should (string-search reading wire))
+              (if (= pos (point))
+                  (should (= 2 (length (split-string wire "/scroll\\."))))
+                (should-not (string-search "/scroll." wire))))))))))
+
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here

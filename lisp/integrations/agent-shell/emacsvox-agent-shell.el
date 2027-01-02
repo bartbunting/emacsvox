@@ -691,11 +691,9 @@ Provide an auditory icon if possible."
         (setq text (string-trim (substring text 1 -1))))
       text)))
 
-(defun emacsvox-agent-shell--permission-button-positions-on-line ()
-  "Return permission button marker positions on the current line."
-  (let ((position (line-beginning-position))
-        (end (line-end-position))
-        positions)
+(defun emacsvox-agent-shell--permission-button-positions (position end)
+  "Return permission button marker positions between POSITION and END."
+  (let (positions)
     (while (and (< position end)
                 (setq position
                       (text-property-any
@@ -725,7 +723,8 @@ For ENTRY-OCCASION, identify the operation too.  A state change queues
 behind its confirmation while an explicit jump interrupts old speech."
   (when-let* ((text (emacsvox-agent-shell--permission-button-text-at-point))
               (positions
-               (emacsvox-agent-shell--permission-button-positions-on-line))
+               (emacsvox-agent-shell--permission-button-positions
+                (line-beginning-position) (line-end-position)))
               (offset (cl-position (point) positions :test #'=)))
     (let* ((permission (emacsvox-agent-shell--permission-at-point))
            (action (seq-find (lambda (item) (equal (map-elt item :label) text))
@@ -745,7 +744,9 @@ behind its confirmation while an explicit jump interrupts old speech."
           (concat "Permission request. "
                   (emacsvox-agent-shell--permission-operation (cdr permission) (car permission))
                   ". "))
-        (format "%s, choice %d of %d. " label (1+ offset) (length positions))
+        (format "%s, choice %d of %d. "
+                (emacsvox-agent-shell--event-text (emacsvox-agent-shell--button-option label))
+                (1+ offset) (length positions))
         (cond
          ((equal key "C-c C-c")
           "Press Return to reject. C-c C-c cancels instead. Both stop the turn and cancel other requests.")
@@ -758,31 +759,93 @@ behind its confirmation while an explicit jump interrupts old speech."
        (or entry-occasion 'navigation) 'item)
       t)))
 
-(defun emacsvox-agent-shell--permission-response-after (&rest args)
-  "Describe the next pending control after an approval in ARGS.
-Agent Shell emits the response event before moving point. Rejection
-and cancellation can remove all remaining controls during interruption."
-  (when-let* (emacsvox-agent-shell-speak-permissions
-              (option (plist-get args :option-id))
-              (state (plist-get args :state))
-              (shell (map-elt state :buffer))
-              ((emacsvox-agent-shell--session-in-window-p shell (selected-window)))
-              (actions (map-nested-elt state (list :tool-calls (plist-get args :tool-call-id)
-                                                   :permission-actions)))
-              (action (seq-find (lambda (item) (equal (map-elt item :option-id) option)) actions))
-              ((member (map-elt action :kind) '("allow_once" "allow_always"))))
-    (with-current-buffer (window-buffer (selected-window))
-      (emacsvox-agent-shell--pending-control-feedback))))
+(defun emacsvox-agent-shell--button-option (option)
+  "Copy current speech marks from the button at point to OPTION."
+  (let* ((start (button-start (point)))
+         (offset (string-search option (buffer-substring-no-properties
+                                        start (button-end (point))))))
+    (if (not offset) option
+      (let ((beg (+ start offset)))
+        (emacsvox-agent-shell--permission-copy
+         option (emacsvox-aural-source-substring beg (+ beg (length option))) t)))))
+
+(defun emacsvox-agent-shell--rendered-choice (state id action)
+  "Read ACTION's current marks in the permission for tool ID in STATE.
+A shortcut or a diff buffer can answer without point on the button."
+  (let* ((shell (map-elt state :buffer))
+         (view (when (and (derived-mode-p 'agent-shell-viewport-view-mode)
+                          (eq shell (emacsvox-agent-shell--viewport-session-buffer
+                                     (current-buffer))))
+                 (current-buffer)))
+         (qualified (format "%s-permission-%s" (map-elt state :request-count) id))
+         (option (map-elt action :option)))
+    (dolist (buffer (list shell view))
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer
+          (save-excursion
+            (save-restriction
+              (widen)
+              (when-let* ((row (emacsvox-agent-shell--fragment-location-by-id
+                                qualified (point-max)))
+                          (buttons (emacsvox-agent-shell--permission-button-positions
+                                    (plist-get row :position) (plist-get row :end))))
+                (dolist (pos buttons)
+                  (goto-char pos)
+                  (when (equal (map-elt action :label)
+                               (emacsvox-agent-shell--permission-button-text-at-point))
+                    (setq option (emacsvox-agent-shell--button-option option))))))))))
+    option))
+
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox-agent-shell--permission-response-around (original &rest args)
+  "Protect the selected choice across ORIGINAL and describe the next control.
+Agent Shell removes the buttons before emitting the response event.
+Keep the echo-area confirmation from interrupting that event.  On
+rejection or cancellation other controls can disappear too."
+  (let* ((state (plist-get args :state))
+         (shell (map-elt state :buffer))
+         (id (plist-get args :tool-call-id))
+         (request (plist-get args :request-id))
+         (option (plist-get args :option-id))
+         (tool (map-nested-elt state (list :tool-calls id)))
+         (action (and option (equal request (map-elt tool :permission-request-id))
+                      (seq-find (lambda (item) (equal (map-elt item :option-id) option))
+                                (map-elt tool :permission-actions))))
+         (choice (and (stringp (map-elt action :option))
+                      (emacsvox-agent-shell--rendered-choice state id action)))
+         (emacsvox-agent-shell--responding-choice
+          (and choice (cons (list shell request option) choice)))
+         (confirmation (emacsvox-agent-shell--permission-copy
+                        (plist-get args :message-text) choice))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (arguments result)
+            (or (and confirmation (eq (current-buffer) shell)
+                     emacsvox-agent-shell-speak-permissions
+                     emacsvox-agent-shell--permission-response-subscription
+                     (eq (cadr arguments) confirmation) (equal result confirmation))
+                (and outer (funcall outer arguments result))))))
+    (when confirmation
+      (setq args (plist-put (copy-sequence args) :message-text confirmation)))
+    (prog1 (apply original args)
+      (when (and emacsvox-agent-shell-speak-permissions
+                 (member (map-elt action :kind) '("allow_once" "allow_always"))
+                 (emacsvox-agent-shell--session-in-window-p shell (selected-window)))
+        (with-current-buffer (window-buffer (selected-window))
+          (emacsvox-agent-shell--pending-control-feedback))))))
 
 (defun emacsvox-agent-shell--item-label-at (property position)
   "Return concise visible text for PROPERTY's run at POSITION."
-  (when-let* ((range
-               (emacsvox-agent-shell--property-range-at-position
-                property position)))
-    (emacsvox-agent-shell--nonempty-text
-     (replace-regexp-in-string
-      "[[:space:]\n\r]+" " "
-      (buffer-substring-no-properties (car range) (cdr range))))))
+  (when-let* ((range (emacsvox-agent-shell--property-range-at-position
+                      property position))
+              (text (emacsvox-agent-shell--block-span (car range) (cdr range)))
+              (label (string-trim
+                      (replace-regexp-in-string
+                       "[[:space:]\n\r]+" " "
+                       (emacsvox-agent-shell--plain-text-with-facts text))))
+              ((not (string-empty-p label))))
+    label))
 
 (defun emacsvox-agent-shell--item-help-action-at (position)
   "Return the action described by `help-echo' at POSITION."
@@ -796,17 +859,29 @@ and cancellation can remove all remaining controls during interruption."
               (error nil))))))
     (emacsvox-agent-shell--nonempty-text rendered)))
 
-(defun emacsvox-agent-shell--item-action-sentence (position fallback)
-  "Return a speech-friendly action at POSITION, using FALLBACK if needed."
+(defun emacsvox-agent-shell--item-action-sentence (position fallback &optional image-label)
+  "Return the action at POSITION without repeating IMAGE-LABEL or a URL.
+Use FALLBACK when the renderer does not supply an action."
   (let* ((action
           (or (emacsvox-agent-shell--item-help-action-at position)
               fallback))
          (url (get-text-property position 'agent-shell-markdown-url))
          ;; Upstream includes the destination in link hints.  Keep it visible,
          ;; but speak the action concisely when navigating between links.
-         (action (if (stringp url)
-                     (string-remove-suffix (concat ": " url) action)
-                   action))
+         (action
+          (cond
+           ((stringp url) (string-remove-suffix (concat ": " url) action))
+           ;; A preview's mouse hint can repeat the unmasked file name.
+           ;; Keep a distinct destination for ordinary labelled previews.
+           ((and image-label (string-prefix-p "Open: " action)
+                 (or (equal (string-remove-prefix "Open: " action) image-label)
+                     (when-let* ((range (emacsvox-agent-shell--property-range-at-position
+                                         'display position)))
+                       (not (equal-including-properties
+                             image-label
+                             (buffer-substring-no-properties (car range) (cdr range)))))))
+            "Open")
+           (t action)))
          (verb
           (concat (downcase (substring action 0 1))
                   (substring action 1))))
@@ -862,11 +937,11 @@ Return non-nil when point represents one of those semantic items."
                 (string-remove-suffix
                  "."
                  (emacsvox-agent-shell--item-action-sentence
-                  image-position (if document "open document" "open image")))))
+                  image-position (if document "open document" "open image") label))))
           (setq speech
                 (format "%s, %s. %s; plus, minus, or zero to resize."
                         label (if document "document preview" "image")
-                        (if document (string-remove-suffix (concat ": " label) action) action))))))
+                        action)))))
      ((and (get-text-property position 'agent-shell-markdown-url)
            (emacsvox-agent-shell--image-link-at-p position))
       (let ((label
@@ -879,14 +954,11 @@ Return non-nil when point represents one of those semantic items."
                       label
                       (emacsvox-agent-shell--item-action-sentence
                        position "open image")))))
-     ((when-let* ((url
-                   (get-text-property
-                    position 'agent-shell-markdown-url)))
+     ((when (get-text-property position 'agent-shell-markdown-url)
         (let ((label
                (or
                 (emacsvox-agent-shell--item-label-at
                  'agent-shell-markdown-url position)
-                (emacsvox-agent-shell--nonempty-text url)
                 "Link")))
           (setq speech
                 (concat
@@ -897,7 +969,7 @@ Return non-nil when point represents one of those semantic items."
      ((and (get-text-property position 'agent-shell-markdown-blockquote-rendered)
            (eq (key-binding (kbd "RET")) 'agent-shell-markdown-copy-blockquote-at-point))
       (let ((preview (emacsvox-agent-shell--block-navigation-body-text
-                      (buffer-substring position (line-end-position)))))
+                      (cons position (line-end-position)))))
         (setq speech (concat "Blockquote. Press Return to copy."
                              (when preview (concat " " preview)))))))
     (when speech
@@ -1025,22 +1097,27 @@ Return non-nil when point represents one of those semantic items."
 
 ;;;  Session Management
 
+(declare-function emacsvox-tabulated-list--column-starts "emacsvox-tabulated-list" ())
+(declare-function emacsvox-tabulated-list--span "emacsvox-tabulated-list" (value column starts))
+
 (defun emacsvox-agent-shell--shell-list-row (&optional omit-mark)
   "Describe the shell at point, leaving out its mark when OMIT-MARK is set."
   (when-let* ((entry (tabulated-list-get-entry)))
-    ;; An optional icon shifts the columns.  Full names replace the title.
-    (let ((fields (seq-mapn (lambda (column value)
-                              (cons (car column) (substring-no-properties value)))
-                            tabulated-list-format entry)))
-      (string-join
-       (seq-filter #'emacsvox-agent-shell--nonempty-text
-                   (list (and (not omit-mark)
-                              (memq (tabulated-list-get-id) agent-shell-buffer-list--marked)
-                              "Marked")
-                         (cdr (assoc "Name" fields))
-                         (cdr (assoc "Title" fields))
-                         (cdr (assoc "Status" fields))))
-       ", "))))
+    ;; The optional icon shifts the columns.  Full names replace the title.
+    (let* ((starts (emacsvox-tabulated-list--column-starts))
+           (fields
+            (cl-loop for name in '("Name" "Title" "Status")
+                     for column = (cl-position name tabulated-list-format :key #'car :test #'equal)
+                     for value = (and column (elt entry column))
+                     for span = (and value (emacsvox-tabulated-list--span value column starts))
+                     for speech = (emacsvox-agent-shell--spoken-field
+                                   (if span (emacsvox-aural-source-substring (car span) (cdr span))
+                                     value))
+                     when speech collect speech)))
+      (when (and (not omit-mark)
+                 (memq (tabulated-list-get-id) agent-shell-buffer-list--marked))
+        (push "Marked" fields))
+      (string-join fields ", "))))
 
 (defun emacsvox-agent-shell--shell-list-summary (&optional prefix)
   "Speak the list size and current session after an explicit action with PREFIX."
@@ -1056,6 +1133,68 @@ Return non-nil when point represents one of those semantic items."
   (when (and (ems-interactive-p 'agent-shell-list-buffers)
              (derived-mode-p 'agent-shell-buffer-list-mode))
     (emacsvox-agent-shell--shell-list-summary)))
+
+(defun emacsvox-agent-shell--title-offset (name title)
+  "Locate the complete TITLE suffix of a full shell NAME."
+  (let ((case-fold-search nil))
+    (when (and (not (string-empty-p title))
+               (string-match (concat ": " (regexp-quote title)
+                                     "\\(?:<[0-9]+>\\)?\\'") name))
+      (+ 2 (match-beginning 0)))))
+
+(defun emacsvox-agent-shell--shell-list-field (row column start end)
+  "Keep marks in ROW from the previous COLUMN at START through END.
+The title can move into the full name and back.  Ignore changed values."
+  (let* ((raw (buffer-substring-no-properties start end))
+         (value (string-trim raw))
+         (beg (+ start (string-search value raw))))
+    (unless (string-empty-p value)
+      (cl-loop for spec across tabulated-list-format for index from 0
+               for name = (car spec) for next = (aref row index)
+               when (and (stringp next) (not (string-empty-p next)))
+               do
+               (let* ((offset
+                       (cond
+                        ((and (equal column name) (equal value next)) 0)
+                        ((and (equal column "Title") (equal name "Name")
+                              agent-shell-buffer-list--full-names)
+                         (emacsvox-agent-shell--title-offset next value))
+                        ((and (equal column "Name") (equal name "Title")
+                              (equal value (buffer-name (tabulated-list-get-id))))
+                         (when-let* ((pos (emacsvox-agent-shell--title-offset value next)))
+                           (- pos))))))
+                 (when offset
+                   (let* ((copy (copy-sequence next))
+                          (old (- beg (min 0 offset)))
+                          (finish (+ old (min (length value) (length next)))))
+                     (emacsvox-agent-shell--carry-speech-marks old finish copy (- offset beg))
+                     (unless (equal-including-properties copy next)
+                       (aset row index copy)))))))))
+
+(defun emacsvox-agent-shell--shell-list-reprint (&rest _)
+  "Carry speech marks to the same sessions before replacing printed rows.
+The new columns can already be in a different order.  Use the printed
+column names to locate the old fields."
+  (when (and (derived-mode-p 'agent-shell-buffer-list-mode)
+             (not (= (point-min) (point-max))))
+    (save-match-data
+      (save-excursion
+        (let ((rows (make-hash-table :test #'eq))
+              (inhibit-field-text-motion t))
+          (dolist (entry tabulated-list-entries)
+            (puthash (car entry) (cadr entry) rows))
+          (goto-char (point-min))
+          (while (< (point) (point-max))
+            (when-let* ((row (gethash (tabulated-list-get-id) rows)))
+              (let ((pos (point)) (end (line-end-position)))
+                (while (< pos end)
+                  (let* ((key 'tabulated-list-column-name)
+                         (name (get-text-property pos key))
+                         (next (next-single-property-change pos key nil end)))
+                    (when (and name (not (equal name "")))
+                      (emacsvox-agent-shell--shell-list-field row name pos next))
+                    (setq pos next)))))
+            (forward-line)))))))
 
 (defun emacsvox-agent-shell--shell-list-refreshed (&rest _)
   "Announce an explicit refresh while keeping timer updates quiet."
@@ -1115,17 +1254,114 @@ Return non-nil when point represents one of those semantic items."
 
 ;;;  Viewport Mode Integration
 
-(defun emacsvox-agent-shell--element-copy-feedback (result)
-  "Speak confirmation RESULT once for interactive element copies."
-  ;; Return invokes the element command directly.  M-w delegates to it.
-  (when (and (not emacsvox-speak-messages) (stringp result)
-             (or (ems-interactive-p 'agent-shell-copy-dwim)
-                 (ems-interactive-p (emacsvox-agent-shell--source-block-copy-command))
-                 (ems-interactive-p 'agent-shell-markdown-copy-table-cell-at-point)
-                 (ems-interactive-p 'agent-shell-markdown-copy-blockquote-at-point)))
-    (emacsvox-agent-shell--submit-text-feedback
-     result '(:events (agent-content-copied)) 'state-change 'yank-object))
-  result)
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+(declare-function agent-shell-markdown--strip-blockquote-markers
+                  "agent-shell-markdown" (text depth))
+(declare-function agent-shell-markdown-reconstruct "agent-shell-markdown" (beg end &optional deepen))
+
+(defun emacsvox-agent-shell--copy-element (target original arguments source)
+  "Run TARGET's ORIGINAL with ARGUMENTS and protect copies from SOURCE.
+Return and M-w can both call the same element command.  Confirm its result
+only after the clipboard filter has accepted the text."
+  (require 'emacsvox-advice-editing)
+  (let* ((requested (or (ems-interactive-p 'agent-shell-copy-dwim)
+                        (ems-interactive-p target)))
+         (notify (symbol-function 'message))
+         confirmation
+         ;; Keep explicit voices on unchanged plain copies.  A configured
+         ;; filter still gets the original string supplied by Agent Shell.
+         (kill-transform-function
+          (or kill-transform-function
+              (and (stringp source)
+                   (lambda (text) (if (and interprogram-cut-function (equal source text))
+                                      source text)))))
+         (outcome
+          (cl-letf (((symbol-function 'message)
+                     (lambda (control &rest args)
+                       (if (member control '("Link copied: %s" "Code block copied"
+                                             "Table cell copied" "Blockquote copied"
+                                             "Copied as markdown"))
+                           (setq confirmation (apply #'format-message control args))
+                         (apply notify control args)))))
+            (emacsvox--observe-copy original arguments (or source t) 'declined)))
+         (saved (cdr outcome)))
+    (cond
+     ((eq saved 'declined)
+      (when requested (emacsvox--present-copy 'agent-shell 'declined)))
+     ((and confirmation (stringp saved))
+      (when (eq target 'agent-shell-copy-link-url-at-point)
+        (setq confirmation (format "Link copied: %s"
+                                   (emacsvox-aural--describe-passwords saved t))))
+      (message "%s" confirmation)
+      (when (and requested (not emacsvox-speak-messages))
+        (emacsvox-agent-shell--submit-text-feedback
+         confirmation '(:events (agent-content-copied)) 'state-change 'yank-object))))
+    (car outcome)))
+
+(defun emacsvox-agent-shell--copy-code (original &rest arguments)
+  "Capture the displayed body before ORIGINAL copies code with ARGUMENTS."
+  (let* ((position (or (car arguments) (point)))
+         (block (emacsvox-agent-shell--source-block-location-at-position position))
+         (start (plist-get block :position)))
+    (emacsvox-agent-shell--copy-element
+     (emacsvox-agent-shell--source-block-copy-command) original arguments
+     (when start
+       (emacsvox-table-reader--copy-span start (+ start (length (plist-get block :body))))))))
+
+(defun emacsvox-agent-shell--copy-table-cell (original &rest arguments)
+  "Keep marks across wrapped spans when ORIGINAL copies a cell with ARGUMENTS."
+  (emacsvox-agent-shell--copy-element
+   'agent-shell-markdown-copy-table-cell-at-point original arguments
+   (save-excursion
+     (when (car arguments) (goto-char (car arguments)))
+     (when-let* ((cell (emacsvox-agent-shell--markdown-table-cell-at-point)))
+       (emacsvox-table-reader--copy-text cell 'cell)))))
+
+(defun emacsvox-agent-shell--markdown-copy-source (start end &optional region)
+  "Match speech marks to restored Markdown from START to END.
+Keep plain words independent of nearby markup.  REGION copies can
+split constructs at overlay boundaries, including chat prompts."
+  (let (parts)
+    (while (< start end)
+      (let* ((limit (next-single-property-change start 'agent-shell-markdown-source nil end))
+             (next (if region (min limit (next-overlay-change start)) limit))
+             (text (emacsvox-table-reader--copy-span start next))
+             (raw (and (get-text-property start 'agent-shell-markdown-source)
+                       (fboundp 'agent-shell-markdown-reconstruct)
+                       (agent-shell-markdown-reconstruct start next))))
+        (push (if (or (null raw) (equal text raw)) text
+                (emacsvox--filter-kill
+                 start next (lambda () (substring-no-properties raw))))
+              parts)
+        (setq start next)))
+    (apply #'concat (nreverse parts))))
+
+(defun emacsvox-agent-shell--copy-quote (original &rest arguments)
+  "Relate the quote copied by ORIGINAL with ARGUMENTS to its visible words."
+  (emacsvox-agent-shell--copy-element
+   'agent-shell-markdown-copy-blockquote-at-point original arguments
+   (when-let* ((range (emacsvox-agent-shell--property-range-at-position
+                       'agent-shell-markdown-blockquote-rendered (or (car arguments) (point))))
+               (text (emacsvox-agent-shell--markdown-copy-source (car range) (cdr range))))
+     (if (fboundp 'agent-shell-markdown--strip-blockquote-markers)
+         (string-trim-right (agent-shell-markdown--strip-blockquote-markers text 1) "\n+")
+       text))))
+
+(defun emacsvox-agent-shell--copy-link (original &rest arguments)
+  "Keep the label's protection on the URL copied by ORIGINAL with ARGUMENTS."
+  (emacsvox-agent-shell--copy-element
+   'agent-shell-copy-link-url-at-point original arguments
+   (when-let* ((range (emacsvox-agent-shell--property-range-at-position
+                       'agent-shell-markdown-url (or (car arguments) (point)))))
+     (emacsvox--plain-copy-source (car range) (cdr range)))))
+
+(defun emacsvox-agent-shell--copy-markdown (original start end)
+  "Keep the protection between START and END when ORIGINAL restores markup."
+  (emacsvox-agent-shell--copy-element
+   'agent-shell-copy-as-markdown original (list start end)
+   (string-trim (emacsvox-agent-shell--markdown-copy-source
+                 (min start end) (max start end) t))))
 
 (defun emacsvox-agent-shell--list-feedback (newline-p)
   "Describe the resulting list item after an edit or a NEWLINE-P continuation."
@@ -1374,11 +1610,12 @@ Return non-nil when point represents one of those semantic items."
     ;; Remove copy buttons before Agent Shell strips the identifying properties.
     (agent-shell-chat--displayed-substring :filter-return
      emacsvox-agent-shell--without-source-copy-buttons)
-    (agent-shell-copy-link-url-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
+    (agent-shell-copy-as-markdown :around emacsvox-agent-shell--copy-markdown)
+    (agent-shell-copy-link-url-at-point :around emacsvox-agent-shell--copy-link)
     (,(emacsvox-agent-shell--source-block-copy-command)
-     :filter-return emacsvox-agent-shell--element-copy-feedback)
-    (agent-shell-markdown-copy-table-cell-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
-    (agent-shell-markdown-copy-blockquote-at-point :filter-return emacsvox-agent-shell--element-copy-feedback)
+     :around emacsvox-agent-shell--copy-code)
+    (agent-shell-markdown-copy-table-cell-at-point :around emacsvox-agent-shell--copy-table-cell)
+    (agent-shell-markdown-copy-blockquote-at-point :around emacsvox-agent-shell--copy-quote)
     (agent-shell-submit :around emacsvox-agent-shell--input-submit-around)
     (agent-shell--insert-to-shell-buffer :before emacsvox-agent-shell--guard-separate-prompt)
     (agent-shell-submit-override :around emacsvox-agent-shell--input-submit-override-around)
@@ -1394,7 +1631,7 @@ Return non-nil when point represents one of those semantic items."
     (agent-shell--on-notification :around
      emacsvox-agent-shell--on-notification-around)
     (agent-shell--send-request :around emacsvox-agent-shell--send-request-around)
-    (agent-shell--send-permission-response :after emacsvox-agent-shell--permission-response-after)
+    (agent-shell--send-permission-response :around emacsvox-agent-shell--permission-response-around)
     (agent-shell-experimental--on-session-push-request :around
      emacsvox-agent-shell--push-request-around)
     (agent-shell-experimental--on-session-push-end :around
@@ -1458,6 +1695,7 @@ Return non-nil when point represents one of those semantic items."
      emacsvox-agent-shell--agent-shell-other-buffer-after)
     ,@(when (featurep 'agent-shell-buffer-list)
         '((agent-shell-list-buffers :after emacsvox-agent-shell--shell-list-opened)
+          (tabulated-list-print :before emacsvox-agent-shell--shell-list-reprint)
           (tabulated-list-revert :after emacsvox-agent-shell--shell-list-refreshed)
           (emacsvox-tabulated-list--submit-cell :filter-args emacsvox-agent-shell--shell-list-cell)
           (agent-shell-buffer-list-visit :after emacsvox-agent-shell--agent-shell-other-buffer-after)

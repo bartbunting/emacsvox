@@ -21,7 +21,8 @@
 
 (ert-deftest emacsvox-flymake-advice-is-directly-registered ()
   "Current Flymake navigation uses native advice without loading the legacy backend."
-  (dolist (command '(flymake-goto-next-error flymake-goto-prev-error flymake-goto-diagnostic))
+  (dolist (command '(flymake-goto-next-error flymake-goto-prev-error
+                     flymake-goto-diagnostic flymake-show-diagnostic))
     (should (advice-member-p 'emacsvox command)))
   (unless (featurep 'flymake-proc)
     (should-not (fboundp 'flymake-compile))
@@ -119,6 +120,64 @@
                   (should (< (string-search "/large-movement." wire)
                              (string-search "Pineapple" wire)))))
             (when (buffer-live-p list) (kill-buffer list))))))))
+
+(ert-deftest emacsvox-flymake-preview-reads-the-displayed-source ()
+  "A preview reads the chosen source window and leaves the list selected."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (emacsvox-flymake-test--setup)
+      (overlay-put (make-overlay 8 17) 'secret t)
+      (let ((source (current-buffer)) (name (flymake--diagnostics-buffer-name))
+            (emacsvox-speak-messages nil) (next-error-last-buffer nil))
+        (unwind-protect
+            (progn
+              (flymake-show-buffer-diagnostics)
+              (select-window (get-buffer-window name))
+              (goto-char (point-min))
+              (split-window (get-buffer-window source) nil 'right)
+              (let* ((list-window (selected-window))
+                     (windows (get-buffer-window-list source))
+                     (preview (cadr windows))
+                     (display-buffer-overriding-action
+                      (list (lambda (buf _alist) (when (eq buf source) preview)))))
+                (set-window-point (car windows) 1)
+                (set-window-point preview 1)
+                (let* ((out (emacsvox-test--command-output (key-binding (kbd "SPC"))))
+                       (wire (car out)))
+                  (should (eq (selected-window) list-window))
+                  (should (= (point) (point-min)))
+                  (should (= (window-point preview) 8))
+                  (should (= (window-point (car windows)) 1))
+                  (emacsvox-test--check-live-only out "Pineapple")
+                  (should-not (string-match-p "First\\|Melon" wire))
+                  (should (< (string-search "Pineapple" wire)
+                             (string-search "/select-object." wire)))
+                  (should (length= (nth 1 out) 1)))))
+          (when (get-buffer name) (kill-buffer name)))))))
+
+(ert-deftest emacsvox-flymake-list-skips-unreachable-diagnostics ()
+  "A stale position can leave point on an unrelated line at the buffer end."
+  (require 'emacsvox-compile)
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-flymake-test--setup)
+      (let ((name (flymake--diagnostics-buffer-name))
+            (emacsvox-speak-messages nil) (next-error-last-buffer nil)
+            (next-error-verbose nil))
+        (unwind-protect
+            (progn
+              (flymake-show-buffer-diagnostics)
+              (narrow-to-region 1 6)
+              (dolist (cmd '(flymake-show-diagnostic flymake-goto-diagnostic
+                             next-error-this-buffer-no-select))
+                (when (commandp cmd)
+                  (select-window (get-buffer-window name))
+                  (goto-char (point-min))
+                  (let ((out (emacsvox-test--command-output cmd)))
+                    (should-not (string-search "First" (car out)))
+                    (should-not (nth 1 out))))))
+          (when (get-buffer name) (kill-buffer name)))))))
 
 (ert-deftest emacsvox-flymake-compile-does-not-announce-early-success ()
   "Let the compilation hooks own the launch and outcome."

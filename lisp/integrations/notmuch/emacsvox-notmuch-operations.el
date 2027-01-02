@@ -58,10 +58,175 @@
 (declare-function notmuch-show-get-message-properties "notmuch-show" ())
 (declare-function notmuch-show-mapc "notmuch-show" (function))
 (declare-function notmuch-show-move-to-message-top "notmuch-show" ())
+(declare-function notmuch-show-get-message-id "notmuch-show" (&optional bare))
+(declare-function notmuch-tree-get-message-id "notmuch-tree" (&optional bare))
+(declare-function notmuch-tree-get-message-properties "notmuch-tree" ())
+(declare-function notmuch-tree-thread-mapcar "notmuch-tree" (function))
+(declare-function emacsvox-notmuch--tree-summary "emacsvox-notmuch" (message &optional state))
+(declare-function emacsvox-notmuch--tree-entry "emacsvox-notmuch" (&optional feedback))
+(declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
+(declare-function notmuch-search-find-thread-id "notmuch" (&optional bare))
+(declare-function message-narrow-to-headers-or-head "message" ())
+(declare-function message-tokenize-header "message" (header &optional separator))
+(declare-function emacsvox-notmuch--marked-fields "emacsvox-notmuch" (ranges))
+(declare-function emacsvox-notmuch--marked-items "emacsvox-notmuch" (text separator))
+(declare-function emacsvox-notmuch--show-fields "emacsvox-notmuch-show" (message &optional summary-only))
+(declare-function emacsvox-notmuch--marked-body-lines "emacsvox-notmuch-show" (message))
+(declare-function emacsvox-notmuch--show-body-bounds "emacsvox-notmuch-show" (message))
+(declare-function emacsvox-notmuch--search-fields "emacsvox-notmuch" (&optional fields))
+(declare-function emacsvox-notmuch--tree-marked-fields "emacsvox-notmuch" (&optional keys))
+(declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
+(declare-function emacsvox-notmuch--marked-copy "emacsvox-notmuch" (beg end))
+(declare-function emacsvox-notmuch--mark-label "emacsvox-notmuch" (text beg end mask mute))
+(declare-function emacsvox-notmuch--restore-copy "emacsvox-notmuch" (text beg end))
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
+(declare-function emacsvox-speak--copy-path-masks "emacsvox-speak-status" (target source offset))
 ;; End cross-module declarations.
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+
+(defvar notmuch-mua-cite-function)
+
+(defun emacsvox-notmuch--reply-lines (message)
+  "Match marked lines of MESSAGE by their occurrence in the quotation.
+Notmuch renders the body again without the part headings shown in Show.
+Keep earlier unmarked copies in order until the last marked line."
+  (when-let* ((lines (emacsvox-notmuch--marked-body-lines message))
+              (bounds (emacsvox-notmuch--show-body-bounds message)))
+    (save-excursion
+      (let ((copies (make-hash-table :test #'equal)) (number 0))
+        (dolist (line lines) (puthash (nth 2 line) nil copies))
+        (goto-char (car bounds))
+        (while (and lines (< (point) (cdr bounds)))
+          (skip-chars-forward " \t" (line-end-position))
+          (let* ((text (buffer-substring-no-properties (point) (line-end-position)))
+                 (marked (and (= (caar lines) number) (nth 2 (pop lines)))))
+            (unless (eq (gethash text copies 'absent) 'absent)
+              (push marked (gethash text copies))))
+          (cl-incf number)
+          (forward-line 1))
+        (maphash (lambda (text matches) (puthash text (nreverse matches) copies)) copies)
+        copies))))
+
+(defun emacsvox-notmuch--restore-reply-lines (copies)
+  "Restore COPIES in the raw body from point before Message adds quote prefixes."
+  (while (and (< (point) (point-max)) (> (hash-table-count copies) 0))
+    (skip-chars-forward " \t" (line-end-position))
+    (let* ((end (line-end-position))
+           (text (buffer-substring-no-properties (point) end)))
+      (when-let* ((matches (gethash text copies)))
+        (emacsvox-notmuch--restore-copy (car matches) (point) end)
+        (if (cdr matches) (puthash text (cdr matches) copies)
+          (remhash text copies))))
+    (forward-line 1)))
+
+(defun emacsvox-notmuch--reply-fields (query duplicate)
+  "Get marked text from the message or thread selected by QUERY and DUPLICATE."
+  (save-restriction
+    (widen)
+    (pcase major-mode
+      ('notmuch-show-mode
+       (when (and (or (get-text-property (point) :notmuch-message-extent)
+                      (and (eobp) (not (bobp))
+                           (get-text-property (1- (point)) :notmuch-message-extent)))
+                  (equal query (notmuch-show-get-message-id))
+                  (equal (or duplicate 1)
+                         (or (plist-get (notmuch-show-get-message-properties) :duplicate) 1)))
+         (let* ((message (notmuch-show-get-message-properties))
+                (fields (emacsvox-notmuch--marked-fields (emacsvox-notmuch--show-fields message)))
+                (lines (emacsvox-notmuch--reply-lines message)))
+           (when lines (push (cons 'body lines) fields))
+           fields)))
+      ('notmuch-tree-mode
+       (when (equal query (notmuch-tree-get-message-id))
+         (let ((fields (emacsvox-notmuch--tree-marked-fields '(authors subject))))
+           (when-let* ((name (assq 'authors fields))) (setcar name 'from))
+           fields)))
+      ('notmuch-search-mode
+       (when (equal query (notmuch-search-find-thread-id))
+         (let* ((fields (emacsvox-notmuch--marked-fields
+                         (emacsvox-notmuch--search-fields '(authors subject))))
+                (names (emacsvox-notmuch--marked-items (alist-get 'authors fields) ", *")))
+           (dolist (name names fields) (push (cons 'from name) fields))))))))
+
+(defun emacsvox-notmuch--reply-title (beg end)
+  "Protect the recipient in the draft title using the To field from BEG to END."
+  (when (fboundp 'emacsvox-speak--remember-name)
+    (let ((name (emacsvox-aural--source-name nil t)))
+      (when (string-match " to \\(.+\\)\\*\\(?:<[0-9]+>\\)?\\'" name)
+        (let* ((offset (match-beginning 1))
+               (label (emacsvox-notmuch--protect-field (match-string 1 name) beg end)))
+          (when (emacsvox-aural--marked-string-p label)
+            (emacsvox-speak--remember-name
+             (emacsvox-speak--copy-path-masks name label offset))))))))
+
+(defun emacsvox-notmuch--copy-reply-field (field start end)
+  "Keep FIELD on matching copies between START and END.
+Reply All can omit the reader or move a recipient between To and Cc."
+  (dolist (text (if (memq (car field) '(to cc))
+                    (mapcar #'string-trim (message-tokenize-header (cdr field)))
+                  (list (cdr field))))
+    (unless (string-empty-p text)
+      (save-excursion
+        (goto-char start)
+        (while (search-forward text end t)
+          (emacsvox-notmuch--restore-copy text (match-beginning 0) (point)))))))
+
+(defun emacsvox-notmuch--mark-reply-headers (fields attribution)
+  "Restore FIELDS in matching draft headers or the temporary ATTRIBUTION headers."
+  (goto-char (point-min))
+  (let ((case-fold-search t) (search-spaces-regexp nil))
+    (while (re-search-forward "^[ \t]*\\(From\\|To\\|Cc\\|Subject\\|Date\\):[ \t]*" nil t)
+      (let* ((key (intern (downcase (match-string-no-properties 1))))
+             (start (point))
+             (allowed (cond (attribution (list key))
+                            ((memq key '(to cc)) '(from to cc))
+                            ((eq key 'subject) '(subject))))
+             (case-fold-search nil))
+        (end-of-line)
+        (while (looking-at "\n[ \t]") (end-of-line 2))
+        (let ((end (point)))
+          (dolist (field fields)
+            (when (memq (car field) allowed)
+              (emacsvox-notmuch--copy-reply-field field start end)))
+          (when (eq key 'to)
+            (emacsvox-notmuch--reply-title start end)))))))
+
+(defun emacsvox-notmuch--prepare-citation (fields)
+  "Keep FIELDS on the reply and the raw headers Notmuch gives to Message."
+  (save-match-data
+    (save-excursion
+      (save-excursion
+        (save-restriction
+          (widen)
+          (message-narrow-to-headers-or-head)
+          (emacsvox-notmuch--mark-reply-headers fields nil)))
+      (save-restriction
+        (narrow-to-region (point) (mark))
+        (when (re-search-forward "^$" nil t)
+          (save-excursion
+            (save-restriction
+              (narrow-to-region (point-min) (point))
+              (emacsvox-notmuch--mark-reply-headers fields t)))
+          (when-let* ((lines (alist-get 'body fields)))
+            (forward-line 1)
+            (emacsvox-notmuch--restore-reply-lines lines)))))))
+
+(defun emacsvox-notmuch--reply (original query &rest arguments)
+  "Keep speech marks when ORIGINAL rereads QUERY from disk with ARGUMENTS."
+  (let ((fields (emacsvox-notmuch--reply-fields query (nth 2 arguments)))
+        (cite notmuch-mua-cite-function))
+    (if (not fields)
+        (apply original query arguments)
+      (let ((notmuch-mua-cite-function
+             (lambda (&rest args)
+               (when (and (derived-mode-p 'notmuch-message-mode)
+                          (mark t) (<= (point) (mark)))
+                 (emacsvox-notmuch--prepare-citation fields))
+               (let ((notmuch-mua-cite-function cite))
+                 (apply cite args)))))
+        (apply original query arguments)))))
 
 (defvar emacsvox-notmuch--tag-undo-buffer nil
   "Buffer whose undo confirmation covers the accompanying refresh.")
@@ -176,22 +341,23 @@ For a group, ITEM is nil.  Only changes to the group supply status cues."
     (tag-changes status-icons item &optional show-message-p)
   "Submit TAG-CHANGES and updated Notmuch ITEM as one transaction.
 
-STATUS-ICONS keeps represented statuses nonverbal.  When SHOW-MESSAGE-P is
-non-nil, ITEM is a Show message with attachment state.  Otherwise it is a
-search result."
+STATUS-ICONS keeps represented statuses nonverbal.  SHOW-MESSAGE-P
+selects a Show message with attachments.  In a list use the selected
+Tree message or Search result."
   (when tag-changes
-    (let* ((ordinary (emacsvox-notmuch--ordinary-tag-changes tag-changes status-icons))
+    (let* ((tree (eq major-mode 'notmuch-tree-mode))
+           (ordinary (emacsvox-notmuch--ordinary-tag-changes tag-changes status-icons))
            (change-summary (and ordinary (emacsvox-notmuch--tag-change-summary ordinary)))
            (item-summary
             (and item
-                 (if show-message-p
-                     (emacsvox-notmuch-format-show-message item)
-                   (emacsvox-notmuch-format-search-result item))))
+                 (cond (tree (emacsvox-notmuch--tree-summary item))
+                       (show-message-p (emacsvox-notmuch-format-show-message item))
+                       (t (emacsvox-notmuch-format-search-result item)))))
            (facts
             (append
              (emacsvox-notmuch-message-facts item 'message-marked)
              '(:mail-action-kind tag)
-             (emacsvox-notmuch--tag-targets show-message-p 1))))
+             (emacsvox-notmuch--tag-targets (or tree show-message-p) 1))))
       (emacsvox-notmuch--submit-content
        (string-join (delq nil (list change-summary item-summary)) "\n")
        facts 'state-change
@@ -202,7 +368,9 @@ search result."
   (emacsvox-notmuch--tag-operation-feedback
    tag-changes
    emacsvox-notmuch-search-status-icons
-   (notmuch-search-get-result)))
+   (if (eq major-mode 'notmuch-tree-mode)
+       (notmuch-tree-get-message-properties)
+     (notmuch-search-get-result))))
 
 (defun emacsvox-notmuch--show-tag-feedback (tag-changes)
   "Confirm TAG-CHANGES and speak the updated Notmuch message."
@@ -248,6 +416,24 @@ search result."
                       (notmuch-interactive-region)))
           (cons region-beginning region-end))))))
 
+(defun emacsvox-notmuch--tags-before-edit (tags)
+  "Capture marks on TAGS before a removal can erase their display."
+  (save-restriction
+    (widen)
+    (if-let* (tags
+              (range (assq 'tags (if (eq major-mode 'notmuch-show-mode)
+                                     (emacsvox-notmuch--show-fields nil t)
+                                   (emacsvox-notmuch--search-fields '(tags)))))
+              (labels (emacsvox-notmuch--marked-copy (nth 1 range) (nth 2 range))))
+        ;; A longer tag can end in the complete name of a shorter one.
+        (let ((column (concat " " labels " ")))
+          (mapcar (lambda (tag)
+                    (if-let* ((offset (string-search (concat " " tag " ") column)))
+                        (substring column (1+ offset) (+ 1 offset (length tag)))
+                      tag))
+                  tags))
+      (copy-sequence tags))))
+
 (defun emacsvox-notmuch--search-tag-snapshot-entry (position operations only-matched)
   "Capture tag evidence at POSITION for OPERATIONS, respecting ONLY-MATCHED."
   (when-let* ((result (notmuch-search-get-result position)))
@@ -257,7 +443,8 @@ search result."
                          (not (and total (equal total (plist-get result :matched)))))))
       ;; Search displays the union across the thread.  A displayed tag can
       ;; belong to any message, including one outside a matched-only change.
-      (list :id (plist-get result :thread) :tags (copy-sequence tags)
+      (list :id (plist-get result :thread)
+            :tags (save-excursion (goto-char position) (emacsvox-notmuch--tags-before-edit tags))
             :partial partial
             :uncertain
             (and (not (equal total 1))
@@ -273,13 +460,30 @@ search result."
     (when-let* ((message (notmuch-show-get-message-properties)))
       (list
        :id (plist-get message :id)
-       :tags (copy-sequence (plist-get message :tags))))))
+       :tags (emacsvox-notmuch--tags-before-edit (plist-get message :tags))))))
+
+(defun emacsvox-notmuch--tree-tag-entries (thread)
+  "Return tag evidence for this Tree message or the displayed THREAD."
+  (when (notmuch-tree-get-message-properties)
+    (let ((collect
+           (lambda ()
+             (let ((message (notmuch-tree-get-message-properties)))
+               (list :id (plist-get message :id)
+                     :tags (emacsvox-notmuch--tags-before-edit (plist-get message :tags)))))))
+      (if thread (notmuch-tree-thread-mapcar collect)
+        (list (funcall collect))))))
 
 (defun emacsvox-notmuch--capture-tag-snapshot
-    (target arguments &optional all-show-messages)
+    (target arguments &optional all-messages)
   "Capture the items whose tags TARGET will change using ARGUMENTS.
-When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
+ALL-MESSAGES selects the whole displayed thread in Tree or Show."
   (pcase major-mode
+    ('notmuch-tree-mode
+     (let* ((thread (or all-messages (eq target 'notmuch-tree-tag-thread)))
+            (entries (emacsvox-notmuch--tree-tag-entries thread)))
+       (when entries
+         (list :buffer (current-buffer) :kind 'tree :group thread :entries entries
+               :identifiable (cl-every (lambda (entry) (plist-get entry :id)) entries)))))
     ('notmuch-search-mode
      (pcase-let ((`(,beginning . ,end)
                    (emacsvox-notmuch--search-tag-bounds target arguments))
@@ -306,7 +510,7 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
         :entries entries)))
     ('notmuch-show-mode
      (let (entries)
-       (if (or all-show-messages
+       (if (or all-messages
                (eq target 'notmuch-show-tag-all))
            (notmuch-show-mapc
             (lambda ()
@@ -331,6 +535,9 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
     (with-current-buffer buffer
       (let ((state (make-hash-table :test #'equal)))
         (pcase (plist-get snapshot :kind)
+          ('tree
+           (dolist (entry (emacsvox-notmuch--tree-tag-entries (plist-get snapshot :group)))
+             (puthash (plist-get entry :id) (plist-get entry :tags) state)))
           ('search
            (let ((collect (lambda (position)
                             (when-let* ((result (notmuch-search-get-result position))
@@ -374,9 +581,14 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
               (when (plist-get entry :partial)
                 (setq delta (cl-remove-if (lambda (op) (string-prefix-p "-" op)) delta)))
               (dolist (op delta)
-                (unless (gethash op seen)
-                  (puthash op t seen)
-                  (push op changes))))))))
+                (if-let* ((earlier (gethash op seen)))
+                    ;; A later target can mark another part of the same tag.
+                    (pcase-dolist (`(,beg ,end ,props) (object-intervals op))
+                      (emacsvox-notmuch--mark-label
+                       (car earlier) beg end (plist-get props 'emacsvox-aural--password-source)
+                       (emacsvox-aural-voice-inaudible-p (plist-get props 'personality))))
+                  (push op changes)
+                  (puthash op changes seen))))))))
     (list :available available :changes (nreverse changes)
           :uncertain (cl-some (lambda (entry) (plist-get entry :uncertain))
                               (plist-get snapshot :entries)))))
@@ -389,6 +601,7 @@ nor its status cues describe the result of a group operation."
          (changes (plist-get outcome :changes))
          (uncertain (plist-get outcome :uncertain))
          (show (eq (plist-get snapshot :kind) 'show))
+         (messages (memq (plist-get snapshot :kind) '(show tree)))
          (count (length (plist-get snapshot :entries)))
          (group (or (plist-get snapshot :group) (> count 1))))
     (when (and (plist-get outcome :available) (> count 0))
@@ -405,11 +618,11 @@ nor its status cues describe the result of a group operation."
           (emacsvox-notmuch--submit-content
            (if group
                (format "%s. %d %s%s targeted" summary count
-                       (if show "message" "thread") (if (= count 1) "" "s"))
+                       (if messages "message" "thread") (if (= count 1) "" "s"))
              summary)
            (append (list :role (if (or group uncertain) 'message-thread 'message)
                          :mail-action-kind 'tag)
-                   (emacsvox-notmuch--tag-targets show count)
+                   (emacsvox-notmuch--tag-targets messages count)
                    (when changes '(:events (message-marked))))
            'state-change
            (when changes
@@ -424,7 +637,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
   (let ((owner ems--interactive-fn-name))
     (if (or (eq owner target)
             (and (eq owner 'notmuch-tag-jump)
-                 (memq target '(notmuch-search-tag notmuch-show-tag))))
+                 (memq target '(notmuch-search-tag notmuch-show-tag notmuch-tree-tag))))
         (let ((snapshot (emacsvox-notmuch--capture-tag-snapshot target arguments)))
           (prog1 (apply original arguments)
             (when (and (ems-interactive-p owner) snapshot)
@@ -435,7 +648,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
   "Report structured tag changes made by TARGET.
 Call ORIGINAL once with ARGUMENTS and preserve its result."
   (let ((mode major-mode)
-        (before (emacsvox-notmuch--current-tags))
+        (before (emacsvox-notmuch--tags-before-edit (emacsvox-notmuch--current-tags)))
         (result (apply original arguments)))
     (when (ems-interactive-p target)
       (let ((changes
@@ -468,6 +681,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
      :id
      (ignore-errors
        (pcase mode
+         ('notmuch-tree-mode (notmuch-tree-get-message-id t))
          ('notmuch-show-mode
           (plist-get (notmuch-show-get-message-properties) :id))
          ('notmuch-search-mode
@@ -508,15 +722,17 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
     'unchanged)))
 
 (defun emacsvox-notmuch--archive-feedback
-    (object unarchive outcome moved)
+    (object unarchive outcome moved &optional tree-kind)
   "Report OUTCOME for archiving OBJECT and any destination MOVED to.
-When UNARCHIVE is non-nil, report the reverse operation."
+When UNARCHIVE is non-nil, report the reverse operation.
+TREE-KIND identifies a source Tree or unthreaded list, even after exit."
   (let* ((show-message-p (eq major-mode 'notmuch-show-mode))
          (part (and moved show-message-p (emacsvox-notmuch--move-to-message-body)))
          (item
           (and
            (or (eq outcome 'changed) moved)
            (pcase major-mode
+             ('notmuch-tree-mode (notmuch-tree-get-message-properties))
              ('notmuch-show-mode
               (notmuch-show-get-message-properties))
              ('notmuch-search-mode
@@ -534,22 +750,25 @@ When UNARCHIVE is non-nil, report the reverse operation."
          (item-summary
           (and
            item
-           (if show-message-p
-               (emacsvox-notmuch-format-show-message item)
-             (emacsvox-notmuch-format-search-result item))))
+           (pcase major-mode
+             ('notmuch-tree-mode (emacsvox-notmuch--tree-summary item))
+             ('notmuch-show-mode (emacsvox-notmuch-format-show-message item))
+             (_ (emacsvox-notmuch-format-search-result item)))))
          (destination-summary
           (or
            item-summary
            (and moved
-                (if (eq major-mode 'notmuch-search-mode)
-                    "End of search results"
-                  (emacsvox-notmuch--view-summary)))))
+                (cond ((memq major-mode '(notmuch-search-mode notmuch-tree-mode))
+                       "End of search results")
+                      (tree-kind (emacsvox-speak--destination-text))
+                      (t (emacsvox-notmuch--view-summary))))))
          (facts
           (append
            (if (eq object 'thread)
                '(:role message-thread)
              '(:role message))
            '(:mail-action-kind archive)
+           (when tree-kind (list :mail-view-kind tree-kind))
            (and (eq outcome 'changed)
                 '(:events (operation-completed)))))
          (actions
@@ -576,10 +795,10 @@ When UNARCHIVE is non-nil, report the reverse operation."
        facts 'state-change actions))))
 
 (defun emacsvox-notmuch--archive-state-around
-    (target object original arguments all-show-messages observe-state)
+    (target object original arguments all-messages observe-state)
   "Report the actual archive state change made by TARGET on OBJECT.
-Call ORIGINAL once with ARGUMENTS.  ALL-SHOW-MESSAGES means OBJECT spans the
-whole Show buffer.  When OBSERVE-STATE is non-nil, compare the targeted tags.
+Call ORIGINAL once with ARGUMENTS.  ALL-MESSAGES selects the displayed
+thread in Show or Tree.  When OBSERVE-STATE is non-nil, compare the tags.
 Nested archive commands contribute state to the outer interactive owner
 instead of producing their own feedback."
   (let* ((owner
@@ -604,7 +823,9 @@ instead of producing their own feedback."
               (and
                configured observe-state
                (emacsvox-notmuch--capture-tag-snapshot
-                target arguments all-show-messages)))
+                target arguments all-messages)))
+             (tree-kind (and owner (eq major-mode 'notmuch-tree-mode)
+                             (emacsvox-notmuch--view-kind)))
              (before-location
               (and owner (emacsvox-notmuch--archive-location)))
              (emacsvox-notmuch--archive-context context)
@@ -617,11 +838,16 @@ instead of producing their own feedback."
               (not (alist-get 'observed context))))
           (emacsvox-notmuch--record-archive-snapshot snapshot))
         (when (and owner (ems-interactive-p target))
-          (emacsvox-notmuch--archive-feedback
-           object (car arguments)
-           (emacsvox-notmuch--archive-outcome context)
-           (emacsvox-notmuch--archive-location-changed-p
-            before-location (emacsvox-notmuch--archive-location))))
+          (let* ((moved (emacsvox-notmuch--archive-location-changed-p
+                         before-location (emacsvox-notmuch--archive-location)))
+                 (feedback (apply-partially #'emacsvox-notmuch--archive-feedback
+                                            object (car arguments)
+                                            (emacsvox-notmuch--archive-outcome context)
+                                            moved tree-kind)))
+            (if (and tree-kind (eq major-mode 'notmuch-tree-mode)
+                     (not (eq (current-buffer) (plist-get before-location :buffer))))
+                (emacsvox-notmuch--tree-entry feedback)
+              (funcall feedback))))
         result))))
 
 (defun emacsvox--advice-notmuch-search-archive-thread-around

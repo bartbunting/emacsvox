@@ -46,6 +46,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'json)
+(require 'url-util)
 (unless emacsvox-curl (warn "This module will not work without Curl."))
 ;;;  Customizations:
 
@@ -120,29 +121,78 @@ Customize this to live on your local disk."
 
 ;;;  url encode:
 
+(declare-function emacsvox--plain-yank-choice "emacsvox-input-protection")
+
+(defun g--query-text (str)
+  "Keep explicit speech marks from STR without importing editing properties."
+  (if (not (object-intervals str)) str
+    (require 'emacsvox-input-protection)
+    (emacsvox--plain-yank-choice str)))
+
+(defun g--encode-parts (str encoder)
+  "Encode STR with ENCODER, keeping speech marks on each escape."
+  (let ((parts (object-intervals (g--query-text str))))
+    (if (null parts)
+        (funcall encoder (substring-no-properties str))
+      (mapconcat
+       (pcase-lambda (`(,start ,end ,props))
+         (apply #'propertize
+                (funcall encoder (substring-no-properties str start end))
+                props))
+       parts))))
+
+(defun g--encoded-api-key (key)
+  "Encode KEY for one request and protect it in feedback records."
+  (if (stringp key) (propertize (url-hexify-string key) 'secret t) ""))
+
+(defun g--decode-url-value (value)
+  "Decode one UTF-8 URL VALUE, preserving literal plus signs and speech marks."
+  (save-match-data
+    (let ((text (g--query-text value))
+          (case-fold-search t))
+      (if (not (object-intervals text))
+          (decode-coding-string
+           (url-unhex-string (if (multibyte-string-p text)
+                                 (encode-coding-string text 'utf-8-unix)
+                               text))
+           'utf-8-unix)
+        ;; A mark can start inside a hex pair or a UTF-8 sequence.
+        (replace-regexp-in-string
+         "%[0-9a-f][0-9a-f]\\(?:%[89ab][0-9a-f]\\)*"
+         (lambda (escape)
+           (let ((char (decode-coding-string
+                        (save-match-data (url-unhex-string escape)) 'utf-8-unix)))
+             (dolist (part (object-intervals escape))
+               (add-text-properties 0 (length char) (nth 2 part) char))
+             char))
+         text t t)))))
+
 (defun g-url-encode (str)
-  "URL encode  string."
-  (mapconcat #'(lambda (c)
-                 (cond ((= c 32) "+")
-                       ((or (and (>= c ?a) (<= c ?z))
-                            (and (>= c ?A) (<= c ?Z))
-                            (and (>= c ?0) (<= c ?9)))
-                        (char-to-string c))
-                       (t (upcase (format "%%%02x" c)))))
-             str
-             ""))
+  "Encode STR as UTF-8 form data, using plus for spaces."
+  (g--encode-parts
+   str
+   (lambda (part)
+     (mapconcat
+      (lambda (byte)
+        (cond ((= byte ?\s) "+")
+              ((or (<= ?a byte ?z) (<= ?A byte ?Z) (<= ?0 byte ?9))
+               (char-to-string byte))
+              (t (format "%%%02X" byte))))
+      (if (multibyte-string-p part)
+          (encode-coding-string part 'utf-8-unix)
+        part)))))
 
 ;;;  transform region
 
+(defvar emacsvox-xslt-options)
+(declare-function emacsvox-xslt--transform "emacsvox-xslt")
+
 (defun g-xsl-transform-region (start end xsl)
   "Replace region by result of transforming via XSL."
-  
-  (call-process-region
-   start end
-   emacsvox-xslt
-   t t nil
-   xsl
-   "-"))
+  (require 'emacsvox-xslt)
+  (let ((emacsvox-xslt-options "--nonet --novalid --encoding utf-8"))
+    (emacsvox-xslt--transform xsl start end nil t)
+    0))
 
 ;;;  html unescape
 
@@ -153,29 +203,26 @@ Customize this to live on your local disk."
     ("&apos;" . "'") ("&amp;" . "&"))
   "Alist of HTML character entities to unescape.")
 
+(defun g--replace-html-entities (start end pairs)
+  "Replace each source in PAIRS once between START and END."
+  (save-excursion
+    (save-match-data
+      (save-restriction
+        (narrow-to-region start end)
+        (goto-char (point-min))
+        (let ((case-fold-search nil)
+              (pattern (regexp-opt (mapcar #'car pairs))))
+          (while (re-search-forward pattern nil t)
+            (replace-match (cdr (assoc (match-string-no-properties 0) pairs)) t t)))))))
+
 (defun g-html-unescape-region (start end)
   "Unescape HTML entities."
-  
-  (save-excursion
-    (cl-loop for entry in g-html-charent-alist
-             do
-             (let ((entity (car  entry))
-                   (replacement (cdr entry)))
-               (goto-char start)
-               (while (search-forward entity end t)
-                 (replace-match replacement nil t))))))
+  (g--replace-html-entities start end g-html-charent-alist))
 
 (defun g-html-escape-region (start end)
   "Escape HTML entities."
-  
-  (save-excursion
-    (cl-loop for entry in g-html-charent-alist
-             do
-             (let ((entity (cdr  entry))
-                   (replacement (car entry)))
-               (goto-char start)
-               (while (search-forward entity end t)
-                 (replace-match replacement nil t))))))
+  (g--replace-html-entities
+   start end (mapcar (lambda (pair) (cons (cdr pair) (car pair))) g-html-charent-alist)))
 
 ;;;  json conveniences:
 
@@ -232,20 +279,31 @@ references, poor-man's xpath."
 (defmacro g-using-scratch(&rest body)
   "Evaluate forms in a  ready to use temporary buffer."
   (declare (indent 1) (debug t))
-  `(let ((buffer (get-buffer-create g-scratch-buffer))
-         (default-process-coding-system (cons 'utf-8 'utf-8))
-         (buffer-undo-list t))
-     (with-current-buffer buffer 
-       (kill-all-local-variables)
-       (erase-buffer)
-       ,@body)))
+  (let ((scratch (make-symbol "scratch")))
+    `(let ((,scratch (generate-new-buffer g-scratch-buffer t))
+           (default-process-coding-system (cons 'utf-8 'utf-8)))
+       (unwind-protect
+           (with-current-buffer ,scratch
+             (buffer-disable-undo)
+             ,@body)
+         (when (buffer-live-p ,scratch) (kill-buffer ,scratch))))))
+
+(defun g--read-response (command)
+  "Run COMMAND in a temporary buffer and check the response before using it."
+  (let ((status (call-process shell-file-name nil '(t nil) nil
+                              shell-command-switch command)))
+    (unless (equal 0 status) (user-error "Web request failed with status %s" status)))
+  (unless (save-excursion
+            (goto-char (point-min))
+            (re-search-forward "[^ \t\r\n\0]" nil t))
+    (user-error "The web request returned no content")))
 
 (defun g-get-result (command)
   "Run command and return its output."
   
   (g-using-scratch
    (set-buffer-multibyte nil)        ;return raw binary string
-   (call-process shell-file-name nil t nil shell-command-switch command)
+   (g--read-response command)
    (buffer-string)))
 
 (defun g-json-get-result (command)
@@ -256,10 +314,15 @@ references, poor-man's xpath."
    (t
     (json-read-from-string (g-get-result command)))))
 
+(defun g--curl-command (url)
+  "Build a curl command that retrieves just URL and checks the HTTP status."
+  (unless emacsvox-curl (user-error "Curl is unavailable"))
+  (format "%s %s --fail --globoff -- %s" (shell-quote-argument emacsvox-curl)
+          g-curl-options (shell-quote-argument url)))
+
 (defun g-json-from-url (url)
   "Return JSON read from URL."
-  (g-json-get-result
-   (format "%s  %s '%s'" emacsvox-curl g-curl-options url)))
+  (g-json-get-result (g--curl-command url)))
 
 (defun g-display-result (command style)
   "Display result retrieved by command using specified style.
@@ -267,9 +330,7 @@ Typically, content is pulled using Curl , converted to HTML using style  and
   previewed via `g-html-handler'."
   
   (g-using-scratch
-   (call-process shell-file-name nil t
-                 nil shell-command-switch
-                 command)
+   (g--read-response command)
    (when style
      (g-xsl-transform-region (point-min) (point-max) style))
    (funcall g-html-handler (current-buffer))))
@@ -279,10 +340,12 @@ Typically, content is pulled using Curl , converted to HTML using style  and
 XML  is transformed via style
   and previewed via `g-html-handler'."
   
-  (with-current-buffer buffer
-    (when style
-      (g-xsl-transform-region (point-min) (point-max) style))
-    (funcall g-html-handler (current-buffer))))
+  (if (not style)
+      (with-current-buffer buffer (funcall g-html-handler (current-buffer)))
+    (with-temp-buffer
+      (insert-buffer-substring-no-properties buffer)
+      (g-xsl-transform-region (point-min) (point-max) style)
+      (funcall g-html-handler (current-buffer)))))
 
 ;;;   HTTP Headers:
 (defvar g-curl-atom-header
@@ -360,16 +423,16 @@ Note that in the Curl output, we see lf rather than crlf.")
 
 (defun g-get-user-input ()
   "Pop up a temporary buffer and collect user input."
-  
-  (let ((annotation nil))
-    (pop-to-buffer (get-buffer-create g-user-edit-buffer))
-    (erase-buffer)
-    (message "Exit recursive edit when done.")
-    (recursive-edit)
-    (local-set-key "\C-c\C-c" 'exit-recursive-edit)
-    (setq annotation (buffer-string))
-    (bury-buffer)
-    annotation))
+  (let ((input (generate-new-buffer g-user-edit-buffer)))
+    (unwind-protect
+        (save-window-excursion
+          (pop-to-buffer input)
+          (local-set-key (kbd "C-c C-c") #'exit-recursive-edit)
+          (message "Press C-c C-c when done.")
+          (recursive-edit)
+          (when (buffer-live-p input)
+            (with-current-buffer input (buffer-string))))
+      (when (buffer-live-p input) (kill-buffer input)))))
 
 ;;;  convert html to text
 

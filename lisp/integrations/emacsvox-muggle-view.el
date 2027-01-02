@@ -39,10 +39,10 @@
 
 (defun emacsvox-muggle-view--begin ()
   "Temporarily toggle hints and announce View navigation."
+  (emacsvox-hydra-body-pre "View")
   (setq emacsvox-muggle-view--hint-state
         (list hydra-is-helpful (not hydra-is-helpful)))
-  (emacsvox-hydra-toggle-talkative)
-  (emacsvox-hydra-body-pre "View"))
+  (emacsvox-hydra-toggle-talkative))
 
 (defun emacsvox-muggle-view--restore ()
   "Restore temporary hints unless changed during the visit."
@@ -56,13 +56,21 @@
   (emacsvox-muggle-view--restore)
   (emacsvox-hydra-post))
 
+(defun emacsvox-muggle-view--help ()
+  "Read all View shortcuts on request."
+  (emacsvox-hydra--binding-help
+   "emacsvox-muggles-view"
+   '(("J" . "hide or expose all blocks")
+     ("SPC" . "page forward") ("DEL" . "page backward")
+     ("c" . "speak character") ("y" . "copy region"))))
+
 (defhydra emacsvox-muggles-view
           (:body-pre
            (emacsvox-muggle-view--begin)
            :hint nil
            :pre emacsvox-hydra-pre :post emacsvox-muggle-view--finish)
           "View Mode"
-          ("?" (emacsvox-hydra-self-help "emacsvox-muggles-view"))
+          ("?" (emacsvox-muggle-view--help))
           ("$" set-selective-display)
           ("%"  View-goto-percent)
           ("'" register-to-point)
@@ -78,7 +86,7 @@
           ("A"beginning-of-defun)
           ("DEL" View-scroll-page-backward)
           ("E"end-of-defun)
-          ("J" (emacsvox-hide-or-expose-block 'all))
+          ("J" (emacsvox-hide-or-expose-all-blocks))
           ("SPC" View-scroll-page-forward)
           ("[" backward-page)
           ("\\" View-search-regexp-backward)
@@ -101,7 +109,7 @@
           ("q" nil "quit")
           ("r" copy-to-register)
           ("s" emacsvox-hydra-toggle-talkative)
-          ("t" (recenter 0))
+          ("t" emacsvox-view-line-to-top)
           ("u" View-scroll-half-page-backward)
           ("w"emacsvox-speak-word)
           ("x" exchange-point-and-mark)
@@ -119,6 +127,7 @@
 
 (defun emacsvox-muggle-view--enter (original &rest arguments)
   "Run ORIGINAL, restoring temporary hint state if entry fails."
+  (when hydra-curr-map (hydra-keyboard-quit))
   (condition-case err
       (apply original arguments)
     ((error quit)

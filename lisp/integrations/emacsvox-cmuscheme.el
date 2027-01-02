@@ -37,6 +37,8 @@
 (require 'emacsvox-preamble)
 (require 'cmuscheme)
 
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+
 ;;;  advice interactive commands.
 
 ;; speech-enable cmuscheme 
@@ -61,16 +63,22 @@
   (emacsvox-icon 'task-done)
   (message "Welcome to inferior scheme mode."))
 
-(defun emacsvox--advice-run-scheme-after (command &rest _)
-  "Report COMMAND after interactive `run-scheme'."
-  (when (ems-interactive-p 'run-scheme)
-    (emacsvox-icon 'task-done)
-    (message "Launched scheme %s" command)))
+(defun emacsvox--advice-run-scheme-around (original command)
+  "Distinguish starting COMMAND from returning to an existing interpreter."
+  (let ((existing (get-buffer-process "*scheme*")))
+    (prog1 (funcall original command)
+      (when-let* (((ems-interactive-p 'run-scheme))
+                  (process (get-buffer-process (current-buffer)))
+                  ((process-live-p process)))
+        (if (eq process existing)
+            (emacsvox-speak--destination 'select-object)
+          (message "Launched scheme %s" command)
+          (emacsvox-icon 'task-done))))))
 
 (advice-add
- 'run-scheme :after
- #'emacsvox--advice-run-scheme-after
- '((name . emacsvox--advice-run-scheme-after)))
+ 'run-scheme :around
+ #'emacsvox--advice-run-scheme-around
+ '((name . emacsvox--advice-run-scheme-around)))
 
 (defmacro emacsvox-cmuscheme--define-region-advice
     (target action)
@@ -110,11 +118,12 @@
     (target
      '(switch-to-scheme
        scheme-send-region-and-go
-       scheme-send-definition-and-go))
+       scheme-send-definition-and-go
+       scheme-compile-region-and-go
+       scheme-compile-definition-and-go))
   (eval
    `(emacsvox-cmuscheme--define-advice ,target :after
-      (emacsvox-icon 'select-object)
-      (emacsvox-speak-mode-line))))
+      (emacsvox-speak--destination 'select-object))))
 
 (defmacro emacsvox-cmuscheme--define-file-advice
     (target action)

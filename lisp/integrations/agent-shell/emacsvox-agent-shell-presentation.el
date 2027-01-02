@@ -116,13 +116,13 @@
                                     "[*[:space:]]+"
                                     "[*[:space:]]+"))))
     (if (and trimmed (not (string-empty-p trimmed)))
-        trimmed
+        (emacsvox-agent-shell--event-text trimmed)
       "Agent shell")))
 
 (defun emacsvox-agent-shell--notification-label ()
   "Identify the shell without reading a title seeded from the first prompt."
   (let ((state (bound-and-true-p agent-shell--state)))
-    (or (emacsvox-agent-shell--nonempty-text (map-elt state :base-buffer-name))
+    (or (emacsvox-agent-shell--spoken-field (map-elt state :base-buffer-name))
         (and (map-nested-elt state '(:session :title)) "Agent shell")
         (emacsvox-agent-shell--session-label))))
 
@@ -239,11 +239,29 @@ INSPECTION-HINT overrides the role-sensitive route to complete content."
 (defconst emacsvox-agent-shell--permission-field-max-characters 160
   "Maximum untrusted characters retained in one permission speech field.")
 
+(defun emacsvox-agent-shell--event-text (text)
+  "Keep the speech protection and explicit voices of event TEXT.
+Discard renderer properties and callback data before formatting a
+notification.  Apply effective visibility in the original shell."
+  (let* ((value (emacsvox-aural--describe-passwords text t))
+         (plain (substring-no-properties value))
+         (end (length value))
+         (start 0))
+    (while (< start end)
+      (let ((next (next-property-change start value end)))
+        (when (emacsvox-aural--string-invisible-p value start)
+          (put-text-property start next emacsvox-aural-source-invisible-property t plain))
+        (dolist (key '(emacsvox-aural--password-source personality))
+          (when-let* ((mark (get-text-property start key value)))
+            (put-text-property start next key mark plain)))
+        (setq start next)))
+    (emacsvox-aural--describe-folds plain)))
+
 (defun emacsvox-agent-shell--permission-field-text (text label)
   "Return bounded permission TEXT identified by LABEL, or nil."
   (when (stringp text)
     (let ((trimmed
-           (string-trim (substring-no-properties text))))
+           (string-trim (emacsvox-agent-shell--event-text text))))
       (unless (string-empty-p trimmed)
         (emacsvox-agent-shell--bounded-text-with-notice
          trimmed emacsvox-agent-shell--permission-field-max-characters
@@ -319,6 +337,12 @@ Signal a user error when BUFFER is neither a shell nor an associated viewport."
             (user-error "This viewport has no agent-shell session")))
        (t (user-error "Not in an agent-shell session"))))))
 
+(defun emacsvox-agent-shell--spoken-field (value)
+  "Trim a nonempty spoken VALUE, keeping speech marks before shortening."
+  (when (stringp value)
+    (let ((text (string-trim (emacsvox-agent-shell--event-text value))))
+      (unless (string-empty-p text) text))))
+
 (defun emacsvox-agent-shell--nonempty-text (value)
   "Return VALUE as trimmed plain text, or nil when it has no text."
   (when (stringp value)
@@ -328,7 +352,7 @@ Signal a user error when BUFFER is neither a shell nor an associated viewport."
 (defun emacsvox-agent-shell--agent-name (state)
   "Return the spoken agent name from STATE and the shell buffer's number."
   (when-let* ((name
-               (emacsvox-agent-shell--nonempty-text
+               (emacsvox-agent-shell--spoken-field
                 (map-nested-elt state '(:agent-config :buffer-name)))))
     (let ((label (if (string-match-p "\\bagent\\'" (downcase name))
                      name
@@ -401,7 +425,7 @@ accessors where agent-shell provides them."
                       (eq 'busy
                           (map-nested-elt state '(:heartbeat :status)))))
                  (project
-                  (emacsvox-agent-shell--nonempty-text
+                  (emacsvox-agent-shell--spoken-field
                    (ignore-errors (agent-shell--project-name))))
                  (status
                   (when viewport-p
@@ -418,7 +442,7 @@ accessors where agent-shell provides them."
              :agent (or (emacsvox-agent-shell--agent-name state)
                         (emacsvox-agent-shell--session-label shell-buffer))
              :project project
-             :title (emacsvox-agent-shell--nonempty-text
+             :title (emacsvox-agent-shell--spoken-field
                      (agent-shell-session-title :shell-buffer shell-buffer))
              :failure (emacsvox-agent-shell--failure-description state)
              :auth (pcase (map-nested-elt state '(:auth-status :state))
@@ -428,13 +452,13 @@ accessors where agent-shell provides them."
              :viewport-position position
              :viewport-status status
              :model
-             (emacsvox-agent-shell--nonempty-text
+             (emacsvox-agent-shell--spoken-field
               (ignore-errors (agent-shell-get-model-name state)))
              :thought-level
-             (emacsvox-agent-shell--nonempty-text
+             (emacsvox-agent-shell--spoken-field
               (ignore-errors (agent-shell-get-thought-level-name state)))
              :mode
-             (emacsvox-agent-shell--nonempty-text
+             (emacsvox-agent-shell--spoken-field
               (ignore-errors (agent-shell-get-mode-name state)))
              :context-percentage
              (emacsvox-agent-shell--context-percentage state)
@@ -442,7 +466,7 @@ accessors where agent-shell provides them."
              (ignore-errors (agent-shell--cost-indicator))
              :session-id
              (when (bound-and-true-p agent-shell-show-session-id)
-               (emacsvox-agent-shell--nonempty-text
+               (emacsvox-agent-shell--spoken-field
                 (agent-shell-session-id :shell-buffer shell-buffer))))))))))
 
 (defun emacsvox-agent-shell--format-brief-header (state)

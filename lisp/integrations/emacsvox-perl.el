@@ -32,6 +32,7 @@
 
 ;;;  requires
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'perl-mode)
 
 ;;;   Advice electric insertion to talk:
@@ -48,29 +49,22 @@
 
 ;;;   Program structure:
 
+(declare-function emacsvox--marked-lines-after "emacsvox-advice")
+
 (defun emacsvox--advice-mark-perl-function-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'mark-perl-function)
-    (emacsvox-icon 'mark-object) (message "Marked procedure")))
+  "Report the selected lines for either spelling of the Perl mark command."
+  (emacsvox--marked-lines-after 'perl-mark-function "procedure")
+  (emacsvox--marked-lines-after 'mark-perl-function "procedure"))
 
-(advice-add 'mark-perl-function :after
-            #'emacsvox--advice-mark-perl-function-after)
+(dolist (target '(perl-mark-function mark-perl-function))
+  (advice-add target :after #'emacsvox--advice-mark-perl-function-after
+              '((name . emacsvox))))
 
-(defun emacsvox--advice-perl-beginning-of-function-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'perl-beginning-of-function)
-    (emacsvox-icon 'large-movement) (emacsvox-speak-line)))
-
-(advice-add 'perl-beginning-of-function :after
-            #'emacsvox--advice-perl-beginning-of-function-after)
-
-(defun emacsvox--advice-perl-end-of-function-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'perl-end-of-function)
-    (emacsvox-icon 'large-movement)))
-
-(advice-add 'perl-end-of-function :after
-            #'emacsvox--advice-perl-end-of-function-after)
+(dolist (target '(perl-beginning-of-function perl-end-of-function))
+  (advice-add target :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'perl target 'large-movement 'before)
+              '((name . emacsvox))))
 
 (provide  'emacsvox-perl)
 

@@ -445,5 +445,81 @@
       (call-interactively (key-binding "j")))
     (should (eq (proced-pid-at-point) 22))))
 
+(ert-deftest emacsvox-proced-row-mark-and-jump-use-current-presentation ()
+  "Keep private arguments live only and leave masks in place on every route."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-proced-test--listing)
+      (let* ((emacsvox-speak-messages t) (inhibit-message nil) (voice-lock-mode t)
+             (args (concat "fruit " (propertize "Peach" 'secret t) " Pears "
+                           (propertize "Mango" 'personality 'inaudible) " Sage "
+                           (propertize "Tart" 'emacsvox-aural--password-source 'concealed-text))))
+        (setq-local proced-process-alist (copy-tree proced-process-alist))
+        (setf (alist-get 'args (cdr (assq 22 proced-process-alist))) args)
+        (emacsvox-proced-test--update)
+        (goto-char (point-min))
+        ;; These changes follow the last process update.
+        (save-excursion
+          (search-forward "Pears")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (search-forward "Sage")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'invisible t))
+        (let (choice)
+          (cl-letf (((symbol-function 'completing-read)
+                     (lambda (_prompt candidates &rest _)
+                       (setq choice (cadr candidates))
+                       (substring-no-properties choice))))
+            (dolist (key '("n" "a" "m" "p" "j"))
+              (let ((out (emacsvox-test--command-output (key-binding key))))
+                (emacsvox-test--check-live-only out "Peach")
+                (emacsvox-test--check-live-only out "Pears")
+                (should-not (string-search "Tart" (prin1-to-string out)))
+                (should-not (string-search "Mango" (car out)))
+                (should-not (string-search "Sage" (car out)))
+                (should (string-search "fruit" (nth 2 out)))
+                (should-not (string-search "Pears" emacsvox-last-message)))))
+          (should (eq (proced-pid-at-point) 22))
+          (should-not (string-search "Tart" choice))
+          (let ((out (emacsvox-test--command-output (lambda () (interactive) (tts-speak choice)))))
+            (emacsvox-test--check-live-only out "Peach")
+            (emacsvox-test--check-live-only out "Pears")
+            (should-not (string-search "Mango" (car out)))
+            ;; A fold in the listing does not collapse the separate choice.
+            (should (string-search "Sage" (car out)))))))))
+
+(ert-deftest emacsvox-proced-navigation-works-with-message-speech-off ()
+  "Disabling incidental messages leaves explicit row and field reads usable."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (emacsvox-proced-test--listing)
+    (let ((emacsvox-speak-messages nil) (inhibit-message nil))
+      (dolist (entry '(("n" "fox b") ("a" "fox b") ("," "sky") ("TAB" "22") ("p" "fox a")))
+        (let ((out (emacsvox-test--command-output (key-binding (kbd (car entry))))))
+          (should (string-search (cadr entry) (car out)))
+          (should (= 1 (length (cadr out))))))
+      (let ((wire (car (emacsvox-test--command-output (key-binding "m")))))
+        (should (string-search "/mark-object." wire))
+        (should-not (string-search "Marked" wire))))))
+
+(ert-deftest emacsvox-proced-jump-checks-start-time-when-pid-is-reused ()
+  "A new process may have the same PID and command during completion."
+  (with-temp-buffer
+    (emacsvox-proced-test--listing)
+    (setq-local proced-process-alist (copy-tree proced-process-alist))
+    (setf (alist-get 'start (cdr (assq 33 proced-process-alist))) '(10 1 0 0))
+    (emacsvox-proced-test--update)
+    (goto-char (point-min))
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (&rest _)
+                 (setq-local proced-process-alist (copy-tree proced-process-alist))
+                 (setf (alist-get 'start (cdr (assq 33 proced-process-alist))) '(10 2 0 0))
+                 (emacsvox-proced-test--update)
+                 "owl")))
+      (should-error (call-interactively (key-binding "j")) :type 'user-error)
+      (should (eq (proced-pid-at-point) 11)))))
+
 (provide 'emacsvox-proced-tests)
 ;;; emacsvox-proced-tests.el ends here

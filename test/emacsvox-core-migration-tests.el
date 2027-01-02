@@ -173,22 +173,14 @@
     left-char right-char backward-char forward-char
     forward-word right-word backward-word left-word
     beginning-of-buffer end-of-buffer
-    tab-to-tab-stop indent-for-tab-command reindent-then-newline-and-indent
-    indent-sexp indent-pp-sexp indent-region indent-relative
+    tab-to-tab-stop reindent-then-newline-and-indent
+    indent-sexp indent-pp-sexp indent-relative
     backward-sentence forward-sentence
     forward-paragraph backward-paragraph
     forward-list backward-list up-list backward-up-list down-list
-    forward-page backward-page
     scroll-up scroll-down scroll-up-command scroll-down-command
     scroll-up-line scroll-down-line
-    quit-window
-    other-frame other-window other-window-backward find-file-other-window
-    next-window-any-frame previous-window-any-frame
-    switch-to-prev-buffer switch-to-next-buffer
-    switch-to-buffer switch-to-buffer-other-window bury-buffer
-    next-buffer previous-buffer switch-to-buffer-other-frame
-    delete-windows-on delete-other-frames delete-completion-window
-    split-window-below split-window-right
+    find-file-other-window
     shrink-window shrink-window-if-larger-than-buffer balance-windows)
   "Core commands migrated with generated native after advice.")
 
@@ -199,6 +191,15 @@
 (defconst emacsvox-test--core-direct-advice
   '((kill-buffer :around emacsvox--advice-kill-buffer-around)
     (kill-current-buffer :around emacsvox--advice-kill-buffer-around)
+    (quit-window :around emacsvox--advice-quit-window-around)
+    (switch-to-prev-buffer :around emacsvox--advice-select-buffer-around)
+    (switch-to-next-buffer :around emacsvox--advice-select-buffer-around)
+    (switch-to-buffer :around emacsvox--advice-select-buffer-around)
+    (switch-to-buffer-other-window :around emacsvox--advice-select-buffer-around)
+    (switch-to-buffer-other-frame :around emacsvox--advice-select-buffer-around)
+    (bury-buffer :around emacsvox--advice-select-buffer-around)
+    (next-buffer :around emacsvox--advice-select-buffer-around)
+    (previous-buffer :around emacsvox--advice-select-buffer-around)
     (delete-forward-char :around emacsvox--advice-delete-forward-char-around)
     (delete-char :around emacsvox--advice-delete-char-around)
     (backward-delete-char :around emacsvox--advice-backward-delete-char-around)
@@ -209,12 +210,16 @@
     (downcase-word :around emacsvox--advice-downcase-word-around)
     (capitalize-word :around emacsvox--advice-capitalize-word-around)
     (forward-button :around emacsvox--advice-forward-button-around)
+    (forward-page :around emacsvox--advice-page-around)
+    (backward-page :around emacsvox--advice-page-around)
     (backward-button :around emacsvox--advice-backward-button-around)
     (forward-sexp :around emacsvox--advice-forward-sexp-around)
     (backward-sexp :around emacsvox--advice-backward-sexp-around)
     (beginning-of-defun :around emacsvox--advice-beginning-of-defun-around)
     (end-of-defun :around emacsvox--advice-end-of-defun-around)
     (insert-char :after emacsvox--advice-insert-char-after)
+    (indent-for-tab-command :around emacsvox--advice-indent-for-tab-command-around)
+    (indent-region :around emacsvox--advice-indent-region-around)
     (kill-word :around emacsvox--advice-kill-word-around)
     (backward-kill-word :around emacsvox--advice-backward-kill-word-around)
     (kill-sexp :around emacsvox--advice-kill-sexp-around)
@@ -227,6 +232,15 @@
     (delete-all-space :around emacsvox--advice-delete-space-around)
     (kill-ring-save :after emacsvox--advice-kill-ring-save-after)
     (untabify :after emacsvox--advice-untabify-after)
+    (other-window :around emacsvox--advice-other-window-around)
+    (other-window-backward :around emacsvox--advice-other-window-around)
+    (next-window-any-frame :around emacsvox--advice-other-window-around)
+    (previous-window-any-frame :around emacsvox--advice-other-window-around)
+    (next-multiframe-window :around emacsvox--advice-other-window-around)
+    (previous-multiframe-window :around emacsvox--advice-other-window-around)
+    (other-frame :around emacsvox--advice-other-window-around)
+    (scroll-left :around emacsvox--advice-scroll-horizontal-around)
+    (scroll-right :around emacsvox--advice-scroll-horizontal-around)
     (scroll-other-window :around emacsvox--advice-scroll-other-window-around)
     (scroll-other-window-up :around emacsvox--advice-scroll-other-window-around)
     (scroll-other-window-down :around emacsvox--advice-scroll-other-window-around)
@@ -235,16 +249,24 @@
     (display-buffer :around emacsvox--advice-display-buffer-around)
     (rename-buffer :after emacsvox--advice-rename-buffer-after)
     (rename-uniquely :after emacsvox--advice-rename-uniquely-after)
-    (make-frame-command :after emacsvox--advice-make-frame-command-after)
-    (move-to-window-line :after
-     emacsvox--advice-move-to-window-line-after)
+    (make-frame-command :around emacsvox--advice-make-frame-command-around)
+    (move-to-window-line :around emacsvox--advice-move-to-window-line-around)
+    (move-to-window-line-top-bottom :around emacsvox--advice-move-to-window-line-around)
     (delete-other-windows :around
      emacsvox--advice-delete-other-windows-around)
-    (split-window-vertically :after
-     emacsvox--advice-split-window-vertically-after)
+    (delete-frame :around emacsvox--advice-delete-frame-around)
+    (delete-other-frames :around emacsvox--advice-delete-frame-around)
+    (delete-windows-on :around emacsvox--advice-delete-windows-on-around)
+    (quit-windows-on :around emacsvox--advice-delete-windows-on-around)
+    (delete-completion-window :around emacsvox--advice-delete-windows-on-around)
+    (window-swap-states :around emacsvox--advice-swap-windows-around)
+    (split-window-below :around emacsvox--advice-split-window-around)
+    (split-window-right :around emacsvox--advice-split-window-around)
+    (split-window-vertically :around emacsvox--advice-split-window-around)
+    (split-window-horizontally :around emacsvox--advice-split-window-around)
+    (split-root-window-right :around emacsvox--advice-split-window-around)
+    (split-root-window-below :around emacsvox--advice-split-window-around)
     (delete-window :around emacsvox--advice-delete-window-around)
-    (split-window-horizontally :after
-     emacsvox--advice-split-window-horizontally-after)
     (call-last-kbd-macro :around
      emacsvox--advice-call-last-kbd-macro-around)
     (progress-reporter-do-update :around
@@ -419,20 +441,82 @@
         'deleted)))
     (should-not events)))
 
-(ert-deftest emacsvox-core-indent-advice-preserves-feedback-order ()
-  "Indentation advice emits its icon before speaking the current column."
-  (let ((ems--interactive-fn-name 'indent-for-tab-command)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-current-column)
-               (lambda () (push 'speak-current-column events))))
-      (emacsvox--advice-indent-for-tab-command-after)
-      ;; The interactive marker was consumed by the first invocation.
-      (emacsvox--advice-indent-for-tab-command-after))
-    (should
-     (equal
-      (nreverse events) '((icon fill-object) speak-current-column)))))
+(ert-deftest emacsvox-core-tab-reports-the-resulting-column-once ()
+  "Tab can indent, insert whitespace or move point past the indentation."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "abc")
+    (let ((tab-always-indent t) (tab-width 4) (indent-tabs-mode nil)
+          (emacsvox-speak-messages t) (inhibit-message nil) (emacsvox-last-message nil)
+          (indent-line-function (lambda () (indent-line-to 2))))
+      (let* ((out (emacsvox-test--command-output 'indent-for-tab-command))
+             (wire (car out)) (cue (string-search "/fill-object." wire)))
+        (should (equal "  abc" (buffer-string)))
+        (should (= 1 (length (cadr out))))
+        (should cue)
+        (when (display-graphic-p)
+          (should (string-search "Column 2" wire cue))
+          (should-not (string-match "^s$" wire cue))))
+      (should-not (cadr (emacsvox-test--command-output 'indent-for-tab-command)))
+      (goto-char (point-max))
+      (let* ((tab-always-indent nil)
+             (out (emacsvox-test--command-output 'indent-for-tab-command)))
+        (should (equal "  abc   " (buffer-string)))
+        (should (= 1 (length (cadr out))))
+        (when (display-graphic-p) (should (string-search "Column 8" (car out)))))
+      (goto-char 1)
+      (let* ((out (emacsvox-test--command-output 'indent-for-tab-command))
+             (plan (car (cadr out))))
+        (should (= 2 (current-column)))
+        (should (eq 'navigation (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                          :occasion)))))))
+
+(ert-deftest emacsvox-core-tab-leaves-completion-in-charge ()
+  "Report the completed field or the native failure without a column echo."
+  (require 'emacsvox-test-speech)
+  (dolist (input '("Pea" "Apple"))
+    (with-temp-buffer
+      (insert input)
+      (overlay-put (make-overlay (point-min) (point)) 'secret t)
+      (let* ((emacsvox-speak-messages t) (inhibit-message nil) (emacsvox-last-message nil)
+             (tab-always-indent 'complete) (tab-first-completion 'eol)
+             (completion-styles '(basic)) (indent-line-function #'ignore) (calls 0)
+             (completion-at-point-functions
+              (list (lambda () (cl-incf calls) (list (pos-bol) (point) '("Pears")))))
+             (out (emacsvox-test--command-output 'indent-for-tab-command))
+             (wire (car out)))
+        (should (= 1 calls))
+        (should-not (string-search "/fill-object." wire))
+        (should-not (string-search "Column" wire))
+        (if (equal input "Pea")
+            (progn
+              (should (equal "Pears" (buffer-string)))
+              (should (= 1 (length (cadr out))))
+              (should (string-search "/complete." wire))
+              (emacsvox-test--check-live-only out "Pears"))
+          (should (equal input (buffer-string)))
+          (when (display-graphic-p) (should (string-search "No match" wire))))))))
+
+(ert-deftest emacsvox-core-tab-and-region-indent-share-feedback ()
+  "Confirm a changed selection once and leave unchanged selections quiet."
+  (require 'emacsvox-test-speech)
+  (dolist (command '(indent-region indent-for-tab-command))
+    (with-temp-buffer
+      (insert "Apple\nPears\n")
+      (let ((emacsvox-speak-messages t) (inhibit-message nil) (emacsvox-last-message nil)
+            (transient-mark-mode t) (indent-region-function nil)
+            (indent-line-function (lambda () (indent-line-to 2))))
+        (goto-char 1) (set-mark (point-max))
+        (let* ((out (emacsvox-test--command-output command))
+               (wire (car out)))
+          (should (equal (buffer-string) "  Apple\n  Pears\n"))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "/fill-object." wire))
+          (should-not (string-match-p "/time\\.\\|Indenting region\\|Column" wire))
+          (when (display-graphic-p) (should (string-search "Indented region" wire))))
+        (goto-char 1) (set-mark (point-max))
+        (should-not (cadr (emacsvox-test--command-output command)))))))
+
 
 (ert-deftest emacsvox-comment-dwim-speaks-active-region ()
   "Interactive comment DWIM speaks the affected region before its icon."
@@ -629,6 +713,7 @@
 
 (ert-deftest emacsvox-speak-windows-scroll-other-window-uses-visible-range ()
   "Read the scrolled window without resizing it or asking for another target."
+  (require 'emacsvox-test-speech)
   (save-window-excursion
     (delete-other-windows)
     (with-temp-buffer
@@ -646,6 +731,9 @@
                  (other-window-scroll-default
                   (lambda () (if (= (cl-incf calls) 1) target origin))))
             (setq events nil)
+            (should-not (cadr (emacsvox-test--command-output (car step) 0)))
+            (should (= 1 calls))
+            (setq calls 0)
             (cl-letf (((symbol-function 'tts--speak)
                        (lambda (text)
                          (push (list text (selected-window) emacsvox-aural-submission-occasion)
@@ -660,6 +748,35 @@
                            (list (list (buffer-substring-no-properties
                                         (window-start target) (window-end target t))
                                        target 'navigation))))))))))
+
+(ert-deftest emacsvox-speak-windows-scroll-horizontal-reports-the-view ()
+  "Check direction, a reversed prefix, the left edge and programmatic calls."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((auto-hscroll-mode nil) (truncate-lines t))
+        (insert (make-string (* 3 (window-width)) ?x))
+        (goto-char 1)
+        (redisplay t)
+        (pcase-dolist (`(,cmd ,count ,left ,message)
+                       '((scroll-right 3 0 nil)
+                         (scroll-left 3 3 "View moved right")
+                         (scroll-left -1 2 "View moved left")
+                         (scroll-right 3 0 "View moved left")))
+          (let* ((out (emacsvox-test--command-output cmd count)) (wire (car out)))
+            (should (= (window-hscroll) left))
+            (should (= (point) 1))
+            (if message
+                (progn
+                  (should (= 1 (length (cadr out))))
+                  (should (string-search "/scroll." wire))
+                  (should (string-search message wire)))
+              (should (string-empty-p wire)))))
+        (should-not (cadr (emacsvox-test--command-output
+                           (lambda () (interactive) (scroll-left 4)))))
+        (should (= (window-hscroll) 4))))))
 
 (ert-deftest emacsvox-speak-windows-scroll-reports-visible-text-and-percentage ()
   "Test real bounds and integer percentages in source and compiled callers."
@@ -693,6 +810,28 @@
                                  '("35% " notification notification))))
             (should (eq (get-text-property 0 'personality (caar events))
                         'voice-smoothen))))))))
+
+(ert-deftest emacsvox-speak-windows-scroll-keeps-the-page-on-a-shared-speaker ()
+  "The percentage must not cancel the cue and visible text it follows."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dotimes (row 200) (insert (format "row%03d\n" row)))
+      (cl-letf (((symbol-function 'tts-notify-process) (lambda () tts-speaker-process)))
+        (dolist (command '(scroll-up-command scroll-up scroll-up-line
+                           scroll-down-command scroll-down scroll-down-line))
+          (ert-info ((symbol-name command))
+            (goto-char 491)
+            (set-window-start (selected-window) 421)
+            (redisplay t)
+            (let* ((wire (car (emacsvox-test--command-output command 1)))
+                   (cue (string-search "/scroll." wire))
+                   (row (string-search "row070" wire))
+                   (percent (string-search "35%" wire)))
+              (should (and cue row percent (< cue row percent)))
+              (should-not (string-search "s\n" wire cue)))))))))
 
 (ert-deftest emacsvox-core-untabify-advice-uses-explicit-region-arguments ()
   "Untabify cleanup replaces nonbreaking spaces inside its advised region."
@@ -1125,20 +1264,38 @@
       '((stop all) (icon close-object) speak-mode-line)))))
 
 (ert-deftest emacsvox-core-buffer-selection-advice-is-interactive-only ()
-  "Buffer selection feedback is emitted only for its interactive command."
-  (let ((ems--interactive-fn-name 'switch-to-buffer)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-other-window-after)
-      (emacsvox--advice-switch-to-buffer-after)
-      (emacsvox--advice-switch-to-buffer-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) speak-mode-line)))))
+  "Review an unchanged view without a cue and cue an actual switch once."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((switch-to-prev-buffer-skip (lambda (&rest _) t))
+          (source (window-buffer)) events)
+      (with-temp-buffer
+        (let ((target (current-buffer)))
+          (cl-letf (((symbol-function 'emacsvox-icon)
+                     (lambda (icon) (push icon events)))
+                    ((symbol-function 'emacsvox-speak-mode-line)
+                     (lambda () (push emacsvox-aural-submission-occasion events))))
+            (let ((ems--interactive-fn-name 'switch-to-buffer))
+              (emacsvox--advice-other-window-around #'ignore)
+              (should (eq ems--interactive-fn-name 'switch-to-buffer)))
+            (switch-to-buffer target)
+            (should-not events)
+            (should (eq (funcall-interactively #'switch-to-buffer target) target))
+            (should (equal events '(inspection)))
+            (dolist (command '(next-buffer previous-buffer switch-to-prev-buffer
+                               switch-to-next-buffer bury-buffer))
+              (setq events nil)
+              (call-interactively command)
+              (should (eq target (window-buffer)))
+              (should (equal events '(inspection))))
+            (setq events nil)
+            (should (eq source (funcall-interactively #'switch-to-buffer source)))
+            (should (equal events '(navigation select-object)))))))))
+
+(ert-deftest emacsvox-core-window-quit-requires-a-dismissal ()
+  "Keep a protected dedicated window quiet and report a successful quit."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--check-window-quit 'fundamental-mode))
 
 (ert-deftest emacsvox-core-display-buffer-advice-uses-explicit-argument ()
   "Identify the displayed buffer even when the original window keeps focus."
@@ -1164,19 +1321,158 @@
         (should-not feedback)))))
 
 (ert-deftest emacsvox-core-window-configuration-advice-preserves-feedback ()
-  "Generic window changes emit resize feedback once when interactive."
-  (let ((ems--interactive-fn-name 'split-window-right)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-split-window-right-after)
-      (emacsvox--advice-split-window-right-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon window-resize) speak-mode-line)))))
+  "Report the real split or swap once, including a veto and a direct call."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((window (selected-window)))
+      (should-not (cadr (emacsvox-test--command-output 'window-swap-states)))
+      (dolist (cmd '(split-window-below split-window-vertically split-root-window-below
+                     split-window-right split-window-horizontally split-root-window-right))
+        (let ((previous (window-parameter window 'split-window)))
+          (unwind-protect
+              (progn
+                (set-window-parameter window 'split-window (lambda (w &rest _) w))
+                (should-not (cadr (emacsvox-test--command-output cmd)))
+                (should (one-window-p 'nomini)))
+            (set-window-parameter window 'split-window previous)))
+        (let* ((wire (car (emacsvox-test--command-output cmd)))
+               (cue (string-search "/window-resize." wire)))
+          (should (< cue (string-search "Split" wire)))
+          (should-not (string-search "/window-resize." wire (1+ cue))))
+        (delete-other-windows))
+      (let ((right (split-window-right)))
+        (with-temp-buffer
+          (set-window-buffer right (current-buffer))
+          (let ((wire (car (emacsvox-test--command-output 'window-swap-states))))
+            (should (eq right (selected-window)))
+            (should (< (string-search "/task-done." wire)
+                       (string-search "Swapped windows" wire) (string-search "right window" wire))))
+          (let ((ems--interactive-fn-name 'other-command))
+            (window-swap-states)
+            (should (eq window (selected-window)))
+            (should (eq ems--interactive-fn-name 'other-command))))))))
+
+(ert-deftest emacsvox-core-window-dismissal-checks-the-target ()
+  "No change cue for a missing view, an ignored deletion or a lone completion."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((completion-reference-buffer (current-buffer)))
+      (should-not (cadr (emacsvox-test--command-output 'delete-completion-window)))
+      (with-temp-buffer
+        (let ((buffer (current-buffer)) (home (selected-window)) icons)
+          (cl-letf (((symbol-function 'emacsvox-icon) (lambda (name) (push name icons)))
+                    ((symbol-function 'emacsvox-speak-mode-line) #'ignore))
+            (dolist (cmd '(delete-windows-on quit-windows-on))
+              (funcall-interactively cmd buffer)
+              (should-not icons)
+              (let ((target (split-window-right)))
+                (set-window-buffer target buffer)
+                (set-window-dedicated-p target t)
+                (set-window-parameter target 'delete-window 'ignore)
+                (funcall-interactively cmd (buffer-name buffer))
+                (should (eq buffer (window-buffer target)))
+                (should-not icons)
+                (set-window-parameter target 'delete-window nil)
+                (funcall-interactively cmd buffer)
+                (should-not (window-live-p target))
+                (should (equal icons (list (if (eq cmd 'quit-windows-on)
+                                               'close-object 'window-resize))))
+                (setq icons nil)))
+            (select-window (split-window-right))
+            (call-interactively #'delete-completion-window)
+            (should (eq home (selected-window)))
+            (should (equal icons '(window-resize)))))))))
+
+(ert-deftest emacsvox-core-window-line-speaks-each-real-step-once ()
+  "Check the direct command, the M-r cycle, prefixes and unchanged point."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (dotimes (i 150) (insert (format "Row%03d\n" i)))
+      (goto-char 1)
+      (set-window-start nil 1)
+      (redisplay t)
+      (let ((recenter-positions '(middle top bottom)) (recenter-last-op nil)
+            (last-command 'move-to-window-line-top-bottom) (scroll-margin 0))
+        (should-not (cadr (emacsvox-test--command-output 'move-to-window-line 0)))
+        (dolist (step '((move-to-window-line 3) (move-to-window-line-top-bottom 5)
+                        (move-to-window-line-top-bottom) (move-to-window-line-top-bottom)
+                        (move-to-window-line-top-bottom)))
+          (let* ((start (point)) (out (apply #'emacsvox-test--command-output step))
+                 (wire (car out)) (row (buffer-substring (line-beginning-position)
+                                                         (line-end-position))))
+            (should-not (= start (point)))
+            (should (= 1 (length (cadr out))))
+            (should (< (string-search "s\n" wire) (string-search "/large-movement." wire)
+                       (string-search row wire)))))))))
+
+(ert-deftest emacsvox-core-graphical-frame-destination-and-selection ()
+  "Read the new frame, keep focus and cue actual cross-frame moves once."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (let* ((destination (current-buffer)) (home (selected-frame)) created
+             (after-make-frame-functions
+              (list (lambda (frame)
+                      (setq created frame)
+                      (set-window-buffer (frame-selected-window frame) destination)))))
+        (setq-local mode-line-format "Orchard" header-line-format nil)
+        (switch-to-buffer (other-buffer))
+        (unwind-protect
+            (progn
+              (let ((wire (car (emacsvox-test--command-output 'make-frame-command))))
+                (should (frame-live-p created))
+                (should (eq home (selected-frame)))
+                (should (< (string-search "s\n" wire) (string-search "/open-object." wire)
+                           (string-search "orchard" wire))))
+              (should-not (string-search "/select-object."
+                                         (car (emacsvox-test--command-output 'other-frame 0))))
+              (dolist (cmd '(other-frame next-window-any-frame previous-window-any-frame
+                             next-multiframe-window previous-multiframe-window))
+                (select-frame home)
+                (let* ((wire (car (emacsvox-test--command-output cmd)))
+                       (cue (string-search "/select-object." wire)))
+                  (should (eq created (selected-frame)))
+                  (should (< cue (string-search "orchard" wire)))
+                  (should-not (string-search "/select-object." wire (1+ cue)))))
+              (should (string-search "/close-object."
+                                     (car (emacsvox-test--command-output 'delete-frame))))
+              (should-not (frame-live-p created))
+              (should (eq home (selected-frame))))
+          (select-frame home)
+          (when (frame-live-p created) (delete-frame created)))))))
+
+(ert-deftest emacsvox-core-graphical-window-boundary-keeps-the-message ()
+  "Give the native boundary message once per request, including a full cycle."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local mode-line-format "Draft" header-line-format nil)
+      (let ((emacsvox-speak-messages t) (inhibit-message nil)
+            (emacsvox-last-message nil) (start (selected-window)))
+        (dolist (count '(1 1 -1 0 2))
+          (when (= count 2) (split-window-right))
+          (let* ((cmd (if (and (< count 0) (fboundp 'other-window-backward))
+                          'other-window-backward 'other-window))
+                 (out (emacsvox-test--command-output cmd count)))
+            (should (eq start (selected-window)))
+            (should (= 1 (length (cadr out))))
+            (should (string-search "No other window to select" (car out)))
+            (should-not (string-search "draft" (car out)))
+            (should-not (string-search "/select-object." (car out)))))
+        (let ((wire (car (emacsvox-test--command-output 'other-window))))
+          (should-not (eq start (selected-window)))
+          (should (string-search "Right window draft" wire))
+          (should (string-search "/select-object." wire)))))))
 
 (ert-deftest emacsvox-speak-windows-position-follows-the-selected-view ()
   "Identify each view of the same buffer in one destination announcement."
@@ -1185,7 +1481,7 @@
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
       (setq-local mode-line-format "Draft" header-line-format nil)
-      (let ((split-window-keep-point t) speech)
+      (let ((split-window-keep-point t) (emacsvox-speak-messages nil) speech)
         (cl-letf (((symbol-function 'tts-stop) #'ignore)
                   ((symbol-function 'emacsvox-icon) #'ignore)
                   ((symbol-function 'tts-speak)
@@ -1196,7 +1492,7 @@
                         (let ((current-prefix-arg prefix))
                           (call-interactively command))
                         (should (equal (list (list expected occasion)) speech))))
-            (check 'other-window "draft" 'navigation)
+            (check 'other-window "draft" 'inspection)
             (check 'split-window-below "Split, top window draft" 'state-change)
             (check 'other-window "Bottom window draft" 'navigation)
             (check 'split-window-right "Split, bottom left window draft" 'state-change 25)
@@ -1605,6 +1901,47 @@
       (delete-process tts-speaker-process)
       (kill-buffer origin)
       (kill-buffer target))))
+
+(ert-deftest emacsvox-core-page-speech-preserves-the-selection-and-mark-rings ()
+  (require 'emacsvox-test-speech)
+  (dolist (active '(nil t))
+    (with-temp-buffer
+      (insert "First page\n\fSecond page\n\fLast page\n")
+      (goto-char (point-min))
+      (set-marker (mark-marker) 4)
+      (let ((transient-mark-mode t) (mark-active active)
+            (mark-ring nil) (global-mark-ring nil))
+        (dolist (command '(emacsvox-speak-page backward-page forward-page forward-page
+                           forward-page forward-page backward-page))
+          (let ((out (emacsvox-test--command-output command)))
+            (should (= 4 (mark t)))
+            (should (eq mark-active active))
+            (should-not mark-ring)
+            (should-not global-mark-ring)
+            (when (eq command 'emacsvox-speak-page)
+              (should (bobp))
+              (should (string-search "First page" (car out))))))))))
+
+(ert-deftest emacsvox-core-page-speech-follows-motion-once ()
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "First page\n\fLast page\n\f")
+    (goto-char (point-min))
+    (should-not (cadr (emacsvox-test--command-output #'backward-page)))
+    (let ((out (emacsvox-test--command-output #'forward-page)))
+      (should (looking-at-p "Last page"))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "Last page" (car out))))
+    (let ((out (emacsvox-test--command-output #'forward-page)))
+      (should (eobp))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "bottom" (car out)))
+      (should-not (string-search "Last page" (car out))))
+    (should-not (cadr (emacsvox-test--command-output #'forward-page)))
+    (let ((out (emacsvox-test--command-output #'backward-page)))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "Last page" (car out))))
+    (should-not (cadr (emacsvox-test--command-output #'backward-page 0)))))
 
 (provide 'emacsvox-core-migration-tests)
 ;;; emacsvox-core-migration-tests.el ends here

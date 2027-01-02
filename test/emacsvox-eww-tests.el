@@ -63,20 +63,26 @@
 
 (defconst emacsvox-test--eww-ui-after-targets
   '(eww-up-url eww-top-url eww-next-url eww-previous-url
-    eww-back-url eww-forward-url
+    eww-back-url eww-forward-url eww-list-histories eww-history-browse
     eww eww-open-in-new-buffer eww-reload eww-open-file
     eww-add-bookmark eww-beginning-of-text eww-end-of-text
-    eww-bookmark-browse eww-bookmark-kill eww-bookmark-yank
+    eww-bookmark-browse eww-bookmark-yank
     eww-list-bookmarks eww-next-bookmark eww-previous-bookmark
-    eww-change-select eww-toggle-checkbox eww-submit
+    eww-submit
     shr-next-link shr-previous-link
-    eww-list-buffers eww-buffer-kill eww-buffer-select
+    eww-list-buffers
     eww-buffer-show-next eww-buffer-show-previous
     eww-restore-history)
   "EWW navigation and UI targets expected to use direct native advice.")
 
 (ert-deftest emacsvox-eww-ui-advice-is-directly-registered ()
   "EWW navigation and UI advice uses native advice directly."
+  (should (advice-member-p #'emacsvox--advice-eww-buffer-kill-around 'eww-buffer-kill))
+  (should (advice-member-p #'emacsvox--advice-eww-bookmark-kill-around 'eww-bookmark-kill))
+  (should (advice-member-p #'emacsvox--advice-eww-toggle-checkbox-around 'eww-toggle-checkbox))
+  (should (advice-member-p #'emacsvox--advice-eww-change-select-around 'eww-change-select))
+  (should (advice-member-p #'emacsvox--advice-eww-buffer-select-around 'eww-buffer-select))
+  (should (advice-member-p #'emacsvox-eww--preview-after-close 'eww-buffer-show))
   (dolist (target emacsvox-test--eww-ui-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -271,10 +277,39 @@
     (with-temp-buffer
       (setq major-mode 'eww-mode)
       (let ((tts-speaker-process nil))
-        (cl-letf (((symbol-function 'emacsvox-speak-windowful) #'ignore))
-          (funcall post-action))
+        (funcall post-action)
         (should (eq tts-punctuation-mode 'some))
         (should-not tts-punctuation-mode-override)))))
+
+(ert-deftest emacsvox-eww-autospeak-keeps-the-layout-and-follows-focus ()
+  "Read the first screen in place.  A late page cannot interrupt another window."
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((other (split-window-below))
+             (page (current-buffer))
+             (major-mode 'eww-mode)
+             (tts-speaker-process nil)
+             (emacsvox-we-xpath-filter nil)
+             heard)
+        (insert "First line\n")
+        (dotimes (_ (frame-height)) (insert "Middle\n"))
+        (insert "Last line")
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'emacsvox-aural--submit-passage)
+                   (lambda (text icon) (push (list text icon) heard))))
+          (emacsvox-eww--read-first-window)
+          (should (window-live-p other))
+          (should (eq (window-buffer) page))
+          (should (= (point) (point-min)))
+          (should (eq (cadar heard) 'scroll))
+          (should (string-search "First line" (caar heard)))
+          (should-not (string-search "Last line" (caar heard)))
+          (set-window-buffer other (get-buffer-create "*scratch*"))
+          (select-window other)
+          (with-current-buffer page (emacsvox-eww--read-first-window))
+          (should (length= heard 1)))))))
 
 (ert-deftest emacsvox-eww-url-navigation-feedback-is-target-aware ()
   "Only matching EWW URL navigation cues and speaks the header."
@@ -359,21 +394,6 @@
       (emacsvox--advice-eww-after "https://example.test")
       (emacsvox--advice-eww-open-file-after "page.html"))
     (should (equal events '(open-object)))))
-
-(ert-deftest emacsvox-eww-bookmark-movement-keeps-unconditional-speech ()
-  "Bookmark movement always speaks, but only interactive movement cues."
-  (let ((ems--interactive-fn-name 'eww-next-bookmark)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events))))
-      (emacsvox--advice-eww-previous-bookmark-after)
-      (emacsvox--advice-eww-next-bookmark-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon select-object) speak-line)))))
 
 (ert-deftest emacsvox-eww-link-navigation-preserves-feedback ()
   "Interactive link movement speaks the link without an earcon."
@@ -500,19 +520,80 @@
           (message "Navigation check complete")
           (should (equal notifications '("Navigation check complete"))))))))
 
+(defun emacsvox-test--eww-with-pages (fn)
+  "Run FN with two disposable EWW pages, leaving existing pages alone."
+  (require 'emacsvox-test-speech)
+  (when (or (get-buffer "*eww buffers*")
+            (match-buffers (lambda (buf) (with-current-buffer buf (derived-mode-p 'eww-mode)))))
+    (ert-skip "This check needs an empty EWW buffer list"))
+  (save-window-excursion
+    (let ((pages nil) (emacsvox-speak-messages nil))
+      (unwind-protect
+          (progn
+            (dolist (title (list "Apples" (concat "Red " (propertize "Pears" 'secret t))))
+              (let ((buf (generate-new-buffer "*sample web page*")))
+                (push buf pages)
+                (with-current-buffer buf
+                  (eww-mode)
+                  (setq-local eww-data (list :title title :url "https://example.invalid/")))))
+            (switch-to-buffer (car pages))
+            (funcall fn pages))
+        (dolist (buf (cons (get-buffer "*eww buffers*") pages))
+          (when (buffer-live-p buf)
+            (with-current-buffer buf (kill-local-variable 'kill-buffer-query-functions))
+            (kill-buffer buf)))))))
+
 (ert-deftest emacsvox-eww-buffer-select-feedback-preserves-order ()
-  "Selecting an EWW buffer cues, speaks the mode line, then opens."
-  (let ((ems--interactive-fn-name 'eww-buffer-select)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-eww-buffer-select-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) speak-mode-line (icon open-object))))))
+  "Present the selected title between the existing cues in one announcement."
+  (emacsvox-test--eww-with-pages
+   (lambda (pages)
+     (let ((start (emacsvox-test--command-output 'eww-list-buffers)))
+       (should (eq major-mode 'eww-buffers-mode))
+       (should (string-search "open-object" (car start)))
+       (should (string-search (if (looking-at "Red") "Pears" "Apples") (car start))))
+     (dolist (cmd '(eww-buffer-show-next eww-buffer-show-previous))
+       (let ((out (emacsvox-test--command-output cmd)))
+         (should (= 1 (length (cadr out))))
+         (should (string-search "select-object" (car out)))
+         (if (looking-at "Red")
+             (emacsvox-test--check-live-only out "Pears")
+           (should (string-search "Apples" (car out))))))
+     (goto-char (point-min))
+     (search-forward "Pears")
+     (let* ((out (emacsvox-test--command-output 'eww-buffer-select))
+            (wire (car out)))
+       (should (eq (window-buffer) (car pages)))
+       (should (= 1 (length (cadr out))))
+       (emacsvox-test--check-live-only out "Pears")
+       (should (< (string-search "select-object" wire) (string-search "Pears" wire)
+                  (string-search "open-object" wire)))
+       (should-not (string-search "\ns\n" wire (string-search "select-object" wire)))))))
+
+(ert-deftest emacsvox-eww-buffer-close-keeps-refused-rows-and-ends-cleanly ()
+  "Leave the selected row intact on refusal and handle closing the last page."
+  (emacsvox-test--eww-with-pages
+   (lambda (pages)
+     (emacsvox-test--command-output 'eww-list-buffers)
+     (goto-char (point-min))
+     (search-forward "Apples")
+     (beginning-of-line)
+     (let ((before (buffer-string)) (position (point)))
+       (with-current-buffer (cadr pages)
+         (setq-local kill-buffer-query-functions (list (lambda () nil))))
+       (should-not (cadr (emacsvox-test--command-output 'eww-buffer-kill)))
+       (should (buffer-live-p (cadr pages)))
+       (should (equal before (buffer-string)))
+       (should (= position (point)))
+       (with-current-buffer (cadr pages) (kill-local-variable 'kill-buffer-query-functions)))
+     (let ((out (emacsvox-test--command-output 'eww-buffer-kill)))
+       (should-not (buffer-live-p (cadr pages)))
+       (should (string-search "close-object" (car out)))
+       (emacsvox-test--check-live-only out "Pears"))
+     (let ((out (emacsvox-test--command-output 'eww-buffer-kill)))
+       (should-not (buffer-live-p (car pages)))
+       (should (string-search "close-object" (car out)))
+       (should (string-search "No EWW buffers" (car out)))
+       (should (= (point-min) (point-max)))))))
 
 (defconst emacsvox-test--eww-url-around-advice
   '((eww-follow-link
@@ -598,6 +679,23 @@
         (let ((out (emacsvox-test--check-copy 'eww command image '(4))))
           (should (string-search image (car out))))
         (emacsvox-test--check-copy 'eww command nil)))))
+
+(ert-deftest emacsvox-eww-copy-uses-the-complete-utf8-destination ()
+  "Read and copy the same result, including marked terms and target parameters."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let* ((target (concat "https://example.invalid/" (propertize "Pears" 'secret t)
+                           "/日本語?fruit=1&name=Bob+Lee#tree"))
+           (wrapper (concat (emacsvox-google-result-url-prefix)
+                            (g--encode-parts target #'url-hexify-string) "&source=web"))
+           (emacsvox-speak-messages t))
+      (insert (propertize "Choice" 'shr-url wrapper))
+      (goto-char (point-min))
+      (should (equal target (funcall emacsvox-eww-url-at-point)))
+      (dolist (command '(shr-copy-url shr-maybe-probe-and-copy-url))
+        (let ((out (emacsvox-test--check-copy 'eww command (url-encode-url target))))
+          (emacsvox-test--check-live-only out "Pears")
+          (should-not (string-search "source=web" (car out))))))))
 
 (ert-deftest emacsvox-eww-copy-without-a-link-leaves-the-kill-ring-alone ()
   "Keep the original explanation without revisiting a previous Google result."
@@ -1037,7 +1135,7 @@
                                :title (and (eq case 'titled) "News")))
                (emacsvox-eww-rename-buffer nil)
                (emacsvox-eww-post-hook (when (eq case 'post-hook) (list #'ignore)))
-               (emacsvox-eww--opening-page (and (eq case 'opening) eww-data))
+               (emacsvox-eww--opening-page (and (eq case 'opening) (cons eww-data 'open-object)))
                (header-line-format "Page header")
                (wire
                 (car
@@ -3165,9 +3263,342 @@ With MULTI, supply a universal prefix.  Return speech and plans."
             (should-not (file-exists-p emacsvox-eww-marks-file))
             (with-current-buffer editor
               (should (buffer-modified-p))
-              (should (equal (buffer-string) ";; Manual edits\n"))))
+              (should (equal (buffer-string) ";; Manual edits\n"))
+              (save-buffer))
+            (with-temp-file emacsvox-eww-marks-file (insert ";; Newer marks\n"))
+            (let ((err (should-error (emacsvox-eww-delete-mark "Place") :type 'user-error)))
+              (should (equal (error-message-string err) "EWW marks file changed on disk")))
+            (should (eq (gethash "Place" emacsvox-eww-marks) mark))
+            (should (equal (with-current-buffer editor (buffer-string)) ";; Manual edits\n"))
+            (with-temp-buffer
+              (insert-file-contents emacsvox-eww-marks-file)
+              (should (equal (buffer-string) ";; Newer marks\n"))))
         (when (buffer-live-p editor)
           (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
+
+(ert-deftest emacsvox-eww-bookmarks-and-history-announce-destinations-once ()
+  "Read list entries and finished pages, including deferred bookmark visits."
+  (skip-unless (and (display-graphic-p) (libxml-available-p)))
+  (require 'emacsvox-test-speech)
+  (let ((lists '("*eww bookmarks*" "*eww history*")))
+    (when (cl-some #'get-buffer lists)
+      (ert-skip "This check needs unused EWW lists"))
+    (ert-with-temp-directory eww-bookmarks-directory
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let* ((eww-mode-hook nil) (eww-header-line-format "%t ")
+                 (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+                 (eww-retrieve-command nil) (emacsvox-eww-post-hook nil)
+                 (emacsvox-speak-messages nil)
+                 (eww-bookmarks
+                  (cl-loop for title in '("Apples" "Mango")
+                           for path = (expand-file-name (concat title ".html")
+                                                        eww-bookmarks-directory)
+                           do (with-temp-file path
+                                (insert "<html><head><title>" title "</title></head>"
+                                        "<body>Chapter contents</body></html>"))
+                           collect (list :url (concat "file://" path) :title title))))
+            (unwind-protect
+                (progn
+                  (eww-write-bookmarks)
+                  (eww-mode)
+                  (emacsvox-test--eww-output
+                   (lambda () (eww-browse-url (plist-get (car eww-bookmarks) :url))))
+                  (dolist (delay '(nil t))
+                    (let ((row (emacsvox-test--command-output 'eww-list-bookmarks)))
+                      (should (string-search "Apples" (car row)))
+                      (should (= 1 (length (cadr row)))))
+                    (dolist (cmd '(eww-bookmark-browse eww-next-bookmark eww-previous-bookmark))
+                      (let ((fetch (symbol-function 'eww-retrieve)) pending out)
+                        (cl-letf (((symbol-function 'eww-retrieve)
+                                   (lambda (&rest args)
+                                     (if delay (setq pending args) (apply fetch args)))))
+                          (setq out (emacsvox-test--command-output cmd)))
+                        (when delay
+                          (should pending)
+                          (should-not (cadr out))
+                          (setq out (emacsvox-test--eww-output (lambda () (apply fetch pending)))))
+                        (should (= 1 (length (cadr out))))
+                        (should (string-search (if (eq cmd 'eww-bookmark-browse)
+                                                   "open-object" "select-object")
+                                               (car out)))
+                        (should (string-search (if (eq cmd 'eww-next-bookmark)
+                                                   "Mango" "Apples")
+                                               (car out)))
+                        (should-not (string-search "Chapter" (car out)))))
+                    (let ((row (emacsvox-test--command-output 'eww-list-histories)))
+                      (should (string-search "Mango" (car row)))
+                      (should (= 1 (length (cadr row))))
+                      (should-not (string-search "Chapter" (prin1-to-string row))))
+                    (forward-line 1)
+                    (emacsvox-test--eww-check-page-title
+                     (emacsvox-test--command-output 'eww-history-browse) "Apples")))
+              (dolist (name lists)
+                (when-let* ((list-buffer (get-buffer name))) (kill-buffer list-buffer))))))))))
+
+(ert-deftest emacsvox-eww-history-list-keeps-private-titles-live-only ()
+  "Leave marked text and the saved page out of records for the history list."
+  (require 'emacsvox-test-speech)
+  (skip-unless (not (get-buffer "*eww history*")))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eww-mode)
+      (setq-local eww-history (list (list :title (concat "Red " (propertize "Pears" 'secret t))
+                                          :text "Saved page contents" :url "https://example.test/")))
+      (unwind-protect
+          (let ((out (emacsvox-test--command-output 'eww-list-histories)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should-not (string-search "Saved page contents" (prin1-to-string out))))
+        (when-let* ((buf (get-buffer "*eww history*"))) (kill-buffer buf))))))
+
+(ert-deftest emacsvox-eww-bookmark-edit-cues-match-the-saved-list ()
+  "Do not confirm a declined bookmark or a deletion that left the list intact."
+  (require 'emacsvox-test-speech)
+  (skip-unless (not (get-buffer "*eww bookmarks*")))
+  (ert-with-temp-directory eww-bookmarks-directory
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eww-mode)
+        (setq-local eww-data '(:title "Fruit" :url "https://example.test/fruit"))
+        (let ((eww-bookmarks nil) (eww-bookmark-kill-ring nil)
+              (emacsvox-speak-messages nil) accept)
+          (unwind-protect
+              (progn
+                (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) accept)))
+                  (should-not (cadr (emacsvox-test--command-output 'eww-add-bookmark)))
+                  (should-not eww-bookmarks)
+                  (setq accept t)
+                  (should (string-search "mark-object"
+                                         (car (emacsvox-test--command-output 'eww-add-bookmark)))))
+                (eww-list-bookmarks)
+                ;; Re-reading replaces the entries without rebuilding the rows.
+                (eww-read-bookmarks)
+                (should-not (cadr (emacsvox-test--command-output 'eww-bookmark-kill)))
+                (should eww-bookmark-kill-ring)
+                (eww-list-bookmarks)
+                (should (string-search "delete-object"
+                                       (car (emacsvox-test--command-output 'eww-bookmark-kill))))
+                (eww-read-bookmarks)
+                (should-not eww-bookmarks))
+            (when-let* ((buf (get-buffer "*eww bookmarks*"))) (kill-buffer buf))))))))
+
+(defun emacsvox-test--eww-form-page ()
+  "Render a local form with real EWW input properties."
+  (let ((shr-external-rendering-functions
+         '((form . eww-tag-form) (input . eww-tag-input) (select . eww-tag-select))))
+    (emacsvox-test--eww-page
+     '(div nil (p nil "First")
+           (form nil
+                 (input ((type . "hidden") (name . "token") (value . "Internal")))
+                 (input ((type . "checkbox") (name . "notice"))) "Notify" (br nil)
+                 (input ((type . "radio") (name . "fruit") (value . "a") (checked . "checked")))
+                 "Apples" (br nil)
+                 (input ((type . "radio") (name . "fruit") (value . "b"))) "Plums" (br nil)
+                 (select ((name . "pick"))
+                         (option ((value . "1")) "Melon") (option ((value . "2")) "Lemon"))
+                 (input ((type . "text") (value . "Red Pears") (size . "14")))
+                 (input ((type . "password") (value . "Private") (size . "10")))
+                 (input ((type . "submit") (value . "Save"))))
+           (p nil "Following")))))
+
+(ert-deftest emacsvox-eww-tab-reads-one-control-and-protects-field-values ()
+  "Move both ways through controls without reading adjacent or hidden values."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (emacsvox-test--eww-form-page)
+    (save-excursion
+      (search-forward "Pears")
+      (overlay-put (make-overlay (match-beginning 0) (match-end 0)) 'secret t))
+    (let ((labels '("Notify unchecked" "Apples checked" "Plums unchecked" "Melon"
+                    "Red Pears" "hidden password" "Save")))
+      (dolist (cmd '(shr-next-link shr-previous-link))
+        (dolist (label (if (eq cmd 'shr-next-link) labels (cdr (reverse labels))))
+          (let* ((out (emacsvox-test--command-output cmd)) (wire (car out)))
+            (should (string-search label wire))
+            (should-not (string-match-p "Internal\\|Private\\|Following" (prin1-to-string out)))
+            (when (equal label "Red Pears")
+              (emacsvox-test--check-live-only out "Pears"))
+            (dolist (other (remove label labels))
+              (should-not (string-search other wire)))))))))
+
+(ert-deftest emacsvox-eww-form-actions-confirm-only-changes ()
+  "Read a changed control once.  Leave cancellation and reselection quiet."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--eww-form-page)
+      (let ((last-nonmenu-event nil) (emacsvox-speak-messages nil))
+        (dolist (label '("Notify checked" "Notify unchecked" nil "Plums checked"))
+          (unless (equal label "Notify unchecked") (shr-next-link))
+          (let ((out (emacsvox-test--command-output 'eww-toggle-checkbox)))
+            (if (null label)
+                (should-not (cadr out))
+              (should (= 1 (length (cadr out))))
+              (should (string-search "button" (car out)))
+              (should (string-search label (car out))))))
+        (shr-next-link)
+        (dolist (choice '(nil 1 2 2))
+          (let* ((before (plist-get (get-text-property (point) 'eww-form) :value))
+                 (out (cl-letf (((symbol-function 'popup-menu)
+                                 (lambda (menu &rest _)
+                                   (when choice (call-interactively (aref (nth choice menu) 1))))))
+                        (emacsvox-test--command-output 'eww-change-select))))
+            (if (and (equal choice 2) (equal before "1"))
+                (progn
+                  (should (= 1 (length (cadr out))))
+                  (should (string-search "button" (car out)))
+                  (should (string-search "Lemon" (car out))))
+              (should-not (cadr out)))))
+        (should (looking-at "Lemon"))))))
+
+(ert-deftest emacsvox-eww-link-jump-reads-the-anchor-and-keeps-the-page ()
+  "A fragment keeps the page available for later navigation, even in Emacs 30."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--eww-filter-page
+   (concat "<p>Intro</p><p><a href='#target'>Next</a> <a href='#missing'>Missing</a></p>"
+           "<h2 id='target'>Pears</h2><p>End</p>")
+   (lambda ()
+     (let ((last-nonmenu-event nil) (emacsvox-we-url-executor nil)
+           (emacsvox-speak-messages nil) (dom (emacsvox-eww-current-dom)))
+       (save-excursion
+         (search-forward "Pears")
+         (overlay-put (make-overlay (match-beginning 0) (match-end 0)) 'secret t))
+       (dolist (label '("Intro" "Missing" "Next"))
+         (goto-char (point-min))
+         (search-forward label)
+         (backward-char)
+         (let ((out (emacsvox-test--command-output 'eww-follow-link)))
+           (if (equal label "Next")
+               (progn
+                 (should (looking-at "Pears"))
+                 (should (string-search "button" (car out)))
+                 (should (= 1 (length (cadr out))))
+                 (emacsvox-test--check-live-only out "Pears"))
+             (should-not (cadr out))))
+         (should (eq dom (emacsvox-eww-current-dom)))
+         (should (equal "Example" (emacsvox-eww-current-title)))
+         (emacsvox-eww-prepare-eww))
+       (should (string-suffix-p "#target" (eww-current-url)))
+       (emacsvox-test--eww-output (lambda () (eww-back-url)))
+       (should (string-suffix-p "#missing" (eww-current-url)))
+       (should (eq dom (emacsvox-eww-current-dom)))))))
+
+(ert-deftest emacsvox-eww-link-opens-a-different-page-once ()
+  "Keep the link cue with the title for immediate and deferred retrieval."
+  (skip-unless (display-graphic-p))
+  (ert-with-temp-directory directory
+    (let ((other (expand-file-name "other.html" directory))
+          (eww-header-line-format "%t ") (emacsvox-we-url-executor nil)
+          (last-nonmenu-event nil))
+      (with-temp-file other
+        (insert "<html><head><title>Destination</title></head><body>Other</body></html>"))
+      (dolist (delay '(nil t))
+        (emacsvox-test--eww-filter-page
+         (concat "<p>Start <a href='file://" other "'>Open</a></p>")
+         (lambda ()
+           (search-forward "Open")
+           (backward-char)
+           (let ((fetch (symbol-function 'eww-retrieve)) pending out)
+             (cl-letf (((symbol-function 'eww-retrieve)
+                        (lambda (&rest args)
+                          (if delay (setq pending args) (apply fetch args)))))
+               (setq out (emacsvox-test--eww-output
+                          (lambda () (call-interactively #'eww-follow-link)))))
+             (when delay
+               (should pending)
+               (should-not (cadr out))
+               (setq out (emacsvox-test--eww-output (lambda () (apply fetch pending)))))
+             (should (= 1 (length (cadr out))))
+             (should (string-search "button" (car out)))
+             (should (string-search "Destination" (car out)))
+             (should-not (string-search "Example" (car out)))
+             (should (equal "Destination" (emacsvox-eww-current-title))))))))))
+
+(ert-deftest emacsvox-eww-marks-browse-keeps-drafts-and-reads-the-first-mark ()
+  "Only an untouched marks list can be refreshed in place."
+  (require 'emacsvox-test-speech)
+  (skip-when (get-buffer "EWW Marks"))
+  (let ((emacsvox-eww-marks (make-hash-table :test #'equal))
+        (emacsvox-eww--marks-buffer nil)
+        (draft (generate-new-buffer "EWW Marks"))
+        (emacsvox-speak-messages nil)
+        browser other undo)
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (with-current-buffer draft
+              (buffer-enable-undo)
+              (insert "Unsaved notes")
+              (setq undo buffer-undo-list))
+            (puthash (concat "Red " (propertize "Pears" 'secret t))
+                     (make-emacsvox-eww-mark :name "Red Pears") emacsvox-eww-marks)
+            (let ((out (emacsvox-test--command-output 'emacsvox-eww-marks-browse)))
+              (setq browser (current-buffer))
+              (should-not (eq draft browser))
+              (should (string-search "/select-object." (car out)))
+              (should (string-search "EWW Marks Browser" (car out)))
+              (emacsvox-test--check-live-only out "Pears")
+              (should (equal (button-label (button-at (point))) "Red Pears")))
+            (with-current-buffer draft
+              (should (equal "Unsaved notes" (buffer-string)))
+              (should (eq undo buffer-undo-list))
+              (should (buffer-modified-p)))
+            (goto-char (point-max))
+            (clrhash emacsvox-eww-marks)
+            (let ((out (emacsvox-test--command-output 'emacsvox-eww-marks-browse)))
+              (should (eq browser (current-buffer)))
+              (should (zerop (buffer-size)))
+              (should (string-search "No Emacsvox EWW Marks" (car out))))
+            (let ((inhibit-read-only t)) (insert "Edited list"))
+            (set-buffer-modified-p nil)
+            (setq other (emacsvox-eww-marks-browse))
+            (should-not (eq other browser))
+            (should (equal "Edited list" (with-current-buffer browser (buffer-string)))))
+        (dolist (buffer (list other browser draft))
+          (when (buffer-live-p buffer) (kill-buffer buffer)))))))
+
+(ert-deftest emacsvox-eww-default-name-keeps-an-unrelated-draft ()
+  "Preserve the draft and the supplied HTML, then reuse the real page."
+  (skip-unless (libxml-available-p))
+  (skip-when (get-buffer "*eww*"))
+  (ert-with-temp-directory directory
+    (let ((file (expand-file-name "fruit.html" directory))
+          (draft (generate-new-buffer "*eww*"))
+          (data (generate-new-buffer " *Local page*"))
+          (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
+          (eww-mode-hook nil) (eww-retrieve-command nil)
+          (emacsvox-eww-post-hook nil) (emacsvox-we-xsl-p nil)
+          (emacsvox-speak-messages nil) (tts-quiet t)
+          page undo)
+      (save-window-excursion
+        (unwind-protect
+            (progn
+              (with-temp-file file (insert "<html><body>Melon</body></html>"))
+              (with-current-buffer data
+                (insert "Content-Type: text/html; charset=utf-8\n\n<html><body>Apple</body></html>")
+                (goto-char (point-min)))
+              (switch-to-buffer draft)
+              (buffer-enable-undo)
+              (insert "Unsaved notes")
+              (setq undo buffer-undo-list)
+              (eww (browse-url-file-url file) nil data)
+              (setq page (current-buffer))
+              (should (derived-mode-p 'eww-mode))
+              (should-not (eq draft page))
+              (should (string-search "Apple" (buffer-string)))
+              (eww-open-file file)
+              (should (eq page (current-buffer)))
+              (should (string-search "Melon" (buffer-string)))
+              (with-current-buffer draft
+                (should (equal (buffer-string) "Unsaved notes"))
+                (should (eq undo buffer-undo-list))
+                (should (buffer-modified-p))))
+          (dolist (buffer (list page draft data))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

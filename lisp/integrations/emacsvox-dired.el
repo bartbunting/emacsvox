@@ -197,6 +197,7 @@ separately voiced words.  Leave plain filenames decoded as usual."
 
 (defun emacsvox-dired--protected-filename (&optional target decoded spoken)
   "Return a safe name when Dired's filename or link TARGET has hidden spans.
+If TARGET is `listed', return the printed link target even when unmarked.
 With DECODED, mark the name for speech while retaining its characters.
 With SPOKEN, preserve the voices of that filename during navigation."
   ;; `dired-get-filename' decodes escapes and strips all properties.
@@ -228,6 +229,7 @@ With SPOKEN, preserve the voices of that filename during navigation."
                      (emacsvox-aural--replace-property-runs text hidden replace)
                      'emacsvox-aural--masked-password replace))))
               (emacsvox-dired--entry-voices label))))
+         ((eq target 'listed) (emacsvox-dired--entry-voices text))
          (spoken (emacsvox-dired--voiced-name spoken text)))))))
 
 (defun emacsvox-dired--current-entry-content ()
@@ -343,6 +345,35 @@ suppressed because the aural submission owns audible presentation."
    (emacsvox-aural-source-substring (line-beginning-position) (line-end-position))
    (ems--display-props-get)))
 
+(defun emacsvox-dired--virtual-p ()
+  "Return non-nil when Dired is displaying a saved listing."
+  (let ((reverter revert-buffer-function))
+    ;; Look through Wdired's override without changing the buffer's handler.
+    (when (eq major-mode 'wdired-mode)
+      (remove-function (var reverter) 'wdired-revert))
+    (eq reverter 'dired-virtual-revert)))
+
+(defun emacsvox-dired--listed-detail (start end)
+  "Read a requested detail from START to END, even with details folded."
+  (let* ((buffer-invisibility-spec
+          (if (listp buffer-invisibility-spec)
+              (remq 'dired-hide-details-detail buffer-invisibility-spec)
+            buffer-invisibility-spec))
+         (text (emacsvox-aural-source-substring start end)))
+    (if (or (text-property-not-all 0 (length text) emacsvox-aural-source-invisible-property nil text)
+            (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text))
+        "hidden text"
+      (emacsvox-dired--entry-voices text))))
+
+(defun emacsvox-dired--listed-permissions ()
+  "Return the printed mode string before the current entry's name."
+  (save-excursion
+    (save-match-data
+      (when-let* ((end (dired-move-to-filename)))
+        (beginning-of-line)
+        (when (re-search-forward dired-re-perms end t)
+          (emacsvox-dired--listed-detail (match-beginning 0) (match-end 0)))))))
+
 (defun emacsvox-dired-entry-facts (&optional event extra-states)
   "Return semantic facts for the Dired entry at point.
 
@@ -362,6 +393,10 @@ from the Dired marker column."
          (kind
           (cond
            ((null filename) 'other)
+           ((emacsvox-dired--virtual-p)
+            ;; A live path of the same name can identify a different file.
+            (pcase (string-to-char (or (emacsvox-dired--listed-permissions) ""))
+              (?d 'directory) (?l 'symbolic-link) (?- 'file) (_ 'other)))
            ((file-symlink-p filename) 'symbolic-link)
            ((file-directory-p filename) 'directory)
            ((file-regular-p filename) 'file)
@@ -530,23 +565,20 @@ The action cue precedes destination speech in one replaceable transaction."
         result)
     (apply orig-fun arguments)))
 
+(declare-function emacsvox--quit-window "emacsvox-advice-windows")
+
 (defun emacsvox--advice-dired-quit-window-around (orig-fun &rest arguments)
   "Call ORIG-FUN and report an interactive dismissal originating in Dired."
-  (let* ((dired-p (derived-mode-p 'dired-mode))
-         (interactive-p
-          (and dired-p (ems-interactive-p 'quit-window)))
-         (context
-          (and
-           interactive-p
-           (emacsvox-aural-capture-context 'dired 'state-change)))
-         (result (apply orig-fun arguments)))
-    (when interactive-p
-      (let ((emacsvox-aural-submission-context context))
-        (emacsvox-dired--call-with-aural-presentation
-         '(:role filesystem-listing
-           :events (filesystem-listing-closed))
-         'state-change #'emacsvox-speak--destination 'close-object)))
-    result))
+  (if (not (and (derived-mode-p 'dired-mode) (ems-interactive-p 'quit-window)))
+      (apply orig-fun arguments)
+    (let ((context (emacsvox-aural-capture-context 'dired 'state-change)))
+      (emacsvox--quit-window
+       orig-fun arguments
+       (lambda ()
+         (let ((emacsvox-aural-submission-context context))
+           (emacsvox-dired--call-with-aural-presentation
+            '(:role filesystem-listing :events (filesystem-listing-closed))
+            'state-change #'emacsvox-speak--destination 'close-object)))))))
 
 (advice-add
  'quit-window :around
@@ -1605,15 +1637,30 @@ SOURCE-FACTS preserve the selected Dired entry."
   "Options passed to Unix builtin `file' command.")
 
 (defun emacsvox-dired-show-file-type (&optional file deref-symlinks)
-  "Displays type of current file by running command file.
-Like Emacs' built-in dired-show-file-type but allows user to customize
-options passed to command `file'."
+  "Report the type of FILE, following symlinks with a prefix DEREF-SYMLINKS.
+In Dired, run the file program with `emacsvox-dired-file-cmd-options'.
+In Virtual Dired, use the type recorded on the current row.  A saved
+link identifies its target by name only."
   (interactive (list (dired-get-filename t t) current-prefix-arg))
   (let* ((protected (and file (emacsvox-dired--protected-filename)))
-         (link (and file (not deref-symlinks) (file-symlink-p file)))
+         (listed (and file (emacsvox-dired--virtual-p) (equal file (dired-get-filename t t))
+                      (plist-get (emacsvox-dired-entry-facts) :entry-kind)))
+         (link (and file (not listed) (not deref-symlinks) (file-symlink-p file)))
          (target (and link (emacsvox-dired--protected-filename t))))
     (cond
      ((not file) (emacsvox-dired--present-missing-entry 'file-type))
+     (listed
+      (let ((type (pcase listed
+                    ('directory "directory")
+                    ('file "regular file")
+                    ('symbolic-link
+                     (unless deref-symlinks
+                       (if-let* ((name (emacsvox-dired--protected-filename 'listed)))
+                           (concat "Symbolic link to " name)
+                         "Symbolic link"))))))
+        (if type (emacsvox-dired--present-inspection 'file-type type)
+          (emacsvox-dired--present-inspection
+           'file-type "File type unavailable in this listing" 'warn-user t))))
      ;; Some versions of file print an error and exit successfully.
      ((not (or link (file-exists-p file)))
       (emacsvox-dired--present-inspection
@@ -1658,10 +1705,48 @@ options passed to command `file'."
        :entry-inspection-kind header)
      'inspection 'section)))
 
+(defun emacsvox-dired--listed-time (kind)
+  "Return the time printed in a saved listing if its switches report KIND."
+  (save-excursion
+    (save-match-data
+      (let* ((switches (or dired-actual-switches ""))
+             (option (and (string-match
+                           (rx (or bos blank) "--time" (or "=" (+ blank)) (group (+ (not blank))))
+                           switches)
+                          (match-string 1 switches)))
+             (field (cond
+                     ((member option '("atime" "use" "access")) 'access-time)
+                     ((member option '("mtime" "modification")) 'modification-time)
+                     ((or option (dired-check-switches switches "c")) nil)
+                     ((dired-check-switches switches "u") 'access-time)
+                     (t 'modification-time))))
+        (when-let* (((eq field kind))
+                    (name (dired-move-to-filename))
+                    (size (emacsvox-dired--size-bounds name))
+                    (value (string-trim (emacsvox-dired--listed-detail (cdr size) name)))
+                    ((not (string-empty-p value))))
+          (concat (if (eq kind 'access-time) "Last accessed on " "Modified on ") value))))))
+
 (defun emacsvox-dired--inspect-attribute (kind filename accessor describe)
   "Present KIND from FILENAME using ACCESSOR and DESCRIBE, or report failure."
-  (if (not filename)
-      (emacsvox-dired--present-missing-entry kind)
+  (cond
+   ((not filename) (emacsvox-dired--present-missing-entry kind))
+   ((emacsvox-dired--virtual-p)
+    (if-let* ((description
+               (pcase kind
+                 ('permissions
+                  (when-let* ((bits (emacsvox-dired--listed-permissions)))
+                    (funcall describe bits)))
+                 ('size (when-let* ((size (funcall accessor nil))) (funcall describe size)))
+                 (_ (emacsvox-dired--listed-time kind)))))
+        (emacsvox-dired--present-inspection kind description)
+      (emacsvox-dired--present-inspection
+       kind (format "%s unavailable in this listing"
+                    (pcase kind
+                      ('permissions "Permissions") ('size "Size")
+                      ('access-time "Access time") (_ "Modification time")))
+       'warn-user t)))
+   (t
     (if-let* ((attributes (condition-case nil (file-attributes filename)
                              (file-error nil)))
               (value (funcall accessor attributes)))
@@ -1669,7 +1754,7 @@ options passed to command `file'."
       (emacsvox-dired--present-inspection
        kind (format "Cannot read file attributes for %s"
                     (or (emacsvox-dired--protected-filename) filename))
-       'warn-user t))))
+       'warn-user t)))))
 
 (defvar-local emacsvox-dired--last-size nil
   "Entry, completion time and optional disk usage for a quick repeat of z.")
@@ -1718,8 +1803,8 @@ options passed to command `file'."
 
 (defun emacsvox-dired--file-size (attributes repeat)
   "Describe ATTRIBUTES or the listed size.  Request exact bytes on REPEAT."
-  (let ((size (file-attribute-size attributes)) text)
-    (when (eq size -1)
+  (let ((size (and attributes (file-attribute-size attributes))) text)
+    (when (or (not attributes) (eq size -1))
       (setq size nil)
       (when-let* ((bounds (emacsvox-dired--size-bounds)))
         (let ((buffer-invisibility-spec
@@ -1731,7 +1816,8 @@ options passed to command `file'."
     (when size
       (let* ((exact (numberp size))
              (value (if exact (emacsvox-dired--size-text size repeat) size)))
-        (concat (cond (exact "File size ")
+        (concat (cond ((and exact (not attributes)) "Listed size ")
+                      (exact "File size ")
                       (repeat "Exact byte count unavailable. Listed size ")
                       (t "Listed size "))
                 ;; Conversion to bytes discards the source properties.
@@ -1754,8 +1840,10 @@ options passed to command `file'."
 
 (defun emacsvox-dired-speak-file-size ()
   "Speak the size of the file at point in units such as kilobytes.
-Press z again within half a second to hear the byte count.
-For a directory, report disk usage measured by du in 1024-byte blocks."
+Press z again within half a second for the byte count when available.
+For a directory, report disk usage measured by du in 1024-byte blocks.
+In Virtual Dired, read the size printed on the row.  For a directory
+this excludes its contents."
   (interactive)
   ;; Stop obsolete main speech before a potentially slow directory scan.
   (tts-stop)
@@ -1765,7 +1853,7 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
                       (equal filename (car previous))
                       (<= 0 (- (float-time) (cadr previous)) 0.5))))
     (setq emacsvox-dired--last-size nil)
-    (if (and filename (file-directory-p filename))
+    (if (and filename (not (emacsvox-dired--virtual-p)) (file-directory-p filename))
         (let ((name (or (emacsvox-dired--protected-filename)
                         (pcase (dired-get-filename 'no-dir t)
                           ("." "current directory")
@@ -1791,7 +1879,8 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
          description)))))
 
 (defun emacsvox-dired-speak-file-modification-time ()
-  "Speak modification time  of the current file."
+  "Speak the current file's modification time.
+In Virtual Dired this requires a listing that shows modification times."
   (interactive)
   (emacsvox-dired--inspect-attribute
    'modification-time (dired-get-filename nil t) #'file-attribute-modification-time
@@ -1799,7 +1888,8 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
      (format "Modified on: %s" (format-time-string emacsvox-speak-time-format value)))))
 
 (defun emacsvox-dired-speak-file-access-time ()
-  "Speak access time  of the current file."
+  "Speak the current file's access time.
+In Virtual Dired this requires a listing that shows access times."
   (interactive)
   (emacsvox-dired--inspect-attribute
    'access-time (dired-get-filename nil t) #'file-attribute-access-time
@@ -1807,13 +1897,20 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
      (format "Last accessed on %s" (format-time-string emacsvox-speak-time-format value)))))
 
 (defun emacsvox-dired-speak-symlink-target ()
-  "Speaks the target of the symlink on the current line."
+  "Speak the link target on this line, using the saved name in Virtual Dired."
   (interactive)
   (let* ((filename (dired-get-filename nil t))
          (name (and filename (or (emacsvox-dired--protected-filename) filename))))
     (cond
      ((not filename)
       (emacsvox-dired--present-missing-entry 'symbolic-link-target))
+     ((emacsvox-dired--virtual-p)
+      (if-let* (((eq 'symbolic-link (plist-get (emacsvox-dired-entry-facts) :entry-kind)))
+                (target (emacsvox-dired--protected-filename 'listed)))
+          (emacsvox-dired--present-inspection
+           'symbolic-link-target (concat "Target is " target))
+        (emacsvox-dired--present-inspection
+         'symbolic-link-target "No link target in this listing" 'warn-user t)))
      ((file-symlink-p filename)
       (emacsvox-dired--present-inspection
        'symbolic-link-target
@@ -1828,7 +1925,7 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
        'warn-user t)))))
 
 (defun emacsvox-dired-speak-file-permissions ()
-  "Speak the permissions of the current file."
+  "Speak this file's permissions, using the saved mode in Virtual Dired."
   (interactive)
   (emacsvox-dired--inspect-attribute
    'permissions (dired-get-filename nil t) #'file-attribute-modes

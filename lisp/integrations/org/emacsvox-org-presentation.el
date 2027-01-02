@@ -222,7 +222,7 @@ Only source heading markers are changed; body punctuation stays intact."
 (defun emacsvox-org--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
   (concat
-   (propertize (buffer-name) 'personality 'voice-lighten-medium)
+   (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
    ", "
    (propertize
     (downcase

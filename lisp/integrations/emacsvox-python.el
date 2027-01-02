@@ -35,6 +35,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
@@ -210,6 +211,48 @@ are captured as compatibility actions instead of resolving independently."
 (advice-add 'python-check :after
             #'emacsvox--advice-python-check-after)
 
+(defun emacsvox-python--status-copy (text start end)
+  "Keep marks and current mutes on TEXT quoted from START through END."
+  (if (not (equal text (buffer-substring-no-properties start end)))
+      text
+    (let ((copy (emacsvox--protect-choice-text text start end))
+          (pos start))
+      ;; The status describes the current line while its overlays still apply.
+      (while (< pos end)
+        (let ((next (next-single-char-property-change pos 'personality nil end))
+              (voice (get-char-property pos 'personality)))
+          (when (and voice (emacsvox-aural-voice-inaudible-p voice))
+            (when (eq copy text) (setq copy (copy-sequence text)))
+            (put-text-property (- pos start) (- next start) 'personality voice copy))
+          (setq pos next)))
+      copy)))
+
+(defun emacsvox--advice-python-shell-send-region-around
+    (original start end &rest args)
+  "Protect Python's status line while ORIGINAL sends START to END with ARGS.
+Python quotes the first line after leading newlines without properties.
+Restore marks on that exact copy, leaving the program sent to Python alone."
+  (let ((source (current-buffer))
+        (notify (symbol-function 'message)))
+    (cl-letf (((symbol-function 'message)
+               (lambda (control &rest values)
+                 (when (and (eq source (current-buffer))
+                            (equal control "Sent: %s...")
+                            (stringp (car values))
+                            (<= (point-min) start end (point-max)))
+                   (save-excursion
+                     (goto-char start)
+                     (skip-chars-forward "\n" end)
+                     (setq values
+                           (cons (emacsvox-python--status-copy
+                                  (car values) (point) (min end (pos-eol)))
+                                 (cdr values)))))
+                 (apply notify control values))))
+      (apply original start end args))))
+
+(advice-add 'python-shell-send-region :around
+            #'emacsvox--advice-python-shell-send-region-around)
+
 (defun emacsvox--advice-python-shell-send-region-after (&rest _)
   "Report submitting a region to an inferior Python process."
   (emacsvox-python--operation-started 'python-shell-send-region))
@@ -294,203 +337,119 @@ are captured as compatibility actions instead of resolving independently."
 (advice-add 'python-indent-dedent-line-backspace :around
             #'emacsvox--advice-python-indent-dedent-line-backspace-around)
 
-(defun emacsvox--advice-python-fill-paragraph-after (&rest _)
-  "Cue an interactive paragraph fill."
-  (when (ems-interactive-p 'python-fill-paragraph)
-    (emacsvox-python--submit-actions
-     (emacsvox-python--edit-facts 'fill-paragraph 'paragraph)
-     'edit)))
+(defun emacsvox--advice-python-fill-paragraph-around (original &rest arguments)
+  "Cue an interactive fill only if ORIGINAL with ARGUMENTS changes text."
+  (if (not (ems-interactive-p 'python-fill-paragraph))
+      (apply original arguments)
+    (let ((tick (buffer-chars-modified-tick)))
+      (prog1 (apply original arguments)
+        (unless (= tick (buffer-chars-modified-tick))
+          (emacsvox-python--submit-actions
+           (emacsvox-python--edit-facts 'fill-paragraph 'paragraph) 'edit))))))
 
-(advice-add 'python-fill-paragraph :after
-            #'emacsvox--advice-python-fill-paragraph-after)
+(advice-add 'python-fill-paragraph :around
+            #'emacsvox--advice-python-fill-paragraph-around)
 
-(defun emacsvox--advice-python-indent-shift-left-after
-    (start end &rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'python-indent-shift-left)
-    (emacsvox-python--submit-text
-     (format "Left shifted block  containing %s lines"
-             (count-lines start end))
-     (emacsvox-python--edit-facts 'shift-left 'block)
-     'edit)))
+(defun emacsvox-python--indent-around
+    (target kind original start end &rest args)
+  "Report interactive TARGET's edit KIND over the original Python lines.
+ORIGINAL takes START, END and ARGS.  Both Python and rigid indentation
+skip a partial first line.  A negative right shift moves lines left."
+  (if (not (ems-interactive-p target))
+      (apply original start end args)
+    (let* ((first (save-excursion
+                    (goto-char start)
+                    (unless (bolp) (forward-line 1))
+                    (point)))
+           (lines (if (< first end) (count-lines first end) 0))
+           (tick (buffer-chars-modified-tick))
+           (count (and (car args) (prefix-numeric-value (car args))))
+           (edit (if (and (eq kind 'shift-right) count (< count 0))
+                     'shift-left
+                   kind)))
+      (prog1 (apply original start end args)
+        (when (and (> lines 0) (not (eq count 0))
+                   (/= tick (buffer-chars-modified-tick)))
+          (emacsvox-python--submit-text
+           (format "%s containing %d line%s"
+                   (pcase edit
+                     ('shift-left "Left shifted block")
+                     ('shift-right "Right shifted block")
+                     ('indent-region "Indented region"))
+                   lines (if (= lines 1) "" "s"))
+           (emacsvox-python--edit-facts edit 'block)
+           'edit))))))
 
-(advice-add 'python-indent-shift-left :after
-            #'emacsvox--advice-python-indent-shift-left-after)
+(defun emacsvox--advice-python-indent-shift-left-around (original &rest args)
+  "Report lines shifted left by ORIGINAL with ARGS."
+  (apply #'emacsvox-python--indent-around
+         'python-indent-shift-left 'shift-left original args))
 
-(defun emacsvox--advice-python-indent-shift-right-after
-    (start end &rest _)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'python-indent-shift-right)
-    (emacsvox-python--submit-text
-     (format "Right shifted block  containing %s lines"
-             (count-lines start end))
-     (emacsvox-python--edit-facts 'shift-right 'block)
-     'edit)))
+(advice-add 'python-indent-shift-left :around
+            #'emacsvox--advice-python-indent-shift-left-around)
 
-(advice-add 'python-indent-shift-right :after
-            #'emacsvox--advice-python-indent-shift-right-after)
+(defun emacsvox--advice-python-indent-shift-right-around (original &rest args)
+  "Report lines shifted right by ORIGINAL with ARGS."
+  (apply #'emacsvox-python--indent-around
+         'python-indent-shift-right 'shift-right original args))
 
-(defun emacsvox--advice-python-indent-region-after (start end)
-  "Speak number of lines that were shifted"
-  (when (ems-interactive-p 'indent-region)
-    (emacsvox-python--submit-text
-     (format "Indented region   containing %s lines"
-             (count-lines start end))
-     (emacsvox-python--edit-facts 'indent-region 'block)
-     'edit)))
+(advice-add 'python-indent-shift-right :around
+            #'emacsvox--advice-python-indent-shift-right-around)
 
-(advice-add 'python-indent-region :after
-            #'emacsvox--advice-python-indent-region-after)
+(defun emacsvox--advice-python-indent-region-around (original &rest args)
+  "Report the region indented by ORIGINAL with ARGS."
+  (apply #'emacsvox-python--indent-around
+         'indent-region 'indent-region original args))
+
+(advice-add 'python-indent-region :around
+            #'emacsvox--advice-python-indent-region-around)
 
 ;;;   buffer navigation
 
 (defun emacsvox--advice-python-mark-defun-after (&rest _)
   "Present the function selected by an interactive mark command."
-  (when (ems-interactive-p 'python-mark-defun)
-    (emacsvox-python--submit-message
-     (format
-      "Marked function containing %s lines"
-      (count-lines (point) (mark 'force)))
-     '(:role code-construct
-       :events (code-selection-created)
-       :syntax-role function)
-     'state-change)))
+  (when (and (ems-interactive-p 'python-mark-defun)
+             (mark t) (/= (point) (mark t)))
+    (let ((lines (count-lines (point) (mark t))))
+      (emacsvox-python--submit-message
+       (format "Marked function containing %d line%s"
+               lines (if (= lines 1) "" "s"))
+       '(:role code-construct
+         :events (code-selection-created)
+         :syntax-role function)
+       'state-change))))
 
 (advice-add 'python-mark-defun :after
             #'emacsvox--advice-python-mark-defun-after)
 
 (defun emacsvox-python--navigation-feedback (target)
-  "Speak the current line when TARGET is the interactive command."
-  (when (ems-interactive-p target)
-    (emacsvox-python--present-current-line
-     (emacsvox-python-navigation-facts target)
-     'navigation)))
+  "Present the destination of TARGET with its Python syntax role."
+  (emacsvox-python--present-current-line
+   (emacsvox-python-navigation-facts target)
+   'navigation))
 
-(defun emacsvox--advice-python-nav-up-list-after (&rest _)
-  "Speak after navigating up a list."
-  (emacsvox-python--navigation-feedback 'python-nav-up-list))
+(defun emacsvox-python--navigate (target original &rest arguments)
+  "Present the destination of interactive TARGET if ORIGINAL moves point.
+Pass ARGUMENTS through and preserve the return value on a missed search."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((start (point)))
+      (prog1 (apply original arguments)
+        (unless (= start (point))
+          (emacsvox-python--navigation-feedback target))))))
 
-(advice-add 'python-nav-up-list :after
-            #'emacsvox--advice-python-nav-up-list-after)
-
-(defun emacsvox--advice-python-nav-if-name-main-after (&rest _)
-  "Speak after navigating to the main guard."
-  (emacsvox-python--navigation-feedback 'python-nav-if-name-main))
-
-(advice-add 'python-nav-if-name-main :after
-            #'emacsvox--advice-python-nav-if-name-main-after)
-
-(defun emacsvox--advice-python-nav-forward-statement-after (&rest _)
-  "Speak after navigating forward by statement."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-statement))
-
-(advice-add 'python-nav-forward-statement :after
-            #'emacsvox--advice-python-nav-forward-statement-after)
-
-(defun emacsvox--advice-python-nav-forward-sexp-safe-after (&rest _)
-  "Speak after safe forward expression navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-sexp-safe))
-
-(advice-add 'python-nav-forward-sexp-safe :after
-            #'emacsvox--advice-python-nav-forward-sexp-safe-after)
-
-(defun emacsvox--advice-python-nav-forward-sexp-after (&rest _)
-  "Speak after forward expression navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-sexp))
-
-(advice-add 'python-nav-forward-sexp :after
-            #'emacsvox--advice-python-nav-forward-sexp-after)
-
-(defun emacsvox--advice-python-nav-forward-defun-after (&rest _)
-  "Speak after forward defun navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-defun))
-
-(advice-add 'python-nav-forward-defun :after
-            #'emacsvox--advice-python-nav-forward-defun-after)
-
-(defun emacsvox--advice-python-nav-forward-block-after (&rest _)
-  "Speak after forward block navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-forward-block))
-
-(advice-add 'python-nav-forward-block :after
-            #'emacsvox--advice-python-nav-forward-block-after)
-
-(defun emacsvox--advice-python-nav-end-of-statement-after (&rest _)
-  "Speak after moving to the end of a statement."
-  (emacsvox-python--navigation-feedback 'python-nav-end-of-statement))
-
-(advice-add 'python-nav-end-of-statement :after
-            #'emacsvox--advice-python-nav-end-of-statement-after)
-
-(defun emacsvox--advice-python-nav-end-of-defun-after (&rest _)
-  "Speak after moving to the end of a defun."
-  (emacsvox-python--navigation-feedback 'python-nav-end-of-defun))
-
-(advice-add 'python-nav-end-of-defun :after
-            #'emacsvox--advice-python-nav-end-of-defun-after)
-
-(defun emacsvox--advice-python-nav-end-of-block-after (&rest _)
-  "Speak after moving to the end of a block."
-  (emacsvox-python--navigation-feedback 'python-nav-end-of-block))
-
-(advice-add 'python-nav-end-of-block :after
-            #'emacsvox--advice-python-nav-end-of-block-after)
-
-(defun emacsvox--advice-python-nav-beginning-of-statement-after (&rest _)
-  "Speak after moving to the beginning of a statement."
-  (emacsvox-python--navigation-feedback 'python-nav-beginning-of-statement))
-
-(advice-add 'python-nav-beginning-of-statement :after
-            #'emacsvox--advice-python-nav-beginning-of-statement-after)
-
-(defun emacsvox--advice-python-nav-beginning-of-block-after (&rest _)
-  "Speak after moving to the beginning of a block."
-  (emacsvox-python--navigation-feedback 'python-nav-beginning-of-block))
-
-(advice-add 'python-nav-beginning-of-block :after
-            #'emacsvox--advice-python-nav-beginning-of-block-after)
-
-(defun emacsvox--advice-python-nav-backward-up-list-after (&rest _)
-  "Speak after navigating backward up a list."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-up-list))
-
-(advice-add 'python-nav-backward-up-list :after
-            #'emacsvox--advice-python-nav-backward-up-list-after)
-
-(defun emacsvox--advice-python-nav-backward-statement-after (&rest _)
-  "Speak after navigating backward by statement."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-statement))
-
-(advice-add 'python-nav-backward-statement :after
-            #'emacsvox--advice-python-nav-backward-statement-after)
-
-(defun emacsvox--advice-python-nav-backward-sexp-safe-after (&rest _)
-  "Speak after safe backward expression navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-sexp-safe))
-
-(advice-add 'python-nav-backward-sexp-safe :after
-            #'emacsvox--advice-python-nav-backward-sexp-safe-after)
-
-(defun emacsvox--advice-python-nav-backward-sexp-after (&rest _)
-  "Speak after backward expression navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-sexp))
-
-(advice-add 'python-nav-backward-sexp :after
-            #'emacsvox--advice-python-nav-backward-sexp-after)
-
-(defun emacsvox--advice-python-nav-backward-defun-after (&rest _)
-  "Speak after backward defun navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-defun))
-
-(advice-add 'python-nav-backward-defun :after
-            #'emacsvox--advice-python-nav-backward-defun-after)
-
-(defun emacsvox--advice-python-nav-backward-block-after (&rest _)
-  "Speak after backward block navigation."
-  (emacsvox-python--navigation-feedback 'python-nav-backward-block))
-
-(advice-add 'python-nav-backward-block :after
-            #'emacsvox--advice-python-nav-backward-block-after)
+(dolist (target '(python-nav-up-list python-nav-backward-up-list
+                  python-nav-if-name-main
+                  python-nav-forward-statement python-nav-backward-statement
+                  python-nav-beginning-of-statement python-nav-end-of-statement
+                  python-nav-forward-sexp-safe python-nav-backward-sexp-safe
+                  python-nav-forward-sexp python-nav-backward-sexp
+                  python-nav-forward-defun python-nav-backward-defun
+                  python-nav-end-of-defun
+                  python-nav-forward-block python-nav-backward-block
+                  python-nav-beginning-of-block python-nav-end-of-block))
+  (advice-add target :around (apply-partially #'emacsvox-python--navigate target)
+              '((name . emacsvox))))
 
 (provide 'emacsvox-python)
 

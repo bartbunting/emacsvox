@@ -42,7 +42,10 @@
   (setq emacsvox-muggle-navigate--hint-state
         (list hydra-is-helpful (not hydra-is-helpful)))
   (emacsvox-hydra-toggle-talkative)
-  (condition-case nil (call-interactively #'next-line) (error nil)))
+  (let ((tts-stop-immediately nil)
+        (emacsvox-aural-submission-interruption-policy 'none)
+        (emacsvox-aural-submission-delivery-policy 'ordered))
+    (condition-case nil (call-interactively #'next-line) (error nil))))
 
 (defun emacsvox-muggle-navigate--restore ()
   "Restore temporary hints unless changed during the visit."
@@ -56,11 +59,18 @@
   (emacsvox-muggle-navigate--restore)
   (emacsvox-hydra-post))
 
+(defun emacsvox-muggle-navigate--help ()
+  "Read all Navigator shortcuts on request."
+  (emacsvox-hydra--binding-help
+   "emacsvox-muggles-navigate"
+   '(("n" . "next line") ("p" . "previous line")
+     ("v" . "page forward") ("V" . "page backward"))))
+
 (defhydra emacsvox-muggles-navigate
   (:body-pre (emacsvox-muggle-navigate--begin)
    :hint nil :pre emacsvox-hydra-pre :post emacsvox-muggle-navigate--finish)
   "Navigator"
-  ("?" (emacsvox-hydra-self-help "emacsvox-muggles-navigate"))
+  ("?" (emacsvox-muggle-navigate--help))
   ("s" emacsvox-hydra-toggle-talkative "quiet")
   ("n" next-line "next")
   ("p" previous-line "previous")
@@ -86,6 +96,7 @@
 
 (defun emacsvox-muggle-navigate--enter (original &rest arguments)
   "Run ORIGINAL, restoring temporary hint state if entry fails."
+  (when hydra-curr-map (hydra-keyboard-quit))
   (condition-case err
       (apply original arguments)
     ((error quit)

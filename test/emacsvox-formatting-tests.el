@@ -12,13 +12,13 @@
 (require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--formatting-direct-advice
-  '((center-line :after emacsvox--advice-center-line-after)
+  '((center-line :around emacsvox--advice-center-line-around)
     (center-region :around emacsvox--advice-center-region-around)
-    (center-paragraph :after
-     emacsvox--advice-center-paragraph-after)
-    (fill-paragraph :after emacsvox--advice-fill-paragraph-after)
-    (lisp-fill-paragraph :after
-     emacsvox--advice-lisp-fill-paragraph-after)
+    (center-paragraph :around
+     emacsvox--advice-center-paragraph-around)
+    (fill-paragraph :around emacsvox--advice-fill-paragraph-around)
+    (lisp-fill-paragraph :around
+     emacsvox--advice-lisp-fill-paragraph-around)
     (fill-region :around emacsvox--advice-fill-region-around)
     (cycle-spacing :after emacsvox--advice-cycle-spacing-after)
     (just-one-space :after emacsvox--advice-just-one-space-after))
@@ -31,44 +31,64 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-center-line-feedback-is-target-aware ()
-  "Only an interactive `center-line' invocation announces completion."
-  (let ((ems--interactive-fn-name 'center-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message
-                        (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-center-paragraph-after)
-      (emacsvox--advice-center-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon center) (message "Centered current line"))))))
+(ert-deftest emacsvox-formatting-confirms-actual-edits-once ()
+  "Centering and filling may rewrite the same text on the second invocation."
+  (pcase-dolist (`(,command ,input ,icon ,message)
+                 '((center-line "fruit" "center" "Centered current line")
+                   (center-paragraph "pear\napple" "center" "Centered current paragraph")
+                   (fill-paragraph "pear apple mango plum" "fill-object" "Filled current paragraph")
+                   (lisp-fill-paragraph ";; pear apple mango plum" "fill-object" "Filled current paragraph")))
+    (with-temp-buffer
+      (if (eq command 'lisp-fill-paragraph) (emacs-lisp-mode) (text-mode))
+      (insert input "\n")
+      (goto-char 1)
+      (let* ((fill-column 13) (emacsvox-speak-messages t) (inhibit-message nil)
+             (emacsvox-last-message nil)
+             (before (buffer-string))
+             (out (emacsvox-test--command-output command))
+             (wire (car out)) (cue (string-search (concat "/" icon ".") wire)))
+        (should-not (equal before (buffer-string)))
+        (should cue)
+        (should (= 1 (length (cadr out))))
+        (when (display-graphic-p)
+          (should (string-search message wire))
+          (should-not (string-match "^s$" wire cue)))
+        (goto-char 1)
+        (let ((after (buffer-string)))
+          (should-not (cadr (emacsvox-test--command-output command)))
+          (should (equal after (buffer-string))))))))
 
-(ert-deftest emacsvox-fill-paragraph-feedback-is-target-aware ()
-  "Paragraph filling announces only the matching interactive command."
-  (let ((ems--interactive-fn-name 'lisp-fill-paragraph)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message
-                        (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-fill-paragraph-after)
-      (emacsvox--advice-lisp-fill-paragraph-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon fill-object)
-        (message "Filled current paragraph"))))))
+(ert-deftest emacsvox-formatting-selection-uses-the-original-count ()
+  "M-q and the region commands count the original lines in the selection."
+  (dolist (cmd '(fill-paragraph fill-region center-region))
+    (with-temp-buffer
+      (text-mode)
+      (insert "Pears\nApple\nBanana\n\nOrange Mango Peach Watermelon\n")
+      (let ((transient-mark-mode t) (fill-column 21))
+        (goto-char 1) (set-mark (point-max))
+        (let ((wire (car (emacsvox-test--command-output cmd))))
+          (should (string-search "5 selected lines" wire))
+          (should-not (string-search "current paragraph" wire)))
+        (goto-char 1) (set-mark (point-max))
+        (let ((wire (car (emacsvox-test--command-output cmd))))
+          (should (string-search "No change" wire))
+          (should-not (string-search "/fill-object." wire))
+          (should-not (string-search "/center." wire)))))))
+
+(ert-deftest emacsvox-formatting-keeps-the-caller-and-change-hooks ()
+  "Programmatic calls stay silent.  Remove observers after a formatting error."
+  (with-temp-buffer
+    (let ((fill-column 15)
+          (before before-change-functions) (after after-change-functions)
+          (fill-paragraph-function (lambda (_) (insert "test") (error "Cannot fill"))))
+      (should-error (call-interactively 'fill-paragraph))
+      (should (equal before before-change-functions))
+      (should (equal after after-change-functions))
+      (let ((ems--interactive-fn-name 'other-command))
+        (cl-letf (((symbol-function 'emacsvox-speak--echo-result)
+                   (lambda (&rest _) (ert-fail "Unexpected speech"))))
+          (center-line)
+          (should (eq ems--interactive-fn-name 'other-command)))))))
 
 (ert-deftest emacsvox-spacing-feedback-is-target-aware ()
   "Only the matching spacing command speaks the line and then whitespace."

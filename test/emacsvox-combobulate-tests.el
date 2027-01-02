@@ -5,6 +5,7 @@
 (require 'package)
 (package-initialize)
 (require 'combobulate)
+(require 'emacsvox-test-speech)
 (load (expand-file-name "../lisp/integrations/emacsvox-combobulate.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -12,10 +13,8 @@
 (ert-deftest emacsvox-combobulate-advice-is-current-and-direct ()
   "Current Combobulate targets use native advice directly."
   (dolist (target emacsvox-combobulate--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (should (fboundp target))
-      (should (advice-member-p function target))))
+    (should (commandp target))
+    (should (advice-member-p 'emacsvox target)))
   (dolist (removed '(combobulate-navigate-backward
                      combobulate-navigate-down-list-maybe
                      combobulate-navigate-forward
@@ -23,16 +22,25 @@
     (should-not (fboundp removed))))
 
 (ert-deftest emacsvox-combobulate-feedback-is-target-aware ()
-  "Only the matching interactive Combobulate command speaks."
-  (let ((ems--interactive-fn-name 'combobulate-navigate-next)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-combobulate-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-combobulate-navigate-previous-after)
-      (emacsvox--advice-combobulate-navigate-next-after))
-    (should (equal (nreverse events) '(select-object line)))))
+  "Read an interactive move to the next sibling once and stop at the last node."
+  (with-temp-buffer
+    (insert "First\nA " (propertize "Pear" 'secret t) " tree")
+    (goto-char (point-min))
+    (let ((node (combobulate-proxy-node-make-from-range 7 (point-max)))
+          (emacsvox-speak-messages nil))
+      (cl-letf (((symbol-function 'combobulate--navigate-next)
+                 (lambda () (when (bobp) node))))
+        (let* ((out (emacsvox-test--command-output #'combobulate-navigate-next))
+               (wire (car out)))
+          (should (= (point) 7))
+          (emacsvox-test--check-live-only out "Pear")
+          (should (< (string-search "/select-object." wire) (string-search "Pear" wire)))
+          (should (length= (nth 1 out) 1)))
+        (should-not (nth 1 (emacsvox-test--command-output #'combobulate-navigate-next)))
+        (goto-char (point-min))
+        (should-not (nth 1 (emacsvox-test--command-output
+                            (lambda () (interactive) (combobulate-navigate-next 1)))))
+        (should (= (point) 7))))))
 
 (ert-deftest emacsvox-combobulate-active-indicator-voice ()
   "The current level gets a distinct voice in a real indicator."

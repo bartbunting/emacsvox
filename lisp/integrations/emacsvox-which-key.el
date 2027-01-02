@@ -51,6 +51,10 @@
 (declare-function which-key--pages-widths "which-key")
 (declare-function which-key--popup-showing-p "which-key")
 (declare-function which-key--current-key-string "which-key")
+(declare-function emacsvox--help-page-state "emacsvox-advice-help" (name))
+(declare-function emacsvox--help-page-window "emacsvox-advice-help" (name previous))
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
 
 ;;;  Map faces to voices:
 
@@ -78,6 +82,9 @@
 
 (defvar emacsvox-which-key--echo 'outside
   "Echo-area text collected while Which-Key displays a page.")
+
+(defvar emacsvox-which-key--undo nil
+  "Non-nil for the first parent page displayed by Undo Key.")
 
 ;;;  Helper functions:
 
@@ -242,8 +249,11 @@ Which-Key's Help dispatcher turns pages without an interactive paging command."
                               (emacsvox-which-key--popup-text))))
         (let* ((turn (and delta (not (equal before page))))
                (opening (null delta))
-               (occasion (cond (turn 'navigation) (opening 'state-change) (t 'inspection)))
-               (icon (cond (turn 'scroll)
+               (undo (and opening emacsvox-which-key--undo))
+               (occasion (cond ((or turn undo) 'navigation)
+                               (opening 'state-change) (t 'inspection)))
+               (icon (cond (undo 'item)
+                           (turn 'scroll)
                            ((not opening) nil)
                            ((not which-key--automatic-display) 'open-object)
                            (emacsvox-which-key--auto-speak 'help)))
@@ -251,10 +261,15 @@ Which-Key's Help dispatcher turns pages without an interactive paging command."
                             (not (eq which-key-popup-type 'minibuffer))
                             emacsvox-which-key--echo)))
           (when opening (cl-incf emacsvox-which-key--display-id))
+          (when undo (setq emacsvox-which-key--undo nil))
           (let ((text (emacsvox-which-key--remember-page
                        (if status (concat bindings "\n" status) bindings))))
             (emacsvox-which-key--present
-             (cond (emacsvox-which-key--auto-speak text)
+             (cond (undo
+                    (propertize (if emacsvox-which-key--auto-speak (concat "undo\n" text) "undo")
+                                emacsvox-aural-object-property
+                                (get-text-property 0 emacsvox-aural-object-property text)))
+                   (emacsvox-which-key--auto-speak text)
                    (turn (emacsvox-which-key--page-info)))
              occasion icon)))))))
 
@@ -318,25 +333,38 @@ Which-Key's Help dispatcher turns pages without an interactive paging command."
 (advice-add 'which-key-abort :around #'emacsvox--advice-which-key-abort-around
             '((name . emacsvox)))
 
-(defun emacsvox--advice-which-key-undo-key-after (&rest _)
-  "Speak undo feedback."
-  (when (ems-interactive-p 'which-key-undo-key)
-    (emacsvox-icon 'item)
-    (tts-speak "undo")))
+(defun emacsvox--advice-which-key-undo-key-around (original &rest args)
+  "Present Undo with the parent bindings displayed by ORIGINAL with ARGS.
+Which-Key can read another key before returning.  Speak on display so
+the confirmation cannot interrupt the bindings or a later command."
+  (let ((emacsvox-which-key--undo
+         (seq-some #'ems-interactive-p
+                   '(which-key-undo-key which-key-undo which-key-C-h-dispatch
+                     which-key-show-keymap))))
+    (apply original args)))
 
 (advice-add
- 'which-key-undo-key :after
- #'emacsvox--advice-which-key-undo-key-after
+ 'which-key-undo-key :around
+ #'emacsvox--advice-which-key-undo-key-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-which-key-show-standard-help-before (&rest _)
-  "Announce showing help."
-  (when (ems-interactive-p 'which-key-show-standard-help)
-    (emacsvox-icon 'help)))
+(defun emacsvox--advice-which-key-show-standard-help-around (original &rest args)
+  "Report the bindings page if ORIGINAL displays Help for ARGS."
+  (if (not (seq-some #'ems-interactive-p
+                     '(which-key-show-standard-help which-key-C-h-dispatch
+                       which-key-show-next-page-no-cycle which-key-show-keymap)))
+      (apply original args)
+    (let ((before (emacsvox--help-page-state "*Help*")))
+      (prog1 (apply original args)
+        (when (emacsvox--help-page-window "*Help*" before)
+          (if (eq which-key--prefix-help-cmd-backup 'describe-prefix-bindings)
+              (emacsvox-speak--echo-result
+               'which-key "Displayed key bindings in help window" nil 'navigation 'help)
+            (emacsvox-which-key--present nil 'navigation 'help)))))))
 
 (advice-add
- 'which-key-show-standard-help :before
- #'emacsvox--advice-which-key-show-standard-help-before
+ 'which-key-show-standard-help :around
+ #'emacsvox--advice-which-key-show-standard-help-around
  '((name . emacsvox)))
 
 ;;;  Toggle auto-speak:
@@ -345,9 +373,11 @@ Which-Key's Help dispatcher turns pages without an interactive paging command."
   "Toggle automatic speaking of which-key popups."
   (interactive)
   (setq emacsvox-which-key--auto-speak (not emacsvox-which-key--auto-speak))
-  (emacsvox-icon (if emacsvox-which-key--auto-speak 'on 'off))
-  (message "Which-key auto-speak %s"
-           (if emacsvox-which-key--auto-speak "enabled" "disabled")))
+  (emacsvox-speak--echo-result
+   'which-key (if emacsvox-which-key--auto-speak
+                  "Which-key auto-speak enabled"
+                "Which-key auto-speak disabled")
+   nil 'state-change (if emacsvox-which-key--auto-speak 'on 'off)))
 
 ;;;  Setup:
 

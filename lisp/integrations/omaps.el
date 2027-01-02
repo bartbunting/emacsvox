@@ -59,27 +59,24 @@
   "Return URL   for geocoding address."
   
   (format "%s/search?q=%s&format=json&extratags=1"
-          omaps-geocoder-base
+          (string-remove-suffix "/" omaps-geocoder-base)
           (g-url-encode address)))
 
 (defun omaps-reverse-geocoder-url (location)
   "Return URL   for reverse geocoding location."
   
   (format "%s/reverse?lat=%s&lon=%s&format=json"
-          omaps-geocoder-base
+          (string-remove-suffix "/" omaps-geocoder-base)
           (cdr (assoc 'lat location))
           (cdr (assoc 'lng location))))
 
 (defun omaps-geocode (address &optional full)
   "Geocode given address using nominatim search.. "
-  (let ((result
-         (g-json-from-url (omaps-geocoder-url (g-url-encode
-                                               address)))))
-    (cond
-     (full result)
-     (t (list
-         (cons 'lat (g-json-path-lookup "[0].lat" result))
-         (cons 'lng (g-json-path-lookup "[0].lon" result)))))))
+  (let ((result (g-json-from-url (omaps-geocoder-url address))))
+    (if full result
+      (when-let* (((length> result 0)) (place (aref result 0)))
+        (list (cons 'lat (g-json-get 'lat place))
+              (cons 'lng (g-json-get 'lon place)))))))
 
 (defun omaps-reverse-geocode (lat-long &optional full)
   "Reverse geocode lat-long.

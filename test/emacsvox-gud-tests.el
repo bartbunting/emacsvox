@@ -62,8 +62,40 @@
                             (gud-display-line path 2))))))
             (should-not (nth 1 (funcall show "missing.c")))
             (dotimes (_ 2)
-              (emacsvox-test--check-live-only (funcall show "fruit.c") "Pear")
+              (let* ((out (funcall show "fruit.c"))
+                     (wire (car out))
+                     (cue (string-search "/large-movement." wire)))
+                (emacsvox-test--check-live-only out "Pear")
+                (should cue)
+                (should (< cue (string-search "Pear" wire)))
+                (should-not (string-match "^s$" wire cue))
+                (should (= 1 (length (nth 1 out)))))
               (should (eq (marker-buffer gud-overlay-arrow-position) source))
               (should-not (nth 1 (funcall show "missing.c"))))))))))
+
+(ert-deftest emacsvox-gud-requires-the-requested-source-line ()
+  "A stale stop can leave GUD's marker at the end of a shortened file."
+  (save-window-excursion
+    (with-temp-buffer
+      (insert "Orchard\nA " (propertize "Pear" 'secret t) " tree.\nLast Apple")
+      (narrow-to-region 1 5)
+      (let ((source (current-buffer))
+            (gud-overlay-arrow-position nil)
+            (gud-highlight-current-line nil))
+        (with-temp-buffer
+          (let* ((gud-comint-buffer (current-buffer))
+                 (gud-find-file (lambda (_) source))
+                 (show (lambda (line &optional column)
+                         (emacsvox-test--command-output
+                          (lambda ()
+                            (interactive)
+                            (should (eq (gud-display-line "fruit.c" line column)
+                                        gud-overlay-arrow-position)))))))
+            (emacsvox-test--check-live-only (funcall show 2 3) "Pear")
+            (should (string-search "Last Apple" (car (funcall show 3))))
+            (dolist (line '(4 12 0))
+              (should-not (nth 1 (funcall show line))))
+            (should-not (nth 1 (funcall show 1 10)))
+            (emacsvox-test--check-live-only (funcall show 2) "Pear")))))))
 
 (provide 'emacsvox-gud-tests)

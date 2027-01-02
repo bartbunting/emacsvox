@@ -35,9 +35,12 @@
 (require 'seq)
 
 (declare-function tts-speak "tts-speak" (text))
+(declare-function tts--omnivox-program-p "tts-speak" (&optional program))
+(declare-function tts--speech-process-usable-p "tts-lifecycle" (process))
 (declare-function tts-set-rate "tts-speak" (rate &optional prefix))
 (declare-function emacsvox-open-info "emacsvox-speak" ())
 (declare-function emacsvox-aural-home-browse-voices "emacsvox-aural-home" ())
+(declare-function emacsvox--copy-with-confirmation "emacsvox-advice-editing" (text confirmation))
 (defvar tts-speaker-process)
 (defvar tts-program)
 
@@ -53,7 +56,8 @@ automated speech checks, and sessions already in use keep their current buffer."
   :type 'boolean :group 'emacsvox-welcome)
 
 (defvar emacsvox-welcome--startup-finished nil)
-(defvar emacsvox-welcome--ready nil)
+(defvar emacsvox-welcome--ready nil
+  "Pending routed worker, or t once startup no longer needs a worker check.")
 (defvar emacsvox-welcome--offered nil)
 (defvar emacsvox-welcome--initial-input nil)
 (defvar emacsvox-welcome--timer nil)
@@ -154,8 +158,10 @@ automated speech checks, and sessions already in use keep their current buffer."
         (insert-text-button
          "Copy startup lines" 'follow-link t
          'action (lambda (_)
-                   (kill-new snippet)
-                   (tts-speak "Startup lines copied. Your init file is unchanged.")))
+                   (require 'emacsvox-advice-editing)
+                   (tts-speak
+                    (emacsvox--copy-with-confirmation
+                     snippet "Startup lines copied. Your init file is unchanged."))))
         (insert "\n\n" snippet
                 "\nRestart your usual Emacs and press C-e l to hear a line.\n"
                 "To undo, remove both lines and restart. After an upgrade, check the paths again.\n"
@@ -221,9 +227,13 @@ automated speech checks, and sessions already in use keep their current buffer."
 (defun emacsvox-welcome--maybe-show ()
   "Offer welcome once after startup and speech readiness, before user activity."
   (setq emacsvox-welcome--timer nil)
+  (when (and (processp emacsvox-welcome--ready)
+             (not (and (eq emacsvox-welcome--ready tts-speaker-process)
+                       (tts--speech-process-usable-p emacsvox-welcome--ready))))
+    (setq emacsvox-welcome--ready nil))
   (when (and emacsvox-welcome--startup-finished emacsvox-welcome--ready
              (not emacsvox-welcome--offered))
-    (setq emacsvox-welcome--offered t)
+    (setq emacsvox-welcome--offered t emacsvox-welcome--ready t)
     (when (and (not noninteractive)
                (not (getenv "EMACSVOX_NATIVE_RESULT"))
                (emacsvox-welcome--enabled-p)
@@ -236,8 +246,8 @@ automated speech checks, and sessions already in use keep their current buffer."
 
 (defun emacsvox-welcome--routing-ready (process)
   "Defer the welcome screen until outside main speech PROCESS's filter."
-  (when (eq process tts-speaker-process)
-    (setq emacsvox-welcome--ready t)
+  (when (and (not emacsvox-welcome--offered) (eq process tts-speaker-process))
+    (setq emacsvox-welcome--ready process)
     (unless emacsvox-welcome--timer
       (setq emacsvox-welcome--timer (run-at-time 0.1 nil #'emacsvox-welcome--maybe-show)))))
 
@@ -253,7 +263,7 @@ automated speech checks, and sessions already in use keep their current buffer."
     (add-hook 'emacs-startup-hook #'emacsvox-welcome--startup)
     (add-hook 'omnivox-initial-routing-ready-hook #'emacsvox-welcome--routing-ready)
     ;; Other adapters have synchronous initialization rather than this hook.
-    (unless (string-match-p "omnivox" (or tts-program ""))
+    (unless (tts--omnivox-program-p)
       (setq emacsvox-welcome--ready t))))
 
 (provide 'emacsvox-welcome)

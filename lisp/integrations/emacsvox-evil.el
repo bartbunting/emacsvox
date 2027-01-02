@@ -38,6 +38,8 @@
 (require 'emacsvox-input-protection)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-advice-completion)
+(require 'emacsvox-advice-search)
+(require 'emacsvox-advice-windows)
 (autoload 'emacsvox--speak-navigation-character "emacsvox-advice")
 
 ;;;  Map Faces:
@@ -127,7 +129,8 @@ Let the ordinary reader keep its line conditions and point cues."
   (emacsvox-evil--read-line 'select-object))
 
 (emacsvox-evil--register-after-group
- '(evil-beginning-of-line evil-end-of-line evil-ret evil-window-top)
+ '(evil-beginning-of-line evil-end-of-line evil-ret
+   evil-window-top evil-window-middle evil-window-bottom)
  #'emacsvox-evil--selected-line-feedback)
 
 ;; we want the next set to be a little less noisy and not play
@@ -137,7 +140,10 @@ Let the ordinary reader keep its line conditions and point cues."
   (emacsvox-evil--read-line))
 
 (emacsvox-evil--register-after-group
- '(evil-next-line evil-previous-line)
+ '(evil-next-line evil-previous-line
+   evil-scroll-line-to-top evil-scroll-line-to-top-first-non-blank
+   evil-scroll-line-to-center evil-scroll-line-to-center-first-non-blank
+   evil-scroll-line-to-bottom evil-scroll-line-to-bottom-first-non-blank)
  #'emacsvox-evil--line-feedback)
 
 ;; read visual lines when moving in visual lines 
@@ -169,15 +175,29 @@ Let the ordinary reader keep its line conditions and point cues."
    evil-backward-sentence-begin)
  #'emacsvox-evil--large-movement-feedback)
 
-(defun emacsvox-evil--scroll-feedback ()
-  "Speak the current window after an Evil scroll."
-  (let ((emacsvox-aural-module (or emacsvox-aural-module 'evil))
-        (emacsvox-speak--passage-icon 'large-movement))
-    (emacsvox-speak-current-window)))
+(defun emacsvox-evil--scroll (target original &rest args)
+  "Follow the window or point moved by TARGET when ORIGINAL runs with ARGS."
+  (if (or (not (ems-interactive-p target))
+          (eq (bound-and-true-p evil-state) 'operator))
+      (apply original args)
+    (let ((window (selected-window)) (start (window-start))
+          (offset (window-vscroll nil t)) (pos (point)))
+      (prog1 (apply original args)
+        (when (eq window (selected-window))
+          (cond
+           ((or (/= start (window-start)) (/= offset (window-vscroll nil t)))
+            (let ((emacsvox-aural-module (or emacsvox-aural-module 'evil))
+                  (emacsvox-speak--passage-icon 'large-movement))
+              (emacsvox-speak-current-window)))
+           ;; On the last screen Evil can move point without scrolling.
+           ((/= pos (point)) (emacsvox-evil--large-movement-feedback))))))))
 
-(emacsvox-evil--register-after-group
- '(evil-scroll-down evil-scroll-up)
- #'emacsvox-evil--scroll-feedback)
+(dolist (target '(evil-scroll-down evil-scroll-up
+                  evil-scroll-page-down evil-scroll-page-up
+                  evil-scroll-line-down evil-scroll-line-up
+                  evil-scroll-bottom-line-to-top evil-scroll-top-line-to-bottom))
+  (push (list target :around (apply-partially #'emacsvox-evil--scroll target))
+        emacsvox-evil--advice))
 
 ;;;  Word Motion
 
@@ -204,6 +224,18 @@ Let the ordinary reader keep its line conditions and point cues."
 (emacsvox-evil--register-after-group
  '(evil-backward-char evil-forward-char)
  #'emacsvox-evil--character-feedback)
+
+(defun emacsvox-evil--horizontal-scroll (target original &rest args)
+  "Follow the character or view reached by TARGET."
+  (if (ems-interactive-p target)
+      (emacsvox--horizontal-scroll 'evil original args)
+    (apply original args)))
+
+(dolist (target '(evil-scroll-left evil-scroll-right
+                  evil-scroll-column-left evil-scroll-column-right
+                  evil-scroll-start-column evil-scroll-end-column))
+  (push (list target :around (apply-partially #'emacsvox-evil--horizontal-scroll target))
+        emacsvox-evil--advice))
 
 ;;;  Deletion:
 
@@ -332,15 +364,201 @@ not delimit this text."
       emacsvox-evil--advice)
 
 ;;;  Searching:
-(defun emacsvox-evil--search-feedback ()
-  "Speak an Evil search match with point highlighted."
-  (let ((emacsvox-show-point t))
-    (emacsvox-speak-line)
-    (emacsvox-icon 'search-hit)))
+(defvar evil-ex-search-history)
+(defvar evil-ex-search-pattern)
+(defvar evil-ex-search-match-beg)
+(defvar evil-ex-search-match-end)
+(defvar evil-search-forward-history)
+(defvar evil-search-backward-history)
+(declare-function evil-ex-pattern-regex "evil-search" (pattern))
 
-(emacsvox-evil--register-after-group
- '(evil-search-next evil-search-previous)
- #'emacsvox-evil--search-feedback)
+(defun emacsvox-evil--ex-query ()
+  "Return the latest Ex search, including a pattern set outside the prompt."
+  (or (car evil-ex-search-history)
+      (and evil-ex-search-pattern (evil-ex-pattern-regex evil-ex-search-pattern))))
+
+(defvar emacsvox-evil--search-word nil
+  "Word with its speech marks, or `find' while Evil is locating it.")
+
+(defun emacsvox-evil--find-word (original forward thing)
+  "Keep speech marks from the THING that ORIGINAL finds looking FORWARD."
+  (let ((result (funcall original forward thing)))
+    (when (and result (eq emacsvox-evil--search-word 'find))
+      (save-match-data
+        (save-excursion
+          (goto-char (cdr result))
+          (when-let* ((bounds (bounds-of-thing-at-point thing))
+                      (copy (emacsvox--protect-choice-text
+                             (car result) (car bounds) (cdr bounds)))
+                      ((not (eq copy (car result)))))
+            (setq emacsvox-evil--search-word copy)))))
+    result))
+
+(push '(evil--find-thing :around emacsvox-evil--find-word) emacsvox-evil--advice)
+
+(defun emacsvox-evil--pattern-copy (pattern word &optional repeat)
+  "Carry speech marks from WORD to the pattern Evil made from it.
+A REPEAT already contains the escapes.  Keep the search ring's own
+case settings and the boundaries around a whole word."
+  (let* ((quoted (if repeat word (regexp-quote word)))
+         (pos (cond ((equal pattern quoted) 0)
+                    (repeat nil)
+                    ((equal pattern (concat "\\<" quoted "\\>")) 2)
+                    ((equal pattern (concat "\\_<" quoted "\\_>")) 3))))
+    (if (not pos) pattern
+      (let ((copy (copy-sequence pattern)))
+        (pcase-dolist (`(,from ,to ,props) (object-intervals word))
+          (let ((next (if repeat to
+                        (+ pos (length (regexp-quote (substring word from to)))))))
+            (dolist (prop '(emacsvox-aural--password-source personality))
+              (when-let* ((value (plist-get props prop)))
+                (put-text-property pos next prop value copy)))
+            (setq pos next)))
+        copy))))
+
+(defun emacsvox-evil--word-search (ex original &rest args)
+  "Keep marks in the history ORIGINAL updates for an EX or Isearch word search.
+Evil may save the word selected by ARGS even if the search fails."
+  (let ((emacsvox-evil--search-word 'find)
+        (forward (if ex (eq (nth 1 args) 'forward) (car args))))
+    (unwind-protect
+        (apply original args)
+      (when (stringp emacsvox-evil--search-word)
+        (dolist (history (list (if forward evil-search-forward-history evil-search-backward-history)
+                               (and ex evil-ex-search-history)))
+          (when history
+            (setcar history (emacsvox-evil--pattern-copy
+                             (car history) emacsvox-evil--search-word))))))))
+
+(dolist (target '(evil-search-word evil-ex-start-word-search))
+  (push (list target :around (apply-partially #'emacsvox-evil--word-search
+                                               (eq target 'evil-ex-start-word-search)))
+        emacsvox-evil--advice))
+
+(defvar emacsvox-evil--search-pattern nil
+  "Last pattern tried during a search motion, or `pending' before the first try.")
+
+(defun emacsvox-evil--run-pattern (ex original &rest args)
+  "Preserve the pattern in search history and failures when ORIGINAL runs.
+An EX search uses the current pattern.  Isearch strips properties from
+the first of ARGS before updating the ring, even on a repeat."
+  (let* ((raw (if ex (emacsvox-evil--ex-query) (car args)))
+         (pattern (if (stringp emacsvox-evil--search-word)
+                      (emacsvox-evil--pattern-copy raw emacsvox-evil--search-word)
+                    raw)))
+    (when (and emacsvox-evil--search-pattern (stringp pattern) (not (string-empty-p pattern)))
+      ;; With a count, Isearch can rebuild the pattern at each intermediate
+      ;; match.  Preserve marks from earlier steps of this same motion.
+      (when (equal emacsvox-evil--search-pattern pattern)
+        (setq pattern (emacsvox-evil--pattern-copy
+                       pattern emacsvox-evil--search-pattern t)))
+      (setq emacsvox-evil--search-pattern pattern))
+    (if (not (and (stringp pattern)
+                  (or (emacsvox-aural--marked-string-p pattern)
+                      (text-property-not-all 0 (length pattern) 'personality nil pattern))))
+        (apply original args)
+      (condition-case data
+          (if ex (apply original args)
+            (unwind-protect
+                (apply original (substring-no-properties pattern) (cdr args))
+              (let ((ring (if (nth 2 args) regexp-search-ring search-ring))
+                    (source (emacsvox--plain-yank-choice pattern)))
+                (when (equal isearch-string pattern)
+                  (setq isearch-string (emacsvox-evil--pattern-copy isearch-string source t)))
+                (when (equal (car ring) pattern)
+                  (setcar ring (emacsvox-evil--pattern-copy (car ring) source t))))))
+        ((user-error search-failed)
+         (when-let* ((text (cadr data)) ((stringp text))
+                     (start (string-search pattern text)))
+           (setq data (cons (car data)
+                            (cons (concat (substring text 0 start) pattern
+                                          (substring text (+ start (length pattern))))
+                                  (cddr data)))))
+         (signal (car data) (cdr data)))))))
+
+(dolist (target '(evil-search evil-ex-search))
+  (push (list target :around (apply-partially #'emacsvox-evil--run-pattern
+                                               (eq target 'evil-ex-search)))
+        emacsvox-evil--advice))
+
+(defun emacsvox-evil--keep-query-marks ()
+  "Keep marks when an Ex search is accepted from history or pasted."
+  (let ((text (minibuffer-contents)))
+    (setq-local minibuffer-allow-text-properties
+                (or (emacsvox-aural--marked-string-p text)
+                    (text-property-not-all 0 (length text) 'personality nil text)))))
+
+(defun emacsvox-evil--prepare-query ()
+  "Keep plain search entries plain and protect marked ones."
+  (unless minibuffer-allow-text-properties
+    (add-hook 'post-command-hook #'emacsvox-evil--keep-query-marks nil t)))
+
+(push '(evil-ex-search-start-session :after emacsvox-evil--prepare-query)
+      emacsvox-evil--advice)
+
+(defun emacsvox-evil--incremental-search (original forward &rest args)
+  "Skip pending feedback if ORIGINAL will repeat a FORWARD search at the start.
+Evil moves to the beginning of the match and repeats if that would
+leave point where the search began."
+  (let* ((start (point)) (buffer (current-buffer))
+         (emacsvox-isearch--continuing-p
+          (lambda ()
+            (and forward (eq buffer (current-buffer)) (/= start (point))
+                 (equal start isearch-other-end) (not (string-empty-p isearch-string))))))
+    (apply original forward args)))
+
+(push '(evil-search-incrementally :around emacsvox-evil--incremental-search)
+      emacsvox-evil--advice)
+
+(defun emacsvox-evil--search-mask (pattern)
+  "Return the marked offsets in PATTERN, accounting for Evil's word boundaries."
+  (when (emacsvox-search--masked-p pattern)
+    (let* ((inner (cond
+                   ((and (string-prefix-p "\\<" pattern) (string-suffix-p "\\>" pattern))
+                    (substring pattern 2 -2))
+                   ((and (string-prefix-p "\\_<" pattern) (string-suffix-p "\\_>" pattern))
+                    (substring pattern 3 -3))
+                   (t pattern)))
+           (word (replace-regexp-in-string "\\\\\\(.\\)" "\\1" inner)))
+      (or (and (equal inner (regexp-quote word))
+               (not (string-search "\n" word))
+               (emacsvox-search--query-mask word))
+          t))))
+
+(defvar emacsvox-speak--line-highlight)
+(defvar emacsvox-speak--reading-transform-function)
+
+(defun emacsvox-evil--search (target original &rest args)
+  "Read the final match of TARGET once after ORIGINAL returns with ARGS.
+An operator uses the motion to determine its range.  A repeat without a
+search history can return normally without attempting a search."
+  (if (or (not (ems-interactive-p target)) (eq (bound-and-true-p evil-state) 'operator))
+      (apply original args)
+    (let ((emacsvox-evil--search-pattern 'pending))
+      (prog1 (apply original args)
+        (save-match-data
+          (let* ((ex (string-prefix-p "evil-ex-" (symbol-name target)))
+                 (query (if (memq target '(evil-ex-search-forward evil-ex-search-backward))
+                            (emacsvox-evil--ex-query)
+                          emacsvox-evil--search-pattern))
+                 (start (if ex evil-ex-search-match-beg (match-beginning 0)))
+                 (end (if ex evil-ex-search-match-end (match-end 0))))
+            (when (and (stringp query) start end)
+              (let ((emacsvox-show-point t)
+                    (emacsvox-speak--line-highlight (list start end 'voice-bolden))
+                    (emacsvox-speak--reading-transform-function
+                     (emacsvox-search--reading-filter (emacsvox-evil--search-mask query))))
+                (emacsvox-evil--read-line 'search-hit)))))))))
+
+(dolist (target '(evil-search-next evil-search-previous
+                  evil-search-word-forward evil-search-word-backward
+                  evil-search-unbounded-word-forward evil-search-unbounded-word-backward
+                  evil-ex-search-forward evil-ex-search-backward
+                  evil-ex-search-next evil-ex-search-previous
+                  evil-ex-search-word-forward evil-ex-search-word-backward
+                  evil-ex-search-unbounded-word-forward evil-ex-search-unbounded-word-backward))
+  (push (list target :around (apply-partially #'emacsvox-evil--search target))
+        emacsvox-evil--advice))
 
 ;;;  Completion:
 

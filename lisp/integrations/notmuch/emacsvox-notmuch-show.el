@@ -45,6 +45,14 @@
 (declare-function emacsvox-notmuch--limit-automatic-presentation "emacsvox-notmuch" (text))
 (declare-function emacsvox-notmuch--positive-limit "emacsvox-notmuch" (value))
 (declare-function emacsvox-notmuch--prepare-field-text "emacsvox-notmuch" (value label &optional transform))
+(declare-function emacsvox-notmuch--protect-field "emacsvox-notmuch" (text start end))
+(declare-function emacsvox-notmuch--display-marks "emacsvox-notmuch" (start end))
+(declare-function emacsvox-notmuch--marked-copy "emacsvox-notmuch" (beg end))
+(declare-function emacsvox-notmuch--marked-lines "emacsvox-notmuch" (beg end))
+(declare-function emacsvox-notmuch--restore-copy "emacsvox-notmuch" (text beg end))
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
+(declare-function emacsvox-speak--copy-path-masks "emacsvox-speak-status" (target source offset))
+(declare-function notmuch-show-strip-re "notmuch-show" (string))
 (declare-function emacsvox-notmuch--status-compatibility-actions "emacsvox-notmuch" (result status-icons occasion &optional include-attachments))
 (declare-function emacsvox-notmuch--submit-content "emacsvox-notmuch" (text facts occasion compatibility-actions &optional delivery-policy interruption-policy))
 (declare-function emacsvox-notmuch--submit-text-feedback "emacsvox-notmuch" (facts occasion icon text &optional delivery-policy interruption-policy))
@@ -399,16 +407,142 @@ budgets covered the entire well-formed graph."
      (_ nil))
    (if (symbolp field) field 'custom)))
 
+(defun emacsvox-notmuch--show-fields (message &optional summary-only)
+  "Return displayed header ranges for MESSAGE or the current message if nil.
+With SUMMARY-ONLY, include only the first line that tag changes replace.
+The first full header can precede the foldable headers overlay."
+  (when (eq major-mode 'notmuch-show-mode)
+    (save-match-data
+      (save-excursion
+        (save-restriction
+          (widen)
+          (when-let* ((pos (if (and (eobp) (not (bobp))) (1- (point)) (point)))
+                      (extent (get-text-property pos :notmuch-message-extent))
+                      (start (car extent))
+                      (shown (get-text-property start :notmuch-message-properties))
+                      ((or (null message) (eq shown message)
+                           (and (plist-get shown :id)
+                                (equal (plist-get shown :id) (plist-get message :id))))))
+            (goto-char start)
+            (let* ((end (line-end-position))
+                   (headers (plist-get shown :headers-overlay))
+                   (limit (and (not summary-only) (overlayp headers) (overlay-end headers)))
+                   (case-fold-search t)
+                   (search-spaces-regexp nil)
+                   fields)
+              ;; The summary has the form "sender (date) (tags)".
+              (goto-char end)
+              (when (search-backward ") (" start t)
+                (let ((last (save-excursion (goto-char end) (search-backward ")" start t))))
+                  (when (and last (>= last (+ (point) 3)))
+                    (push (list 'tags (+ (point) 3) last) fields)))
+                (let ((date-end (point)))
+                  (when (search-backward " (" start t)
+                    (push (list 'date (+ (point) 2) date-end) fields)
+                    (let ((sender-end (point)))
+                      (goto-char start)
+                      (skip-chars-forward " \t\u200e" sender-end)
+                      (push (list 'from (point) sender-end) fields)))))
+              (goto-char end)
+              (when (and limit (<= end limit (cdr extent)))
+                (while (re-search-forward
+                        "^[ \t]*\\(Subject\\|From\\|To\\|Cc\\|Date\\):[ \t]*" limit t)
+                  (push (list (intern (downcase (match-string-no-properties 1)))
+                              (point) (min limit (line-end-position)))
+                        fields)))
+              fields)))))))
+
+(defun emacsvox-notmuch--keep-subject-title (name subject)
+  "Retain marks on SUBJECT in the matching thread buffer NAME."
+  (when (and subject (fboundp 'emacsvox-speak--remember-name))
+    (save-match-data
+      (let ((source (car emacsvox-aural--protected-source-name))
+            (case-fold-search nil))
+        (when (equal name source) (setq name source))
+        (dolist (text (list subject (notmuch-show-strip-re subject)))
+          (let* ((label (truncate-string-to-width text 30 nil nil t))
+                 (title (concat "*" label "*")))
+            (when (and (string-prefix-p title name)
+                       (emacsvox-aural--marked-string-p label))
+              (let ((marked (emacsvox-speak--copy-path-masks name label 1)))
+                (unless (equal-including-properties name marked)
+                  (emacsvox-speak--remember-name marked))))))))))
+
+(defun emacsvox-notmuch--prepare-show-title (name)
+  "Protect NAME when a mark was added directly to a displayed subject."
+  (when (string-prefix-p "*" name)
+    (save-restriction
+      (widen)
+      (when-let* ((range (assq 'subject (emacsvox-notmuch--show-fields nil)))
+                  (text (emacsvox-notmuch--marked-copy (nth 1 range) (nth 2 range))))
+        (emacsvox-notmuch--keep-subject-title name text)))))
+
+(defun emacsvox-notmuch--watch-show-title ()
+  "Check the message subject before recording a thread buffer name."
+  (add-function :after (local 'emacsvox-aural--prepare-source-name-function)
+                #'emacsvox-notmuch--prepare-show-title))
+
+(defun emacsvox-notmuch--show-body-bounds (message)
+  "Return the body bounds of the current displayed MESSAGE."
+  (when-let* ((headers (plist-get message :headers-overlay))
+              ((overlayp headers))
+              (start (overlay-end headers))
+              (end (cdr (notmuch-show-message-extent)))
+              ((< start end)))
+    (cons (1+ start) end)))
+
+(defun emacsvox-notmuch--marked-body-lines (message)
+  "Record marked lines by line number and MIME part within MESSAGE."
+  (when-let* ((bounds (emacsvox-notmuch--show-body-bounds message)))
+    (save-excursion
+      (let ((previous (car bounds)) (number 0) lines)
+        (dolist (start (emacsvox-notmuch--marked-lines previous (cdr bounds)))
+          (cl-incf number (count-lines previous start))
+          (setq previous start)
+          (goto-char start)
+          (skip-chars-forward " \t" (line-end-position))
+          (when-let* ((text (emacsvox-notmuch--marked-copy (point) (line-end-position))))
+            (push (list number (plist-get (get-text-property (point) :notmuch-part) :id) text)
+                  lines)))
+        (nreverse lines)))))
+
+(defun emacsvox-notmuch--restore-body-lines (message lines)
+  "Restore matching LINES in MESSAGE after a refresh or indentation change."
+  (when-let* ((lines) (bounds (emacsvox-notmuch--show-body-bounds message)))
+    (save-excursion
+      (save-restriction
+        (narrow-to-region (car bounds) (cdr bounds))
+        (goto-char (point-min))
+        (let ((previous 0))
+          (pcase-dolist (`(,number ,part ,text) lines)
+            (forward-line (- number previous))
+            (setq previous number)
+            (skip-chars-forward " \t" (line-end-position))
+            (when (equal part (plist-get (get-text-property (point) :notmuch-part) :id))
+              (emacsvox-notmuch--restore-copy text (point) (line-end-position)))))))))
+
+(defun emacsvox-notmuch--protect-show-field (text field ranges)
+  "Apply marks for FIELD in the displayed RANGES to summary TEXT."
+  (when text
+    (save-restriction
+      (widen)
+      (pcase-dolist (`(,key ,start ,end) ranges)
+        (when (eq key field)
+          (setq text (emacsvox-notmuch--protect-field text start end)))))
+    text))
+
 (defun emacsvox-notmuch-format-show-message (message)
   "Return a voice-propertized summary of Notmuch MESSAGE."
-  (string-join
-   (delq
-    nil
-    (mapcar
-     (lambda (field)
-       (emacsvox-notmuch--format-show-field field message))
-     emacsvox-notmuch-show-message-fields))
-   emacsvox-notmuch-show-field-separator))
+  (let ((ranges (emacsvox-notmuch--show-fields message)))
+    (string-join
+     (delq
+      nil
+      (mapcar
+       (lambda (field)
+         (emacsvox-notmuch--protect-show-field
+          (emacsvox-notmuch--format-show-field field message) field ranges))
+       emacsvox-notmuch-show-message-fields))
+     emacsvox-notmuch-show-field-separator)))
 
 (defvar-local emacsvox-notmuch--opening-page nil
   "Markers for the landing position and first unread text on the opening page.")
@@ -612,12 +746,43 @@ When BODY-LINE is non-nil, speak it after the semantic message summary."
               (goto-char fallback)
               (emacsvox-notmuch--part-at-point))))))))
 
+(defun emacsvox-notmuch--part-control (part)
+  "Find the control for PART when point is on its button or in its body."
+  (save-restriction
+    (widen)
+    (or (emacsvox-notmuch--part-button-on-row)
+        (when (eq (get-text-property (point) :notmuch-part) part)
+          (save-excursion
+            (goto-char (previous-single-property-change
+                        (1+ (point)) :notmuch-part nil (point-min)))
+            (skip-chars-forward " \t" (line-end-position))
+            (button-at (point)))))))
+
+(defun emacsvox-notmuch--part-for-feedback (part &optional button)
+  "Keep marks from PART's BUTTON on a speech copy of its name and type."
+  (save-restriction
+    (widen)
+    (if-let* (part
+              (control (or button (emacsvox-notmuch--part-control part)))
+              ((eq (button-type control) 'notmuch-show-part-button-type))
+              (start (button-start control))
+              (end (button-end control))
+              ((eq part (get-text-property start :notmuch-part)))
+              ((emacsvox-notmuch--display-marks start end)))
+        (let ((copy (copy-sequence part)))
+          (dolist (key '(:filename :computed-type :content-type))
+            (when-let* ((text (emacsvox-notmuch--prepare-field-text
+                               (plist-get part key)
+                               (if (eq key :filename) "filename" "content type"))))
+              (plist-put copy key (emacsvox-notmuch--protect-field text start end))))
+          copy)
+      part)))
+
 (defun emacsvox-notmuch--part-at-point (&optional button)
-  "Return the Notmuch MIME part at point or on BUTTON."
-  (ignore-errors
-    (get-text-property
-     (if button (button-start button) (point))
-     :notmuch-part)))
+  "Return speech metadata for the Notmuch MIME part at point or on BUTTON."
+  (emacsvox-notmuch--part-for-feedback
+   (get-text-property (if button (button-start button) (point)) :notmuch-part)
+   button))
 
 (defun emacsvox-notmuch--part-button-on-row ()
   "Return the sole visible MIME control beside point on a whitespace-only row.
@@ -682,6 +847,7 @@ or infer a control from MIME metadata covering a rendered body."
             (plist-get part :content-type))
            "content type"))
          (length (emacsvox-notmuch--part-content-length part))
+         (encoding (plist-get part :content-transfer-encoding))
          (description
           (string-join
            (delq
@@ -692,7 +858,12 @@ or infer a control from MIME metadata covering a rendered body."
                "MIME part")
              content-type
              (when length
-               (file-size-human-readable length 'iec " "))))
+               ;; The CLI measures the encoded body, before saving to disk.
+               (concat (file-size-human-readable length 'iec " ")
+                       (when (and (stringp encoding)
+                                  (member (downcase encoding)
+                                          '("base64" "quoted-printable" "x-uuencode" "uuencode")))
+                         " encoded")))))
            ", ")))
     (propertize description
                 'face 'emacsvox-notmuch-message-attachments)))
@@ -734,8 +905,8 @@ or infer a control from MIME metadata covering a rendered body."
          '(:role message-part :message-part-kind button
            :mail-action-kind select :events (focus-entered))
          'navigation 'large-movement
-         (emacsvox-notmuch--prepare-field-text
-          (button-label button) "button label"))))))
+         (emacsvox-notmuch--bounded-source-substring
+          (button-start button) (button-end button) "button label"))))))
 
 (defun emacsvox-notmuch--part-action-feedback (action part)
   "Confirm ACTION on Notmuch MIME PART."

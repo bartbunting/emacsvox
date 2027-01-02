@@ -23,7 +23,7 @@
   "Compilation navigation commands using generated native after advice.")
 
 (defconst emacsvox-test--compile-direct-advice
-  '((next-error :after emacsvox--advice-next-error-after)
+  '((next-error :around emacsvox--advice-next-error-around)
     (compilation-handle-exit :around emacsvox-compile--exit-around))
   "Compilation functions using individually named native advice.")
 
@@ -160,6 +160,33 @@ Expect a navigation failure with no submission when TEXT is nil."
           (should (equal (buffer-substring-no-properties
                           (line-beginning-position) (line-end-position))
                          (or (cadr case) first))))))))
+
+(ert-deftest emacsvox-compile-delegated-build-starts-once ()
+  "Require a running job before acknowledging a delegated build."
+  (require 'compile)
+  (require 'emacsvox-test-speech)
+  (let ((job (make-pipe-process :name "test-build" :noquery t))
+        (emacsvox-speak-messages t)
+        (inhibit-message nil))
+    (unwind-protect
+        (dolist (command '(projectile-compile-project projectile-test-project
+                           projectile-run-project projectile-test-subproject
+                           rust-compile rust-test rust-run rust-run-clippy))
+          (let* ((out (emacsvox-test--command-output
+                       (lambda ()
+                         (interactive)
+                         (let ((ems--interactive-fn-name command))
+                           (emacsvox-compile--started nil)
+                           (should (eq ems--interactive-fn-name command))
+                           (emacsvox-compile--started job)
+                           (emacsvox-compile--started job)))))
+                 (plans (cadr out)))
+            (should (= 1 (length plans)))
+            (should (equal '(operation-started)
+                           (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                      :events)))
+            (should (string-search "Launched compilation" (car out)))))
+      (delete-process job))))
 
 (ert-deftest emacsvox-compile-graphical-announces-start-and-outcome-once ()
   "Check real success, failure and termination, including calls to finish hooks."

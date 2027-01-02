@@ -41,6 +41,8 @@
 (declare-function org-srs-item-card-regions "org-srs-item-card" ())
 (declare-function org-srs-item-cloze-collect "org-srs-item-cloze"
                   (&optional start end))
+(declare-function org-srs-item-cloze-collect-1 "org-srs-item-cloze"
+                  (&optional start end))
 (declare-function org-srs-item-cloze-visibility
                   "org-srs-item-cloze" () t)
 (declare-function org-srs-item-confirm-command "org-srs-item" (&rest args))
@@ -66,10 +68,15 @@
 (declare-function org-srs-time-now "org-srs-time" () t)
 
 (defvar emacsvox--newline-echo-count)
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-speak--reading-transform-function)
+(defvar emacsvox-speak-last-spoken-word-position)
 (defvar emacsvox-org-table-after-movement-function)
 (defvar org-srs-item-before-confirm-hook)
 (defvar org-srs-item-after-confirm-hook)
 (defvar org-srs-item-confirm)
+(defvar org-srs-item-cloze-function)
+(defvar org-srs-item-uncloze-function)
 (defvar org-srs-review-after-rate-hook)
 (defvar org-srs-review-continue-hook)
 (defvar org-srs-review-finish-hook)
@@ -107,6 +114,8 @@ the answer."
 (defvar-local emacsvox-org-srs--current-type nil)
 (defvar-local emacsvox-org-srs--current-args nil)
 (defvar-local emacsvox-org-srs--phase nil)
+(defvar emacsvox-org-srs--reading-fields nil
+  "Non-nil when obtaining the visible parts of the review item itself.")
 (defvar-local emacsvox-org-srs--item-bounds nil
   "Markers delimiting the entry narrowed by Org SRS for this review.")
 (defvar-local emacsvox-org-srs--previous-module nil
@@ -160,6 +169,22 @@ the answer."
   "C-c C-u" #'org-srs-review-undo
   "C-c C-r" #'org-srs-review-undo-redo)
 
+(defun emacsvox-org-srs--description (overlay)
+  "Return the review words for OVERLAY, or nil for ordinary text."
+  (pcase (overlay-get overlay 'category)
+    ('org-srs-item-cloze (or (overlay-get overlay 'emacsvox-org-srs--description)
+                             "[hidden]"))
+    ('org-srs-item-card "Hidden text")))
+
+(defun emacsvox-org-srs--displayed (text)
+  "Replace captured study fields in TEXT after source offsets have been used."
+  (emacsvox-aural--replace-property-runs
+   text 'emacsvox-org-srs--field (lambda (field _length) (cdr field)) t))
+
+(defun emacsvox-org-srs--transform (original text &rest args)
+  "Read the displayed study fields in TEXT after ORIGINAL handles ARGS."
+  (emacsvox-org-srs--displayed (if original (apply original text args) text)))
+
 (define-minor-mode emacsvox-org-srs-review-mode
   "Provide accessible keys while an Org-srs item is being reviewed."
   :init-value nil
@@ -170,17 +195,70 @@ the answer."
         (setq-local emacsvox-org-srs--previous-module
                     (and (local-variable-p 'emacsvox-aural-module)
                          (list emacsvox-aural-module))
-                    emacsvox-aural-module 'org-srs))
+                    emacsvox-aural-module 'org-srs)
+        ;; Both transforms are optional.  Keep any Org heading reader
+        ;; and restore it when review ends.
+        (setq-local emacsvox-speak--reading-transform-function
+                    emacsvox-speak--reading-transform-function
+                    emacsvox-aural-source-transform-function
+                    emacsvox-aural-source-transform-function)
+        (add-function :around (local 'emacsvox-speak--reading-transform-function)
+                      #'emacsvox-org-srs--transform)
+        (add-function :around (local 'emacsvox-aural-source-transform-function)
+                      #'emacsvox-org-srs--transform))
+    (remove-function (local 'emacsvox-speak--reading-transform-function)
+                     #'emacsvox-org-srs--transform)
+    (remove-function (local 'emacsvox-aural-source-transform-function)
+                     #'emacsvox-org-srs--transform)
     (when (and (local-variable-p 'emacsvox-org-srs--previous-module)
                (eq emacsvox-aural-module 'org-srs))
       (if emacsvox-org-srs--previous-module
           (setq-local emacsvox-aural-module (car emacsvox-org-srs--previous-module))
         (kill-local-variable 'emacsvox-aural-module)))
     (kill-local-variable 'emacsvox-org-srs--previous-module)
+    (setq-local emacsvox-speak-last-spoken-word-position nil)
     (kill-local-variable 'emacsvox-org-srs--current-type)
     (kill-local-variable 'emacsvox-org-srs--current-args)
     (kill-local-variable 'emacsvox-org-srs--item-bounds)
     (kill-local-variable 'emacsvox-org-srs--phase)))
+
+(defun emacsvox-org-srs--capture (original start end &optional buffer)
+  "Capture START to END with ORIGINAL using the review display in BUFFER."
+  (let ((text (funcall original start end buffer)))
+    (with-current-buffer (or buffer (current-buffer))
+      (when (and emacsvox-org-srs-review-mode (not emacsvox-org-srs--reading-fields))
+        (when (> start end) (cl-rotatef start end))
+        (dolist (overlay (overlays-in start end))
+          (when-let* ((label (emacsvox-org-srs--description overlay))
+                      (from (- (max start (overlay-start overlay)) start))
+                      (to (- (min end (overlay-end overlay)) start))
+                      ((< from to)))
+            ;; Point, paragraph and column calculations still need the
+            ;; original offsets.  Keep only the displayed words in the copy.
+            (let* ((width (- to from))
+                   (part (substring label 0 (min width (length label))))
+                   (field (cons (overlay-start overlay) label)))
+              (store-substring text from (string-pad part width))
+              (set-text-properties from to (list 'emacsvox-org-srs--field field) text)
+              ;; Passage diagnostics run before the final transformation.
+              (when (emacsvox-aural--marked-string-p label)
+                (put-text-property from to 'emacsvox-aural--password-source t text)))))))
+    text))
+
+(defun emacsvox-org-srs--review-character (position)
+  "Read the displayed study field when reviewing a character at POSITION."
+  (when (and emacsvox-org-srs-review-mode (<= (point-min) position) (< position (point-max))
+             (not (emacsvox-aural--concealed-at-p position)))
+    (cl-some #'emacsvox-org-srs--description (overlays-at position))))
+
+(defun emacsvox-org-srs--spell (original word)
+  "Spell WORD with ORIGINAL unless the answer is still hidden."
+  (if (and emacsvox-org-srs-review-mode word
+           (text-property-not-all 0 (length word) 'emacsvox-org-srs--field nil word))
+      (let ((displayed (emacsvox-org-srs--displayed word)))
+        (if (eq emacsvox-org-srs--phase 'question) (tts-speak displayed)
+          (funcall original displayed)))
+    (funcall original word)))
 
 (defun emacsvox-org-srs--clean-content (content)
   "Remove Org-srs metadata and visual markup from CONTENT."
@@ -219,22 +297,49 @@ the answer."
 An empty IDS list means every cloze in the entry is a target."
   (or (null ids) (member id ids)))
 
+(defun emacsvox-org-srs--clozes ()
+  "Read the current blanks with the speech marks on their answers and hints."
+  (let* ((emacsvox-org-srs--reading-fields t)
+         (items (org-srs-item-cloze-collect (point-min) (point-max)))
+         (bounds (and (fboundp 'org-srs-item-cloze-collect-1)
+                      (org-srs-item-cloze-collect-1 (point-min) (point-max)))))
+    ;; Org SRS returns strings without the marks on source overlays.
+    (dolist (item items)
+      (when-let* ((fields (pop bounds))
+                  ((equal (car fields) (cons (nth 1 item) (nth 2 item))))
+                  (answer (nth 2 fields)))
+        (setf (nth 3 item) (emacsvox-aural-source-substring (car answer) (cdr answer)))
+        (when-let* ((hint (nth 3 fields)))
+          (setf (nth 4 item) (emacsvox-aural-source-substring (car hint) (cdr hint))))))
+    items))
+
+(defun emacsvox-org-srs--show-cloze (start end text)
+  "Associate TEXT with the current display of the blank at START through END."
+  (when emacsvox-org-srs-review-mode
+    (dolist (overlay (overlays-at start))
+      (when (and (eq (overlay-get overlay 'category) 'org-srs-item-cloze)
+                 (= start (overlay-start overlay)) (= end (overlay-end overlay)))
+        (overlay-put overlay 'emacsvox-org-srs--description text))))
+  text)
+
 (defun emacsvox-org-srs--cloze-question (ids)
   "Return the current entry with clozes in IDS rendered as blanks."
   (let ((cursor (point-min))
         (visibility (org-srs-item-cloze-visibility))
         pieces)
-    (dolist (cloze (org-srs-item-cloze-collect (point-min) (point-max)))
+    (dolist (cloze (emacsvox-org-srs--clozes))
       (cl-destructuring-bind (id start end text &optional hint) cloze
         (push (emacsvox-aural-source-substring cursor start) pieces)
         (push
-         (cond
-          ((emacsvox-org-srs--cloze-target-p id ids)
-           (if (and hint (not (string-empty-p hint)))
-               (format "[blank, hint: %s]" hint)
-             "[blank]"))
-          (visibility text)
-          (t "[hidden]"))
+         (emacsvox-org-srs--show-cloze
+          start end
+          (cond
+           ((emacsvox-org-srs--cloze-target-p id ids)
+            (if (and hint (not (string-empty-p hint)))
+                (format "[blank, hint: %s]" hint)
+              "[blank]"))
+           (visibility text)
+           (t "[hidden]")))
          pieces)
         (setq cursor end)))
     (push (emacsvox-aural-source-substring cursor (point-max)) pieces)
@@ -243,10 +348,10 @@ An empty IDS list means every cloze in the entry is a target."
 (defun emacsvox-org-srs--cloze-answer (ids)
   "Return the answer text for clozes in IDS."
   (let (answers)
-    (dolist (cloze (org-srs-item-cloze-collect (point-min) (point-max)))
-      (cl-destructuring-bind (id _start _end text &optional _hint) cloze
+    (dolist (cloze (emacsvox-org-srs--clozes))
+      (cl-destructuring-bind (id start end text &optional _hint) cloze
         (when (emacsvox-org-srs--cloze-target-p id ids)
-          (push text answers))))
+          (push (emacsvox-org-srs--show-cloze start end text) answers))))
     (string-join (nreverse answers) "; ")))
 
 (defun emacsvox-org-srs--item-content (type args answer-p)
@@ -268,8 +373,8 @@ When ANSWER-P is non-nil, return the revealed answer."
   "Return the semantic Org-srs item kind for TYPE."
   (if (eq type 'cloze) 'cloze 'card))
 
-(defun emacsvox-org-srs--submit (content facts occasion)
-  "Present CONTENT with semantic FACTS for OCCASION."
+(defun emacsvox-org-srs--submit (content facts occasion &optional icon)
+  "Present CONTENT with semantic FACTS for OCCASION and optional ICON."
   (when (and (stringp content) (not (string-empty-p content)))
     ;; A title can serve as either side of a card.  Its heading level
     ;; and fold state apply only when reading the Org document.
@@ -282,6 +387,7 @@ When ANSWER-P is non-nil, return the revealed answer."
      :facts facts
      :module 'org-srs
      :occasion occasion
+     :compatibility-actions (and icon (list (emacsvox-aural-compatibility-icon icon)))
      :delivery-policy 'ordered)))
 
 (defun emacsvox-org-srs--pending-count ()
@@ -313,14 +419,22 @@ When ANSWER-P is non-nil, return the revealed answer."
      (let ((interval (plist-get pending :interval)))
        (when interval (list :learning-next-interval interval))))))
 
+(defvar emacsvox-org-srs--confirm-hint nil
+  "Non-nil during command confirmation, then the hint shown for this item.")
+
 (defun emacsvox-org-srs--before-confirm (type &rest args)
   "Speak the question before Org-srs confirms TYPE with ARGS."
   (setq-local emacsvox-org-srs--current-type type
+              emacsvox-speak-last-spoken-word-position nil
               emacsvox-org-srs--current-args args
               emacsvox-org-srs--phase 'question
               emacsvox-org-srs--item-bounds
               (cons (copy-marker (point-min)) (copy-marker (point-max))))
   (emacsvox-org-srs-review-mode 1)
+  (when emacsvox-org-srs--confirm-hint
+    ;; Resolve the key after activating the review map.
+    (setq emacsvox-org-srs--confirm-hint
+          (substitute-command-keys "Continue with \\[org-srs-item-confirm-command]")))
   (org-srs-review-add-hook-once
    'org-srs-review-continue-hook
    (lambda () (emacsvox-org-srs-review-mode -1))
@@ -339,7 +453,9 @@ When ANSWER-P is non-nil, return the revealed answer."
                   (format "Review started. %d item%s pending."
                           count (if (= count 1) "" "s"))
                 "Review started."))
-            (concat "Question: " question)))))
+            (concat "Question: " question)
+            (and started-p emacsvox-speak-messages (not inhibit-message)
+                 emacsvox-org-srs--confirm-hint)))))
     (setq emacsvox-org-srs--session-active-p t)
     (emacsvox-org-srs--submit
      (string-join parts " ")
@@ -364,7 +480,17 @@ accessible text.  Keep both reveal and review within the current item."
 Org SRS also calls ORIGINAL with ARGS to prepare the question and
 without arguments to probe or clean up pending confirmations."
   (cond
-   ((or args (not emacsvox-org-srs-review-mode)
+   (args
+    ;; Leave the package's echo visible.  The first question includes
+    ;; this hint so a second submission cannot cut off the question.
+    (let* ((emacsvox-org-srs--confirm-hint t)
+           (presenter emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (arguments text)
+              (or (equal text emacsvox-org-srs--confirm-hint)
+                  (and presenter (funcall presenter arguments text))))))
+      (apply original args)))
+   ((or (not emacsvox-org-srs-review-mode)
         (not (ems-interactive-p 'org-srs-item-confirm-command)))
     (apply original args))
    ((eq emacsvox-org-srs--phase 'answer)
@@ -374,7 +500,9 @@ without arguments to probe or clean up pending confirmations."
 (defun emacsvox-org-srs--after-review (type &rest args)
   "Speak the answer after Org-srs reveals TYPE with ARGS."
   (unless emacsvox-org-srs--suppress-answer
-    (setq-local emacsvox-org-srs--phase 'answer)
+    ;; The same position now holds a different word for speech.
+    (setq-local emacsvox-org-srs--phase 'answer
+                emacsvox-speak-last-spoken-word-position nil)
     (let ((answer (emacsvox-org-srs--at-item #'emacsvox-org-srs--item-content type args t)))
       (emacsvox-org-srs--submit
        (concat "Answer: " answer)
@@ -523,10 +651,49 @@ a later question.  Postpone needs an interactive call to advance at all."
    'learning-rating-redone "Rating restored." original args))
 
 (defun emacsvox-org-srs--around-log-edit (original &rest args)
-  "Skip typing and cell feedback while ORIGINAL writes a review log with ARGS."
+  "Skip typing and cell feedback while ORIGINAL edits a study table with ARGS."
   (let ((emacsvox--newline-echo-count 0)
         (emacsvox-org-table-after-movement-function #'ignore))
     (apply original args)))
+
+(defun emacsvox-org-srs--edit-blanks (original &rest args)
+  "Report the blanks changed by ORIGINAL with ARGS as a single edit."
+  (if (not (or (ems-interactive-p 'org-srs-item-cloze-dwim)
+               (ems-interactive-p 'org-srs-item-uncloze-dwim)))
+      (apply original args)
+    ;; The package calls these functions for each nonempty selection.
+    ;; A table first removes the previous blanks, then makes new ones.
+    (let* ((create org-srs-item-cloze-function)
+           (remove-blanks org-srs-item-uncloze-function)
+           (created 0) (removed 0)
+           (org-srs-item-cloze-function
+            (lambda (&rest fields)
+              (let ((tick (buffer-chars-modified-tick)))
+                (prog1 (apply create fields)
+                  (unless (= tick (buffer-chars-modified-tick))
+                    (cl-incf created))))))
+           (org-srs-item-uncloze-function
+            (lambda (start end)
+              (let ((count (length (if (fboundp 'org-srs-item-cloze-collect-1)
+                                       (org-srs-item-cloze-collect-1 start end)
+                                     (org-srs-item-cloze-collect start end))))
+                    (tick (buffer-chars-modified-tick)))
+                (prog1 (funcall remove-blanks start end)
+                  (unless (= tick (buffer-chars-modified-tick))
+                    (cl-incf removed count)))))))
+      (prog1 (apply original args)
+        (when (or (> created 0) (> removed 0))
+          (emacsvox-org-srs--submit
+           (string-join
+            (delq nil
+                  (list (when (> removed 0)
+                          (format "%d blank%s removed." removed (if (= 1 removed) "" "s")))
+                        (when (> created 0)
+                          (format "%d blank%s created." created (if (= 1 created) "" "s")))))
+            " ")
+           '(:role learning-item :events (learning-cloze-updated)
+             :learning-phase result :learning-item-kind cloze)
+           'edit 'modified-object))))))
 
 (defun emacsvox-org-srs--after-create (&rest _)
   "Announce interactive creation of an Org-srs item."
@@ -562,9 +729,14 @@ a later question.  Postpone needs an interactive call to advance at all."
             #'emacsvox-org-srs--after-rate)
   (add-hook 'org-srs-review-finish-hook #'emacsvox-org-srs--finish)
   (dolist (advice
-           '((org-srs-review-postpone . emacsvox-org-srs--around-postpone)
+           '((emacsvox-aural-source-substring . emacsvox-org-srs--capture)
+             (emacsvox-speak-spell-word . emacsvox-org-srs--spell)
+             (org-srs-review-postpone . emacsvox-org-srs--around-postpone)
              (org-srs-item-confirm-command . emacsvox-org-srs--around-confirm)
              (org-srs-item-new . emacsvox-org-srs--around-log-edit)
+             (org-srs-item-cloze-table-fields . emacsvox-org-srs--around-log-edit)
+             (org-srs-item-cloze-dwim . emacsvox-org-srs--edit-blanks)
+             (org-srs-item-uncloze-dwim . emacsvox-org-srs--edit-blanks)
              (org-srs-table-forward-star . emacsvox-org-srs--around-log-edit)
              (org-srs-review-quit . emacsvox-org-srs--around-quit)
              (org-srs-review-suspend . emacsvox-org-srs--around-suspend)
@@ -572,6 +744,10 @@ a later question.  Postpone needs an interactive call to advance at all."
              (org-srs-review-undo-redo . emacsvox-org-srs--around-redo)))
     (unless (advice-member-p (cdr advice) (car advice))
       (advice-add (car advice) :around (cdr advice))))
+  (unless (advice-member-p #'emacsvox-org-srs--review-character
+                           'emacsvox-speak--character-placeholder)
+    (advice-add 'emacsvox-speak--character-placeholder
+                :before-until #'emacsvox-org-srs--review-character))
   (dolist (advice
            '((org-srs-item-create . emacsvox-org-srs--after-create)
              (org-srs-item-cloze-update . emacsvox-org-srs--after-cloze-update)))

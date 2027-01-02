@@ -41,6 +41,7 @@
 (declare-function emacsvox-notmuch-format-search-result "emacsvox-notmuch-search" (result))
 (declare-function emacsvox-notmuch-message-facts "emacsvox-notmuch" (message &optional event))
 (defvar emacsvox-notmuch--tag-undo-buffer)
+(defvar emacsvox-notmuch--pending-search-marks)
 (defvar emacsvox--message-presenter)
 (defvar ems--message-filter)
 (defvar emacsvox-speak-messages)
@@ -428,6 +429,12 @@ closes the search buffer and has its own explanation."
   (process-put
    process emacsvox-notmuch--search-sentinel-finished-property t)
   (when (memq (process-status process) '(exit signal))
+    (when-let* ((buffer (process-buffer process))
+                ((buffer-live-p buffer)))
+      (with-current-buffer buffer
+        (when (and emacsvox-notmuch--pending-search-marks
+                   (memq (get-buffer-process buffer) (list nil process)))
+          (setq emacsvox-notmuch--pending-search-marks nil))))
     (emacsvox-notmuch--finish-search-process process)))
 
 (provide 'emacsvox-notmuch-events)

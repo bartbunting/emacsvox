@@ -80,7 +80,6 @@
 (defvar emacsvox-maths)
 (defvar emacsvox-maths-inferior-program)
 (defvar emacsvox-maths-server-program)
-(defvar calc-last-kill)
 (defvar texmathp-why)
 (declare-function texmathp "ext:texmathp" ())
 (declare-function nvm--installed-versions "ext:nvm" ())
@@ -172,21 +171,40 @@ Otherwise, Examine head of sexp, and applies associated handler to the tail."
       (cl-assert (fboundp handler) t "%s is not  a function.")
       (funcall handler (cdr sexp))))))
 
+(defvar emacsvox-maths--reply-marks nil
+  "Speech marks belonging to the reply being rendered.")
+
+(defun emacsvox-maths--output-buffer ()
+  "Return this session's output, reopening it after a buffer kill."
+  (let ((buffer (emacsvox-maths-output emacsvox-maths)))
+    (if (buffer-live-p buffer) buffer
+      (setf (emacsvox-maths-output emacsvox-maths) (emacsvox-maths-setup-output)))))
+
+(defun emacsvox-maths--part (part)
+  "Render one PART of a reply into the current page."
+  (if (eq (car-safe part) 'exp)
+      (mapc #'emacsvox-maths--part (cdr part))
+    (emacsvox-maths-parse part)))
+
 (defun emacsvox-maths-handle-exp (contents)
   "Handle top-level exp returned from Maths Server."
-  
-  (with-current-buffer (emacsvox-maths-output emacsvox-maths)
-    (goto-char (point-max))
-    (let ((inhibit-read-only  t)
-          (start (point))
-          (end nil))
-      (mapc #'emacsvox-maths-parse contents)
-      (setq end (point))
-      (insert "\f")
+  (with-current-buffer (emacsvox-maths--output-buffer)
+    (let ((inhibit-read-only t)
+          (start (point-max)))
       (goto-char start)
-      (display-buffer (emacsvox-maths-output emacsvox-maths))
-      (tts-with-punctuations 'some
-                             (emacsvox-speak-region start end)))))
+      (setf (emacsvox-maths-pause emacsvox-maths) nil)
+      (atomic-change-group
+        (mapc #'emacsvox-maths--part contents)
+        (when (> (point) start)
+          (when emacsvox-maths--reply-marks
+            (add-text-properties start (point) emacsvox-maths--reply-marks))
+          (insert "\f")))
+      (unless (= (point) start)
+        (goto-char start)
+        (when-let* ((window (display-buffer (current-buffer))))
+          (set-window-point window start))
+        (tts-with-punctuations 'some
+          (emacsvox-speak-region start (1- (point-max))))))))
 
 (defun emacsvox-maths-acss (acss-alist)
   "Return ACSS voice corresponding to acss-alist."
@@ -243,14 +261,13 @@ Expected: ((acss) string)."
 
 (defun emacsvox-maths-handle-error (contents)
   "Display error message."
-  (let ((msg (car contents)))
-    (tts-notify
-     (cond
-      ((string= "38" msg) "Top of tree")
-      ((string= "39" msg) "Last Node at this level")
-      ((string= "40" msg) "Bottom of tree")
-      ((string= "37" msg) "First node at this level")
-      (t msg)))))
+  (tts-notify
+   (pcase (car contents)
+     ((or "38" "UP") "Top of tree")
+     ((or "39" "RIGHT") "Last node at this level")
+     ((or "40" "DOWN") "Bottom of tree")
+     ((or "37" "LEFT") "First node at this level")
+     (msg msg))))
 
 (defun emacsvox-maths-handle-parse-error (contents)
   "Display parse-error message."
@@ -278,121 +295,233 @@ incomplete parse, that is expected to be caught by the caller."
    ;;; return first sexp and move point
   (emacsvox-maths-parse (read (current-buffer))))
 
+(defvar-local emacsvox-maths--requests nil
+  "Requests in the client buffer, starting with the one awaiting a reply.")
+
+(defvar-local emacsvox-maths--expression nil
+  "Non-nil for a submitted expression, with its speech marks in the tail.")
+
+(defun emacsvox-maths--send-first (process)
+  "Send the next request to PROCESS and retain only its speech marks."
+  (let ((entry (car emacsvox-maths--requests)))
+    (when entry
+      (let ((request (car entry)))
+        (setcar entry nil)
+        (condition-case err
+            (process-send-string process request)
+          (error
+           (setq emacsvox-maths--requests nil)
+           (signal (car err) (cdr err))))))))
+
+(defun emacsvox-maths--marks (text)
+  "Retain speech protection and explicit mutes when TEXT is reformatted."
+  (when (stringp text)
+    (append
+     (when (emacsvox-aural--marked-string-p text)
+       (list 'emacsvox-aural--password-source (emacsvox-aural--printed-mask text t)))
+     (when (cl-loop for (_ _ props) in (object-intervals text)
+                    for voice = (plist-get props 'personality)
+                    for mirror = (plist-get props 'emacsvox--overlay-personality)
+                    thereis (or (emacsvox-aural-voice-inaudible-p voice)
+                                (and (consp mirror) (equal voice (car mirror))
+                                     (emacsvox-aural-voice-inaudible-p (cdr mirror)))))
+       '(personality inaudible)))))
+
+(defun emacsvox-maths--send (command &optional input)
+  "Send COMMAND in order, keeping the speech marks of its own INPUT.
+The server reads one request at a time.  Commands sent together can
+arrive as one TeX expression."
+  (unless emacsvox-maths
+    (user-error "Enter an expression first with M-x emacsvox-maths-enter"))
+  (unless (emacsvox-maths--running-p)
+    (user-error "Maths disconnected. Enter the expression again with M-x emacsvox-maths-enter"))
+  (let* ((process (emacsvox-maths-client-process emacsvox-maths))
+         (marks (emacsvox-maths--marks input)))
+    (with-current-buffer (process-buffer process)
+      (unless (or input emacsvox-maths--expression)
+        (user-error "Enter an expression first with M-x emacsvox-maths-enter"))
+      (let ((entry (list (cons (substring-no-properties command)
+                               (if input marks (cdr emacsvox-maths--expression))))))
+        (if emacsvox-maths--requests
+            (setq emacsvox-maths--requests (nconc emacsvox-maths--requests entry))
+          (setq emacsvox-maths--requests entry)
+          (emacsvox-maths--send-first process))
+        (when input (setq emacsvox-maths--expression (cons t marks)))))))
+
+(defun emacsvox-maths--receive (process reply)
+  "Consume one complete REPLY from PROCESS before sending the next request."
+  (let* ((entry (and (not (eq (car-safe reply) 'welcome)) (car emacsvox-maths--requests)))
+         (emacsvox-maths--reply-marks (cdr entry)))
+    (unwind-protect
+        (setf (emacsvox-maths-result emacsvox-maths) (emacsvox-maths-parse reply))
+      (when entry
+        (pop emacsvox-maths--requests)
+        (emacsvox-maths--send-first process)))))
+
 (defun emacsvox-maths-process-filter (proc string)
   "Handle process output from Node math-server.
 All complete chunks of output are consumed. Partial output is
 left for next run."
-  
-  (with-current-buffer (process-buffer proc)
-    (let ((moving (= (point) (process-mark proc))))
-      (save-excursion
-        ;; Insert the text, advancing the process marker.
-        (goto-char (process-mark proc))
-        (insert string)
-        (set-marker (process-mark proc) (point)))
-      ;; Consume process output
-      (save-excursion
-        (goto-char (point-min))
-        (flush-lines "^ *$")
-        (goto-char (point-min))
-        (skip-syntax-forward " >")
-        (let((result nil)
-             (start (point)))
-          (condition-case nil
-              (while (not (eobp))
-                ;; Parse one complete chunk
-                (setq result (emacsvox-maths-read-output))
-                ;; Todo: perhaps accumulate instead of just using recent
-                (setf (emacsvox-maths-result emacsvox-maths) result)
-                (skip-syntax-forward " >")
-                (delete-region start (point))
-                (setq start (point)))
-            (error nil))))
-      (if moving (goto-char (process-mark proc))))))
+  (when (and emacsvox-maths (eq proc (emacsvox-maths-client-process emacsvox-maths))
+             (buffer-live-p (process-buffer proc)))
+    (with-current-buffer (process-buffer proc)
+      (let ((moving (= (point) (process-mark proc))))
+        (save-excursion
+          (goto-char (process-mark proc))
+          (insert string)
+          (set-marker (process-mark proc) (point))
+          (goto-char (point-min))
+          (catch 'partial
+            (while (not (eobp))
+              (skip-chars-forward " \t\r\n")
+              (delete-region (point-min) (point))
+              (unless (eobp)
+                (let ((reply (condition-case nil
+                                 (read (current-buffer))
+                               (end-of-file (throw 'partial nil)))))
+                  ;; A rendering error must not replay this value with
+                  ;; the next request's marks.
+                  (delete-region (point-min) (point))
+                  (emacsvox-maths--receive proc reply))))))
+        (when moving (goto-char (process-mark proc)))))))
 
 ;;;  Setup:
 
 (defvar emacsvox-maths-server-program
   (expand-file-name "../js/node/math-server.js" emacsvox-lisp-directory)
   "NodeJS implementation of math-server.")
+(declare-function emacsvox--report-process-start "emacsvox-advice-messages" (text module &optional facts))
+
+(defun emacsvox-maths--await-server (process)
+  "Confirm that PROCESS owns the listening socket before connecting."
+  (let ((deadline (+ (float-time) 5)) status)
+    (while (and (not status) (process-live-p process) (< (float-time) deadline))
+      (accept-process-output process 0.1 nil t)
+      (with-current-buffer (process-buffer process)
+        (save-excursion
+          (goto-char (point-min))
+          (when (re-search-forward
+                 (regexp-opt '("Math server running at port 5000" "EADDRINUSE"
+                               "Cannot find module" "MODULE_NOT_FOUND")) nil t)
+            (setq status (match-string-no-properties 0))))))
+    (cond
+     ((equal status "EADDRINUSE")
+      (user-error "Maths port 5000 is busy. Close the other Maths server before restarting"))
+     ((member status '("Cannot find module" "MODULE_NOT_FOUND"))
+      (user-error "Maths needs its Node packages. Run npm ci in js/node and restart Maths"))
+     ((not (and (process-live-p process) (equal status "Math server running at port 5000")))
+      (user-error "Maths did not start. Check the Node installation and run M-x emacsvox-maths-restart")))))
+
+(defun emacsvox-maths--connect ()
+  "Start the local Maths helper and connect only after it is listening."
+  (let ((server (generate-new-buffer "*Server-Maths*"))
+        (stream (generate-new-buffer "*Client-Math*"))
+        (process-environment (copy-sequence process-environment))
+        process client connected)
+    (unwind-protect
+        (progn
+          (setenv "EMACSVOX_MATHS_LOCAL" "1")
+          (make-comint-in-buffer "Server-Maths" server emacsvox-maths-inferior-program nil
+                                 emacsvox-maths-server-program)
+          (setq process (get-buffer-process server))
+          (emacsvox-maths--await-server process)
+          (setq client (open-network-stream "Client-Math" stream "127.0.0.1" 5000))
+          (set-process-filter client #'emacsvox-maths-process-filter)
+          (setq emacsvox-maths
+                (make-emacsvox-maths
+                 :output (emacsvox-maths-setup-output)
+                 :server-buffer server :server-process process
+                 :client-process client :client-buffer stream))
+          (setq connected t))
+      (unless connected
+        (dolist (buffer (list stream server))
+          (when (buffer-live-p buffer)
+            (when-let* ((proc (get-buffer-process buffer))) (delete-process proc))
+            (kill-buffer buffer)))))))
+
+(defun emacsvox-maths--running-p ()
+  "Return non-nil if both ends of the current session are live."
+  (and emacsvox-maths
+       (processp (emacsvox-maths-server-process emacsvox-maths))
+       (processp (emacsvox-maths-client-process emacsvox-maths))
+       (process-live-p (emacsvox-maths-server-process emacsvox-maths))
+       (process-live-p (emacsvox-maths-client-process emacsvox-maths))
+       (buffer-live-p (process-buffer (emacsvox-maths-client-process emacsvox-maths)))))
+
 ;;;###autoload
 (defun emacsvox-maths-start ()
   "Start Maths server bridge."
   (interactive)
-  (cl-assert emacsvox-maths-inferior-program nil "No node executable found.")
-  (let ((server
-         (make-comint
-          "Server-Maths" emacsvox-maths-inferior-program nil
-          emacsvox-maths-server-program))
-        (client nil))
-    (accept-process-output (get-buffer-process server) 1.0 nil 'just-this-one)
-    (setq client
-          (open-network-stream "Client-Math" "*Client-Math*" "localhost" 5000))
-    (setf emacsvox-maths
-          (make-emacsvox-maths
-           :output (emacsvox-maths-setup-output)
-           :server-buffer  server
-           :server-process (get-buffer-process server)
-           :client-process client
-           :client-buffer (process-buffer client)))
-    (set-process-filter client #'emacsvox-maths-process-filter))
-  (when (called-interactively-p 'interactive)
-    (message "Started Maths server and client.")))
+  (unless (emacsvox-maths--running-p)
+    (unless (and emacsvox-maths-inferior-program (executable-find emacsvox-maths-inferior-program))
+      (user-error "Maths needs Node.js. Put node on your executable path and restart Emacs"))
+    (unless (and (file-regular-p emacsvox-maths-server-program)
+                 (file-readable-p emacsvox-maths-server-program))
+      (user-error "Maths needs math-server.js. Check emacsvox-maths-server-program"))
+    (when emacsvox-maths (emacsvox-maths-shutdown))
+    (let ((command ems--interactive-fn-name))
+      (emacsvox-maths--connect)
+      (when (and (memq command '(emacsvox-maths-start emacsvox-maths-restart))
+                 (emacsvox-maths--running-p) (ems-interactive-p command))
+        (emacsvox--report-process-start "Started Maths server and client." 'maths)))))
 
 (defun emacsvox-maths-shutdown ()
   "Shutdown client and server processes."
   (interactive)
-  
-  (when (process-live-p (emacsvox-maths-client-process emacsvox-maths))
-    (delete-process (emacsvox-maths-client-process emacsvox-maths)))
-  (when (process-live-p (emacsvox-maths-server-process emacsvox-maths))
-    (delete-process (emacsvox-maths-server-process emacsvox-maths)))
-  (when (buffer-live-p (emacsvox-maths-server-buffer emacsvox-maths))
-    (kill-buffer (emacsvox-maths-server-buffer emacsvox-maths)))
-  (when (buffer-live-p (emacsvox-maths-client-buffer emacsvox-maths))
-    (kill-buffer (emacsvox-maths-client-buffer emacsvox-maths)))
-  (when (called-interactively-p 'interactive)
-    (message "Shutdown Maths server and client.")))
+  (when emacsvox-maths
+    (let ((session emacsvox-maths))
+      (setq emacsvox-maths nil)
+      (dolist (process (list (emacsvox-maths-client-process session)
+                             (emacsvox-maths-server-process session)))
+        (when (and (processp process) (process-live-p process)) (delete-process process)))
+      (dolist (buffer (list (emacsvox-maths-server-buffer session)
+                            (emacsvox-maths-client-buffer session)))
+        (when (buffer-live-p buffer) (kill-buffer buffer)))
+      (when (ems-interactive-p 'emacsvox-maths-shutdown)
+        (message "Shutdown Maths server and client.")))))
 
 (defun emacsvox-maths-flush-output ()
   "Flush client buffer if things go out of sync."
   (interactive)
-  
-  (when
-      (process-live-p (emacsvox-maths-client-process emacsvox-maths))
-    (with-current-buffer
-        (process-buffer (emacsvox-maths-client-process emacsvox-maths))
-      (erase-buffer)))
-  (when (called-interactively-p 'interactive)
-    (message "Flushed client buffer.")))
+  (unless (emacsvox-maths--running-p)
+    (user-error "Maths is not running. Use M-x emacsvox-maths-start first"))
+  (with-current-buffer (process-buffer (emacsvox-maths-client-process emacsvox-maths))
+    (unless (zerop (buffer-size))
+      (erase-buffer)
+      (when (ems-interactive-p 'emacsvox-maths-flush-output)
+        (message "Flushed client buffer.")))))
 
 (defun emacsvox-maths-ensure-server ()
   "Start up Maths Server bridge if not already running."
   
-  (unless
-      (and emacsvox-maths
-           (process-live-p (emacsvox-maths-server-process emacsvox-maths))
-           (process-live-p (emacsvox-maths-client-process emacsvox-maths)))
-    (emacsvox-maths-start)))
+  (unless (emacsvox-maths--running-p) (emacsvox-maths-start)))
 
 (defun emacsvox-maths-restart ()
   "Restart Node math-server if running. Otherwise starts a new one."
   (interactive)
   (emacsvox-maths-shutdown)
-  (emacsvox-maths-start)
-  (message "Restarting Maths server and client."))
+  (emacsvox-maths-start))
 
 ;;;  Navigators:
 
-(declare-function calc-kill "calc-yank" (flag no-delete))
-;; Guess expression from Calc:
+(declare-function calc-locate-cursor-element "calc-yank" (pt))
+(declare-function calc-cursor-stack-index "calc" (&optional index))
+(declare-function calc-stack-size "calc" ())
+
 (defun emacsvox-maths-guess-calc ()
   "Guess expression to speak in calc buffers.
 Set calc-language to tex to use this feature."
-  
   (cl-assert (eq major-mode 'calc-mode) nil "This is not a Calc buffer.")
-  (calc-kill 1 'no-delete)
-  (substring (car calc-last-kill) 2))
+  (require 'calc-yank)
+  (save-excursion
+    (let ((level (max 1 (calc-locate-cursor-element (point)))))
+      (when (<= level (calc-stack-size))
+        (calc-cursor-stack-index level)
+        (when (looking-at "[ \t]*[0-9]+:[ \t]+")
+          (goto-char (match-end 0)))
+        (let ((begin (point)))
+          (calc-cursor-stack-index (1- level))
+          (string-trim (emacsvox-aural-source-substring begin (point))))))))
 
 ;; Guess expression from sage
 
@@ -407,50 +536,53 @@ Set calc-language to tex to use this feature."
 
 ;; Helper: Guess current math expression from TeX/LaTeX
 
+(defun emacsvox-maths--tex-end (closing)
+  "Find CLOSING outside comments and escaped TeX characters."
+  (catch 'found
+    (while (search-forward closing nil t)
+      (let ((pos (- (point) (length closing))))
+        (unless (save-excursion
+                  (goto-char pos)
+                  (or (nth 4 (syntax-ppss))
+                      (cl-oddp (skip-chars-backward "\\\\"))))
+          (throw 'found pos))))))
+
 (defun emacsvox-maths-guess-tex ()
   "Extract math content around point."
-  
   (cl-assert (require 'texmathp) nil "Install package auctex to get texmathp")
-  (when (texmathp)
-    (let ((delimiter (car texmathp-why))
-          (start (cdr texmathp-why))
-          (begin nil)
-          (end nil))
-      (cond
-       ;; $ and $$
-       ((or (string= "$" delimiter)
-            (string= "$$" delimiter))
-        (save-excursion
-          (goto-char start)
-          (forward-char (length delimiter))
-          (setq begin (point))
-          (skip-syntax-forward "^$")
-          (setq end (point))
-          (buffer-substring begin end)))
-       ;; \( and \[
-       ((string= "\\(" delimiter)
-        (goto-char start)
-        (setq begin (+ start  2))
-        (search-forward "\\)")
-        (setq end (- (point) 2))
-        (buffer-substring begin end))
-       ((string= "\\[" delimiter)
-        (goto-char start)
-        (setq begin (+ start  2))
-        (search-forward "\\]")
-        (setq end (- (point) 2))
-        (buffer-substring begin end))
-       ;; begin equation
-       ((string= "equation" delimiter)
-        (goto-char start)
-        (forward-char (length "\\begin{equation}"))
-        (setq begin (point))
-        (search-forward "\\end{equation}")
-        (backward-char (length "\\begin{equation}"))
-        (setq end (point))
-        (buffer-substring begin end))
+  (save-excursion
+    (save-match-data
+      (when (texmathp)
+        (let* ((delimiter (car texmathp-why)) (start (cdr texmathp-why))
+               (close (pcase delimiter
+                        ((or "$" "$$") delimiter)
+                        ("\\(" "\\)") ("\\[" "\\]")))
+               (environment (and (not close) (stringp delimiter)
+                                 (format "\\begin{%s}" delimiter)))
+               (open (if close delimiter environment)))
+          (when (and open start (<= (point-min) start (point-max)))
+            (goto-char start)
+            (when (looking-at-p (regexp-quote open))
+              (forward-char (length open))
+              (let* ((begin (point))
+                     (end (emacsvox-maths--tex-end
+                           (or close (format "\\end{%s}" delimiter)))))
+                (when end
+                  ;; An alignment needs its environment to interpret & and \\.
+                  (if (or close (member delimiter '("equation" "equation*" "displaymath" "math")))
+                      (emacsvox-aural-source-substring begin end)
+                    (emacsvox-aural-source-substring start (point))))))))))))
 
-       (t nil)))))
+(defun emacsvox-maths--alt ()
+  "Return alt text with the speech marks of the image at point."
+  (when-let* ((alt (get-text-property (point) 'shr-alt))
+              ((and (stringp alt) (not (string-blank-p alt))
+                    (not (equal alt "No image under point")))))
+    (let* ((start (previous-single-property-change (1+ (point)) 'shr-alt nil (point-min)))
+           (end (next-single-property-change (point) 'shr-alt nil (point-max)))
+           (source (emacsvox-aural-source-substring start end))
+           (marks (emacsvox-maths--marks (concat source alt))))
+      (if marks (apply #'propertize alt marks) alt))))
 
 (defun emacsvox-maths-guess-input ()
   "Examine current mode, text around point etc. to guess Math content to read."
@@ -463,16 +595,10 @@ Set calc-language to tex to use this feature."
      (emacsvox-maths-guess-calc))
     ((eq major-mode 'sage-shell:sage-mode)
      (emacsvox-maths-guess-sage))
-    ((and (memq major-mode '(tex-mode plain-tex-mode latex-mode ams-tex-mode))
-          (featurep 'texmathp))
+    ((and (derived-mode-p 'tex-mode 'plain-tex-mode 'latex-mode 'ams-tex-mode 'TeX-mode 'LaTeX-mode)
+          (require 'texmathp nil t))
      (emacsvox-maths-guess-tex))
-    ((and
-      (eq major-mode 'eww-mode)
-      (not
-       (string-equal
-        (get-text-property (point) 'shr-alt)
-        "No image under point")))
-     (get-text-property (point) 'shr-alt))
+    ((derived-mode-p 'eww-mode) (emacsvox-maths--alt))
     (t
      (read-from-minibuffer
       "Maths: " nil nil nil nil
@@ -483,11 +609,10 @@ Set calc-language to tex to use this feature."
   "Send the guessed  LaTeX expression to Maths server. "
   (interactive)
   
-  (emacsvox-maths-ensure-server)        
-  (emacsvox-maths-guess-input)         ;guess based on context
-  (process-send-string
-   (emacsvox-maths-client-process emacsvox-maths)
-   (format "enter: %s" (emacsvox-maths-input emacsvox-maths))))
+  (let ((input (emacsvox-maths-guess-input)))
+    (unless (and input (not (string-blank-p input)))
+      (user-error "No expression here. Move inside one or use M-x emacsvox-maths-enter"))
+    (emacsvox-maths-enter input)))
 
 ;;;###autoload
 (defun emacsvox-maths-enter (latex)
@@ -495,13 +620,12 @@ Set calc-language to tex to use this feature."
  guess  based on context. "
   (interactive (list (emacsvox-maths-guess-input)))
   
-  (emacsvox-maths-ensure-server)
   (when (or (null latex) (string= "" latex))
     (setq latex (read-from-minibuffer "Enter expression:")))
-  (setf (emacsvox-maths-input emacsvox-maths) latex)
-  (process-send-string
-   (emacsvox-maths-client-process emacsvox-maths)
-   (format "enter: %s"latex)))
+  (when (string-blank-p latex) (user-error "Enter a nonempty Maths expression"))
+  (emacsvox-maths-ensure-server)
+  (emacsvox-maths--send (format "enter: %s" latex) latex)
+  (setf (emacsvox-maths-input emacsvox-maths) latex))
 
 (cl-loop
  for move in
@@ -512,9 +636,7 @@ Set calc-language to tex to use this feature."
      ,(format "Move %s in current Math expression. (auto-generated)" move)
      (interactive)
      
-     (process-send-string
-      (emacsvox-maths-client-process emacsvox-maths)
-      ,(format "%s:\n" move)))))
+     (emacsvox-maths--send ,(format "%s:\n" move)))))
 
 ;;;  Output: spoken-math mode:
 
@@ -548,17 +670,27 @@ Emacs online help facility to look up help on these commands.
 
 (defun emacsvox-maths-setup-output ()
   "Set up output buffer for displaying spoken math."
-  (with-current-buffer (get-buffer-create "*Spoken Math*")
-    (let ((inhibit-read-only t))
-      (erase-buffer))
-    (emacsvox-maths-spoken-mode)
-    (current-buffer)))
+  (let ((buffer (get-buffer "*Spoken Math*")))
+    (if (and buffer (with-current-buffer buffer (derived-mode-p 'emacsvox-maths-spoken-mode)))
+        buffer
+      (with-current-buffer (generate-new-buffer "*Spoken Math*")
+        (emacsvox-maths-spoken-mode)
+        (current-buffer)))))
+
+(declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
+
 (defun emacsvox-maths-switch-to-output ()
   "Switch to output buffer."
   (interactive)
-  
-  (funcall-interactively
-   #'pop-to-buffer (emacsvox-maths-output emacsvox-maths)))
+  (let ((before (selected-window)) (buffer (current-buffer))
+        (output (if emacsvox-maths (emacsvox-maths--output-buffer)
+                  (get-buffer "*Spoken Math*"))))
+    (unless (and output (with-current-buffer output (derived-mode-p 'emacsvox-maths-spoken-mode)))
+      (user-error "No Maths output. Enter an expression with M-x emacsvox-maths-enter"))
+    (prog1 (pop-to-buffer output)
+      (when (and (ems-interactive-p 'emacsvox-maths-switch-to-output)
+                 (or (not (eq before (selected-window))) (not (eq buffer (current-buffer)))))
+        (emacsvox-speak--destination 'select-object)))))
 
 ;;;  Helpers:
 
@@ -566,10 +698,9 @@ Emacs online help facility to look up help on these commands.
   "Speak alt text as Maths.
 For use on Wikipedia pages  for example."
   (interactive)
-  (cl-assert (eq major-mode 'eww-mode) "Not in an EWW buffer.")
-  (let ((alt-text (get-text-property (point) 'shr-alt)))
-    (unless (string-equal alt-text "No image under point")
-      (funcall-interactively #'emacsvox-maths-enter alt-text))))
+  (if-let* (((derived-mode-p 'eww-mode)) (alt (emacsvox-maths--alt)))
+      (emacsvox-maths-enter alt)
+    (user-error "Move to an image with alternative text in EWW first")))
 
 ;;;  Advice Preview:
 
@@ -583,8 +714,10 @@ For use on Wikipedia pages  for example."
         ((preview-state
           (mapcar #'(lambda (o) (overlay-get o 'preview-state))
                   (overlays-at (point)))))
-      (when (cl-some #'identity preview-state)
-        (emacsvox-maths-enter (emacsvox-maths-guess-tex))))))
+      (when-let* (((cl-some #'identity preview-state))
+                  (latex (emacsvox-maths-guess-tex))
+                  ((not (string-blank-p latex))))
+        (emacsvox-maths-enter latex)))))
 
 (defconst emacsvox-maths--advice
   '((preview-at-point :after emacsvox--advice-preview-at-point-after))

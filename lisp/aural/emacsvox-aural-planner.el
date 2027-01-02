@@ -516,8 +516,8 @@ Return LIMIT when PROPERTY has no later non-nil value in TEXT."
        (next-single-property-change
         position emacsvox-aural-positioned-facts-property text end)))))
 
-(defun emacsvox-aural--compile-source-runs (runs object-id compatibility-actions)
-  "Resolve and compile captured RUNS in OBJECT-ID with COMPATIBILITY-ACTIONS."
+(defun emacsvox-aural--compile-source-runs (runs object-id compatibility-actions &optional previous)
+  "Compile RUNS in OBJECT-ID with COMPATIBILITY-ACTIONS after the PREVIOUS plan."
   (let* ((object-render
             (emacsvox-aural--merge-object-compatibility
              (emacsvox-aural--resolve-source-object runs 'object)
@@ -556,10 +556,22 @@ Return LIMIT when PROPERTY has no later non-nil value in TEXT."
                (emacsvox-aural--combine-run-plan
                 object-render run-render transition-render
                 previous-render next-render first-p last-p))
-              (concrete
-               (emacsvox-aural--compile-run-plan
-                source-plan run object-id index first-p last-p)))
-         concrete))))
+              ;; An inline control starts a new plan inside the same
+              ;; quotation.  Keep the control's cue without introducing
+              ;; the passage again.  A link read alone has no prior plan.
+              (continued
+               (and first-p previous (emacsvox-aural-source-run-icon run)
+                    (eq (car-safe object-id) 'mail-quotation)
+                    (equal object-id (emacsvox-aural-concrete-plan-object-id previous)))))
+         (when continued
+           (setf (emacsvox-aural-render-plan-before source-plan)
+                 (cl-remove-if
+                  (lambda (action)
+                    (memq (emacsvox-aural-action-id action)
+                          '(mail-quote-sound-1 mail-quote-sound-2
+                            mail-quote-sound-3 mail-quote-sound-4)))
+                  (emacsvox-aural-render-plan-before source-plan))))
+         (emacsvox-aural--compile-run-plan source-plan run object-id index first-p last-p)))))
 
 (defun emacsvox-aural-replan-runs (runs &optional context-function)
   "Resolve captured RUNS using current rules, preserving object boundaries.
@@ -598,7 +610,8 @@ native records without captured adapter inputs must be recorded again."
                (plans (if object-id
                           (emacsvox-aural--compile-source-runs
                            source-runs object-id
-                           (plist-get context :aural-source-compatibility-actions))
+                           (plist-get context :aural-source-compatibility-actions)
+                           (caar result))
                         (mapcar
                          (lambda (run)
                            (let ((facts (emacsvox-aural-source-run-facts run))
@@ -640,7 +653,10 @@ native records without captured adapter inputs must be recorded again."
         (emacsvox-aural-source-run-start run)
         (emacsvox-aural-source-run-end run)
         (list emacsvox-aural-concrete-plan-property concrete) text))
-     runs (emacsvox-aural--compile-source-runs runs object-id compatibility-actions))
+     runs (emacsvox-aural--compile-source-runs
+           runs object-id compatibility-actions
+           (and (> start 0)
+                (get-text-property (1- start) emacsvox-aural-concrete-plan-property text))))
     (emacsvox-aural--prepare-positioned-actions text start end)))
 
 (defun emacsvox-aural-prepare-text
@@ -729,15 +745,7 @@ plans when adding explanation evidence; never alter retained source plans."
             (let* ((policy (and plan (plist-get (emacsvox-aural-concrete-plan-context plan) :emoji-policy)))
                    (result (emacsvox-emoji--prepare (substring text position end) policy))
                    (output (plist-get result :text))
-                   ;; Naming evidence is shared by every run of the object.
-                   ;; Exclude a marked emoji and its expanded name together.
-                   (replacements
-                    (cl-remove-if
-                     (lambda (entry)
-                       (text-property-not-all
-                        (plist-get entry :output-start) (plist-get entry :output-end)
-                        'emacsvox-aural--password-source nil output))
-                     (plist-get result :replacements)))
+                   (replacements (plist-get result :replacements))
                    (offset 0) (copies (make-hash-table :test #'eq)))
               (when (or replacements (plist-get result :diagnostics))
                 (while (< offset (length output))

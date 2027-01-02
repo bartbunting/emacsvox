@@ -40,19 +40,6 @@
 (require 'emacsvox-input-protection)
 (require 'emacsvox-aural-submission)
 
-(defun emacsvox--advice-help-do-xref-after (&rest _)
-  "Speak the Help reference just selected."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'item))
-
-(defun emacsvox--advice-help-xref-go-back-after (&rest _)
-  "Speak the Help reference reached by moving backward."
-  (emacsvox-speak-line))
-
-(defun emacsvox--advice-help-xref-go-forward-after (&rest _)
-  "Speak the Help reference reached by moving forward."
-  (emacsvox-speak-line))
-
 (defun emacsvox--advice-help-window-display-message-around
     (original &rest arguments)
   "Call ORIGINAL with Help window messages silenced."
@@ -264,6 +251,259 @@ code point, nearby display text and even masked widget properties."
 (declare-function emacsvox--mark-printed-value "emacsvox-advice-editing"
                   (start end value &optional sensitive))
 
+(defun emacsvox--help-printed-text (text value &optional sensitive)
+  "Keep speech marks and explicit voices on VALUE as printed in TEXT.
+SENSITIVE applies to the entire setting, including its saved form."
+  (if (not (and (stringp text)
+                (or sensitive
+                    (and (stringp value)
+                         (text-property-not-all 0 (length value) 'personality nil value))
+                    (emacsvox-aural--private-printed-value-p value))))
+      text
+    (with-temp-buffer
+      (let ((inhibit-read-only t))
+        (insert text)
+        (emacsvox--mark-printed-value (point-min) (point-max) value sensitive)
+        (buffer-string)))))
+
+(defun emacsvox--help-safe-value (value)
+  "Keep concealed fields out of literal and rendered views of VALUE."
+  (if (emacsvox-aural--private-printed-value-p value nil t)
+      (emacsvox-aural--feedback-argument value)
+    value))
+
+;;; Help links, pages and Apropos results
+
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status"
+                  (icon &optional all))
+(declare-function emacsvox--present-code-line "emacsvox-advice-editing"
+                  (module icon &optional phase))
+
+(defun emacsvox--view-messages (window)
+  "Report where an interactive Messages request displayed WINDOW and return it."
+  (when (and (ems-interactive-p 'view-echo-area-messages)
+             (window-live-p window)
+             (eq (window-buffer window) (messages-buffer)))
+    (emacsvox-speak--echo-result
+     'help (if (eq window (selected-window))
+               "Displayed messages in this window."
+             "Displayed messages in other window.")
+     nil 'navigation 'open-object))
+  window)
+
+(defun emacsvox--help-page-state (name)
+  "Identify the last contents of the buffer called NAME, if any."
+  (when-let* ((buffer (get-buffer name)))
+    (cons buffer (buffer-chars-modified-tick buffer))))
+
+(defun emacsvox--help-page-window (name previous)
+  "Return the window showing a new page called NAME since PREVIOUS."
+  (when-let* ((state (emacsvox--help-page-state name))
+              ((not (equal state previous)))
+              ((> (buffer-size (car state)) 0)))
+    (get-buffer-window (car state) 'visible)))
+
+(defun emacsvox--help-xref-line (window &optional link)
+  "Read the destination in WINDOW without moving focus.
+For a LINK, use the item cue in place of the generic button confirmation."
+  (when (window-live-p window)
+    (with-selected-window window
+      (if (or (ems-interactive-p 'push-button) link)
+          (emacsvox--present-code-line 'help 'item)
+        (emacsvox-speak-line)))))
+
+(defun emacsvox--help-history-after (buffer)
+  "Read the position restored in BUFFER by a history key or button."
+  (emacsvox--help-xref-line (get-buffer-window buffer 'visible)))
+
+(defun emacsvox--help-source-position (result)
+  "Read the definition at RESULT when Help found its location.
+A failed lookup can still open a file and return a message.
+The command from outside Help restores its original current buffer."
+  (when (and (integer-or-marker-p result) (= result (window-point)))
+    (with-current-buffer (window-buffer)
+      (save-excursion
+        (goto-char result)
+        (emacsvox--present-code-line 'help 'open-object)))))
+
+(defun emacsvox--help-source (target result)
+  "Report the source location returned by TARGET and preserve RESULT."
+  (when (ems-interactive-p target)
+    (emacsvox--help-source-position result))
+  result)
+
+(defun emacsvox--help-description (target original &rest args)
+  "Read the Help page displayed by TARGET with ARGS.
+If ORIGINAL reports a missing font or display table instead, leave
+the message and focus alone even when another page is available."
+  (if (not (ems-interactive-p target)) (apply original args)
+    (let ((before (emacsvox--help-page-state "*Help*")))
+      (prog1 (apply original args)
+        (when (emacsvox--help-page-window "*Help*" before)
+          (emacsvox-speak-help))))))
+
+(defun emacsvox--help-xref (original pos function args)
+  "Read the page or source line reached by the Help link at POS.
+ORIGINAL calls FUNCTION with ARGS.  The history functions report
+their own restored position, including when called through a link."
+  (let* ((name (if (derived-mode-p 'help-mode) (buffer-name) "*Help*"))
+         (before (emacsvox--help-page-state name))
+         (window (selected-window)) (buffer (window-buffer)) (start (window-point))
+         (result (funcall original pos function args)))
+    (cond
+     ((eq function 'help-function-def--button-function)
+      (ems-interactive-p 'push-button)
+      (emacsvox--help-source-position result))
+     ((not (memq function '(help-xref-go-back help-xref-go-forward)))
+      (emacsvox--help-xref-line
+       (or (emacsvox--help-page-window name before)
+           (when (or (not (eq window (selected-window)))
+                     (not (eq buffer (window-buffer)))
+                     (/= start (window-point)))
+             (selected-window)))
+       t)))
+    result))
+
+(defun emacsvox--help-page-move (original &rest args)
+  "Read a page reached by ORIGINAL with ARGS, or the end of Help."
+  (let ((start (point)))
+    (prog1 (apply original args)
+      (when (and (or (ems-interactive-p 'help-goto-next-page)
+                     (ems-interactive-p 'help-goto-previous-page))
+                 (/= start (point)))
+        (if (eobp)
+            (emacsvox-aural-submit
+             "No next page" :module 'help :occasion 'navigation
+             :facts '(:events (operation-failed)))
+          (emacsvox--present-code-line 'help 'scroll))))))
+
+(defun emacsvox--apropos-search (target original &rest arguments)
+  "Announce the page actually displayed by TARGET.
+A search with no matches can leave an older page on display.
+Following a link can open Help, another library or a settings page.
+Preserve ORIGINAL's return value and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((follow (eq target 'apropos-follow))
+           (before (emacsvox--help-page-state "*Apropos*"))
+           (help (and follow (emacsvox--help-page-state "*Help*")))
+           (window (selected-window))
+           (buffer (current-buffer)))
+      (prog1 (apply original arguments)
+        (let ((result (emacsvox--help-page-window "*Apropos*" before)))
+          (cond
+           ((and follow (emacsvox--help-page-window "*Help*" help))
+            (emacsvox-speak-help))
+           (result
+            (if (eq result (selected-window))
+                (emacsvox-speak--destination 'help)
+              (emacsvox-speak--echo-result
+               'apropos "Displayed Apropos in other window." nil 'navigation 'help)))
+           ((and follow (or (not (eq window (selected-window)))
+                            (not (eq buffer (current-buffer)))))
+            (emacsvox-speak--destination 'select-object))))))))
+
+(defun emacsvox--apropos-move (target original &rest arguments)
+  "Read the symbol reached by TARGET or the end of its list.
+Pass ARGUMENTS to ORIGINAL and leave its return value intact."
+  (let ((start (point)))
+    (prog1 (apply original arguments)
+      (when (and (ems-interactive-p target) (/= (point) start))
+        (if (eq (face-at-point) 'apropos-symbol)
+            (emacsvox--present-code-line 'apropos 'item)
+          (emacsvox-aural-submit
+           (if (eq target 'apropos-next-symbol) "No next symbol" "No previous symbol")
+           :module 'apropos :occasion 'navigation :facts '(:events (operation-failed))))))))
+
+;;; Apropos values
+
+(defun emacsvox--apropos-printed (text value sensitive)
+  "Keep marks on VALUE in TEXT, including a SENSITIVE option.
+A literal copy of a password field can expose its original contents."
+  (let ((safe (emacsvox--help-safe-value value)))
+    (emacsvox--help-printed-text
+     (if (eq value safe) text (prin1-to-string safe)) safe sensitive)))
+
+(defvar apropos--current)
+(defvar apropos-accumulator)
+
+(defun emacsvox--apropos-values (&rest _)
+  "Protect matching values in the search buffer before Apropos prints them.
+Only visit the matches, after scoring and before changing buffers.
+The function and variable occupy separate slots in each result."
+  (when (memq (car-safe apropos--current) '(apropos-value apropos-local-value))
+    (save-match-data
+      (let ((print-escape-newlines t))
+        (dolist (entry apropos-accumulator)
+          (let ((symbol (car entry)))
+            (when (and (nth 2 entry) (fboundp symbol))
+              (setf (nth 2 entry)
+                    (emacsvox--apropos-printed (nth 2 entry) (symbol-function symbol) nil)))
+            (when (and (nth 3 entry) (boundp symbol))
+              (let ((value (symbol-value symbol)))
+                ;; Apropos skips the newest entry in these histories.
+                (when (memq symbol '(command-history minibuffer-history))
+                  (setq value (cdr value)))
+                (setf (nth 3 entry)
+                      (emacsvox--apropos-printed
+                       (nth 3 entry) value (get symbol 'emacsvox-sensitive)))))))))))
+
+(defun emacsvox--apropos-excerpt (item _index type _keys)
+  "Protect ITEM's variable preview and its button before the next TYPE.
+Apropos prints this extra line even for an ordinary name search.
+Both supported versions insert it just before the group description."
+  (when (and (eq type 'apropos-group) (boundp (car item)) (bolp))
+    (save-excursion
+      (save-match-data
+        (let ((end (1- (point))))
+          (forward-line -1)
+          (when (looking-at "  Value: ")
+            (goto-char (match-end 0))
+            (let* ((symbol (car item))
+                   (value (symbol-value symbol))
+                   (print-escape-newlines t)
+                   (text (prin1-to-string value))
+                   (marked (emacsvox--apropos-printed
+                            text value (get symbol 'emacsvox-sensitive))))
+              (unless (eq text marked)
+                (let ((short (truncate-string-to-width
+                              marked (- (window-width) 20) nil nil t)))
+                  (delete-region (point) end)
+                  (insert short)
+                  (unless (equal short marked)
+                    (buttonize-region (1- (point)) (point)
+                                      (lambda (_) (message "Value: %s" marked)))))))))))))
+
+(defun emacsvox--apropos-plist (original symbol separator &optional compare)
+  "Protect the properties of SYMBOL that ORIGINAL prints with SEPARATOR.
+COMPARE can skip any property.  Match each printed key at the start of
+the next entry so a value containing SEPARATOR cannot shift later marks."
+  (when-let* ((text (funcall original symbol separator compare)))
+    (save-match-data
+      (let ((pairs (symbol-plist symbol)) (pos 0) (last 0) pieces
+            (sensitive (get symbol 'emacsvox-sensitive)))
+        (while (and pairs (< pos (length text)))
+          (let* ((key (pop pairs)) (value (pop pairs))
+                 (prefix (format "%s " key)))
+            (when (eq pos (string-search prefix text pos))
+              (let* ((start (+ pos (length prefix)))
+                     (printed (format "%S" value))
+                     (end (+ start (length printed))))
+                (when (eq start (string-search printed text start))
+                  (push (substring text last start) pieces)
+                  (push (emacsvox--apropos-printed
+                         (substring text start end) value
+                         (and sensitive (memq key '(standard-value saved-value
+                                                    customized-value theme-value))))
+                        pieces)
+                  (setq last end pos (+ end (length separator))))))))
+        (if (= last (length text))
+            (apply #'concat (nreverse pieces))
+          ;; The printer may abbreviate an object differently on a second pass.
+          (emacsvox--apropos-printed text (symbol-plist symbol) sensitive))))))
+
 (defun emacsvox--protect-variable-help-value (original start end variable value buffer)
   "Use BUFFER's privacy rules for each printed VALUE of VARIABLE.
 Emacs supplies START and END for the current, global and original
@@ -312,12 +552,15 @@ TARGET identifies the key-description command."
 (defvar emacsvox--help-char-helpbuf " *Char Help*"
   "This is hard-coded in subr.el")
 
-(defun emacsvox--advice-help-form-show-after (&rest _)
-  "Speak displayed help form."
-  (when (buffer-live-p (get-buffer emacsvox--help-char-helpbuf))
-    (with-current-buffer emacsvox--help-char-helpbuf
-      (goto-char (point-min))
-      (emacsvox-speak-buffer))))
+(defun emacsvox--help-form (original &rest args)
+  "Read only a new character Help page displayed by ORIGINAL with ARGS."
+  (let ((before (emacsvox--help-page-state emacsvox--help-char-helpbuf)))
+    (prog1 (apply original args)
+      (when-let* ((window (emacsvox--help-page-window emacsvox--help-char-helpbuf before)))
+        (with-selected-window window
+          (save-excursion
+            (goto-char (point-min))
+            (emacsvox-speak-buffer)))))))
 
 (defun emacsvox--spoken-key-part (source name)
   "Keep SOURCE's explicit voice and recording marks on its spoken NAME."

@@ -87,6 +87,13 @@ Cancelling the choice leaves the buffer unchanged."
   (emacsvox-muggle-yank--restore)
   (emacsvox-hydra-post))
 
+(defun emacsvox-muggle-yank--help ()
+  "Read all repeatable yank shortcuts on request."
+  (emacsvox-hydra--binding-help
+   "emacsvox-muggles-yank-pop"
+   '(("M-y" . "replace last yank") ("y" . "next kill") ("Y" . "previous kill")
+     ("l" . "browse kill ring"))))
+
 (defhydra
  emacsvox-muggles-yank-pop
  (:body-pre (progn
@@ -98,7 +105,7 @@ Cancelling the choice leaves the buffer unchanged."
               (emacsvox-hydra-pre))
             :post emacsvox-muggle-yank--finish)
  "Yank"
- ("?" (emacsvox-hydra-self-help "emacsvox-muggles-yank-pop"))
+ ("?" (emacsvox-muggle-yank--help))
  ("C-y" yank nil)
  ("M-y" yank-pop nil)
  ("y" (funcall-interactively #'yank-pop 1) "next")

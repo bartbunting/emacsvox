@@ -51,6 +51,7 @@
 (require 'gnus-group)
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function nnimap-quote-specials "nnimap" (string))
 
 ;;;  IMap Search Operators:
 
@@ -129,9 +130,11 @@ See https://support.google.com/mail/answer/7190?hl=en for syntax.
  note: nnimap-address etc are available as local vars if needed
  in these functions."
   (interactive "sGMail Query: ")
-  
+  (when (string-match-p "[\0\r\n]" query)
+    (user-error "Gmail search uses one IMAP command. Enter one line without null characters"))
+  (require 'nnimap)
   (let ((nnir-imap-default-search-key "imap")
-        (q (format "X-GM-RAW \"%s\"" query)))
+        (q (format "X-GM-RAW \"%s\"" (nnimap-quote-specials query))))
     (unless (gnus-group-group-name)
       (error "Not on a group."))
     (when (gnus-group-read-ephemeral-search-group

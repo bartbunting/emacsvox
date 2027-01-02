@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'cmuscheme)
 
 (let ((module
@@ -18,7 +19,6 @@
 
 (defconst emacsvox-test--cmuscheme-after-targets
   '(inferior-scheme-mode
-    run-scheme
     scheme-send-region
     scheme-send-definition
     scheme-send-last-sexp
@@ -27,12 +27,15 @@
     switch-to-scheme
     scheme-send-region-and-go
     scheme-send-definition-and-go
+    scheme-compile-region-and-go
+    scheme-compile-definition-and-go
     scheme-load-file
     scheme-compile-file)
   "Current Emacs 31 CMU Scheme targets using direct after advice.")
 
 (ert-deftest emacsvox-cmuscheme-advice-is-directly-registered ()
   "CMU Scheme advice is attached directly to current Emacs 31 targets."
+  (should (advice-member-p 'emacsvox--advice-run-scheme-around 'run-scheme))
   (dolist (target emacsvox-test--cmuscheme-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -40,20 +43,36 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-cmuscheme-launch-uses-native-command ()
-  "Scheme launch feedback reports the command passed by Emacs."
-  (let ((ems--interactive-fn-name 'run-scheme)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push (apply #'format format-string arguments) events))))
-      (emacsvox--advice-run-scheme-after "guile --no-auto-compile"))
-    (should
-     (equal
-      (nreverse events)
-      '((icon task-done) "Launched scheme guile --no-auto-compile")))))
+(ert-deftest emacsvox-cmuscheme-launch-distinguishes-existing-process ()
+  "Confirm a new Scheme process, then read its status when returning to it."
+  (skip-when (get-buffer "*scheme*"))
+  (let ((scheme-program-name "guile --no-auto-compile")
+        (scheme-buffer nil) (emacsvox-speak-messages t)
+        (inhibit-message nil) (emacsvox-last-message nil) process)
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let ((source (current-buffer)))
+              (cl-letf (((symbol-function 'make-comint)
+                         (lambda (name &rest _)
+                           (let ((buffer (get-buffer-create (format "*%s*" name))))
+                             (setq process (make-pipe-process
+                                            :name "scheme-test" :buffer buffer :noquery t))
+                             buffer))))
+                (let ((wire (car (emacsvox-test--command-output #'run-scheme))))
+                  (should (string-search "task-done" wire))
+                  (when (display-graphic-p)
+                    (should (string-search "Launched scheme guile" wire))))
+                (switch-to-buffer source)
+                (let ((wire (car (emacsvox-test--command-output #'run-scheme))))
+                  (should (eq process (get-buffer-process (current-buffer))))
+                  (should (string-search "select-object" wire))
+                  (should (string-search "scheme" wire))
+                  (should-not (string-search "task-done" wire))
+                  (should-not (string-search "Launched" wire)))))))
+      (when (and process (process-live-p process)) (delete-process process))
+      (when-let* ((buffer (get-buffer "*scheme*"))) (kill-buffer buffer)))))
 
 (ert-deftest emacsvox-cmuscheme-region-feedback-uses-native-bounds ()
   "Scheme region feedback uses explicit start and end positions."
@@ -92,20 +111,34 @@
       (nreverse events)
       '((icon select-object) "loaded scheme file right.scm")))))
 
-(ert-deftest emacsvox-cmuscheme-switch-feedback-is-target-aware ()
-  "Only the matching Scheme switch command produces feedback."
-  (let ((ems--interactive-fn-name 'scheme-send-definition-and-go)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-switch-to-scheme-after)
-      (emacsvox--advice-scheme-send-definition-and-go-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) mode-line)))))
+(ert-deftest emacsvox-cmuscheme-switch-feedback-follows-the-interpreter ()
+  "Announce each Scheme send or compile that selects the interpreter once."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((scheme-buffer (current-buffer))
+            (emacsvox-speak-messages nil))
+        (rename-buffer "SchemeOutput" t)
+        (insert "Ready\n")
+        (with-temp-buffer
+          (let ((source (current-buffer)) (scheme-mode-hook nil))
+            (scheme-mode)
+            (insert "(define (orange n)\n  (+ n 1))\n")
+            (cl-letf (((symbol-function 'scheme-proc) #'ignore)
+                      ((symbol-function 'comint-send-string) #'ignore)
+                      ((symbol-function 'comint-send-region) #'ignore))
+              (dolist (command '(switch-to-scheme scheme-send-region-and-go
+                                 scheme-send-definition-and-go scheme-compile-region-and-go
+                                 scheme-compile-definition-and-go))
+                (switch-to-buffer source)
+                (goto-char (point-min))
+                (set-mark (point-max))
+                (let* ((out (emacsvox-test--command-output command)) (wire (car out)))
+                  (should (eq (current-buffer) scheme-buffer))
+                  (should (string-search "SchemeOutput" wire))
+                  (should-not (string-search "orange" wire))
+                  (should (= 1 (1- (length (split-string wire "select-object")))))
+                  (should (< (string-search "select-object" wire)
+                             (string-search "SchemeOutput" wire))))))))))))
 
 (provide 'emacsvox-cmuscheme-tests)
 ;;; emacsvox-cmuscheme-tests.el ends here

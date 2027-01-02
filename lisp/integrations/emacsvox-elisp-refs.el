@@ -41,20 +41,41 @@
 ;;;  Advice interactive commands:
 
 (defconst emacsvox-elisp-refs--advice-targets
-  '(elisp-refs-prev-match elisp-refs-next-match elisp-refs-visit-match)
+  '(elisp-refs-prev-match elisp-refs-next-match
+    elisp-refs-visit-match elisp-refs-visit-match-other-window)
   "Current Elisp Refs commands that receive speech feedback.")
 
-(cl-loop
- for target in emacsvox-elisp-refs--advice-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     ,(format "Speak after `%s'." target)
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'select-object)
-       (emacsvox-speak-line)))))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-elisp-refs--at-source-p (start offset)
+  "Check for a visit OFFSET lines from the original line at START."
+  (let ((pos (point)))
+    (and (<= (point-min) start (point-max))
+         (save-excursion
+           (save-restriction
+             (widen)
+             (goto-char start)
+             (and (bolp) (zerop (forward-line offset))
+                  (<= (point) pos (pos-eol))))))))
+
+(defun emacsvox-elisp-refs--navigate (command original &rest arguments)
+  "Read the row or source line selected by COMMAND using ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((start (and (memq command '(elisp-refs-visit-match elisp-refs-visit-match-other-window))
+                       (get-text-property (point) 'elisp-refs-start-pos)))
+           ;; One result can span several lines, with the same source
+           ;; position on each.  Indentation can differ in the source.
+           (offset (when start
+                     (count-lines (previous-single-property-change
+                                   (1+ (point)) 'elisp-refs-start-pos nil (point-min))
+                                  (pos-bol)))))
+      (prog1 (apply original arguments)
+        (when (or (null start) (emacsvox-elisp-refs--at-source-p start offset))
+          (emacsvox-aural-call-with-submission
+           #'emacsvox-speak--present-physical-line
+           :arguments (list nil (list (emacsvox-aural-compatibility-icon 'select-object)))
+           :module 'elisp-refs :occasion 'navigation :facts '(:events (focus-entered))))))))
 
 (defvar elisp-refs--path)
 (declare-function emacsvox-aural-source-substring "emacsvox-aural-source")
@@ -90,11 +111,9 @@ to an open source before the package expands tabs and unindents it."
 (defun emacsvox-elisp-refs--install-advice ()
   "Install native advice after the optional Elisp Refs package loads."
   (dolist (target emacsvox-elisp-refs--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+    (when (and (fboundp target) (not (advice-member-p 'emacsvox target)))
+      (advice-add target :around (apply-partially #'emacsvox-elisp-refs--navigate target)
+                  '((name . emacsvox))))))
 
 (with-eval-after-load 'elisp-refs
   (emacsvox-elisp-refs--install-advice)

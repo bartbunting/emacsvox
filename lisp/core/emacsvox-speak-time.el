@@ -40,11 +40,10 @@
 
 (defvar ido-case-fold)
 (defvar emacsvox-last-message)
-(declare-function emacsvox-shell-command "emacsvox-speak" (command))
 (declare-function emacsvox-speak-line "emacsvox-speak" (&optional arg))
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 (declare-function calendar-cursor-to-nearest-date "cal-move" ())
-(declare-function word-at-point "thingatpt" (&optional no-properties))
+(declare-function bounds-of-thing-at-point "thingatpt" (thing))
 
 ;;; Minibuffer Helpers:
 ;;;###autoload
@@ -83,29 +82,48 @@ See the documentation for function
   "/usr/share/zoneinfo/"
   "Directory containing timezone data.")
 
+(defun emacsvox-speak-time--zone-file-p (file time)
+  "Return non-nil if FILE contains time zone data Emacs can use at TIME."
+  ;; An unreadable or invalid zone can silently format as UTC.
+  (and (not (file-remote-p file))
+       (file-regular-p file)
+       (condition-case nil
+           (and (with-temp-buffer
+                  (insert-file-contents-literally file nil 0 4)
+                  (equal (buffer-string) "TZif"))
+                (not (string-empty-p (format-time-string "%Z" time file))))
+         (file-error nil))))
+
 (defun emacsvox-speak-world-clock (zone &optional set)
-  "Display current date and time  for specified zone.
-Optional second arg `set' sets the TZ environment variable as well."
+  "Speak the current date, time and UTC offset in ZONE.
+Choose a file under `emacsvox-speak-zoneinfo-directory' or supply
+a time zone rule from Lisp.  When SET is (16), as with two
+universal prefixes, also use ZONE as the time zone for Emacs."
   (interactive
    (list
     (let ((completion-ignore-case t)
           (ido-case-fold t)
           (read-file-name-completion-ignore-case t))
-      (read-file-name "Timezone: " emacsvox-speak-zoneinfo-directory))
+      (expand-file-name
+       (read-file-name "Timezone: " emacsvox-speak-zoneinfo-directory)
+       emacsvox-speak-zoneinfo-directory))
     current-prefix-arg))
-  (when (and set
-             (= 16 (car set)))
-    ;; two interactive prefixes from caller
-    (setenv "TZ" zone))
-  (emacsvox-shell-command
-   (format "export TZ=%s; date +\"%s\""
-           zone
-           (concat emacsvox-speak-time-format
-                   (format
-                    " in %s, %%Z, %%z "
-                    (substring
-                     zone
-                     (length emacsvox-speak-zoneinfo-directory)))))))
+  (let* ((now (current-time))
+         (directory (file-name-as-directory
+                     (expand-file-name emacsvox-speak-zoneinfo-directory)))
+         (zone (if (not (file-name-absolute-p zone)) zone
+                 (let ((file (expand-file-name zone)))
+                   (unless (emacsvox-speak-time--zone-file-p file now)
+                     (user-error "Select a valid time zone file"))
+                   file)))
+         (name (cond ((string-prefix-p directory zone) (substring zone (length directory)))
+                     ((file-name-absolute-p zone) (file-name-nondirectory zone))
+                     (t zone)))
+         (text (concat (format-time-string emacsvox-speak-time-format now zone)
+                       " in " name (format-time-string ", %Z, %z" now zone))))
+    (when (equal set '(16)) (setenv "TZ" zone))
+    (emacsvox-icon 'open-object)
+    (tts-speak text)))
 
 (defun emacsvox-speak-brief-time ()
   "Time in brief"
@@ -117,9 +135,8 @@ Optional second arg `set' sets the TZ environment variable as well."
 (defun emacsvox-speak-time (&optional world)
   "Speak the time on the main speech stream.
 The reading is also available via \\[emacsvox-view-notifications].
-Optional interactive prefix arg `C-u'invokes world clock.
-Timezone is specified using minibuffer completion.
-Second interactive prefix sets clock to new timezone."
+With one universal prefix, choose a time zone for this reading.
+With two, also set the time zone for Emacs."
   (interactive "P")
 
   (emacsvox-icon 'time)
@@ -161,36 +178,57 @@ Second interactive prefix sets clock to new timezone."
   "Seconds -> mm:ss"
   (format "%02d:%02d" (floor (/ s 60)) (% (floor s) 60)))
 
-(defun emacsvox-speak-seconds-since-epoch (seconds)
-  "Speaks time value specified as seconds  since epoch."
-  (interactive
-   (list (read-minibuffer "Seconds: " (word-at-point))))
+(defun emacsvox-speak-time--read-number (prompt)
+  "Offer the full number at point as editable text with PROMPT."
+  (read-minibuffer prompt
+                   (when-let* ((span (bounds-of-thing-at-point 'number)))
+                     (buffer-substring (car span) (cdr span)))))
 
-  (message
-   (format-time-string
-    emacsvox-speak-time-format (seconds-to-time seconds))))
+(defun emacsvox-speak-time--conversion (text)
+  "Display and return TEXT, reading it once for an interactive conversion."
+  (let ((emacsvox-speak-messages nil))
+    (message "%s" text))
+  (when (and (fboundp 'ems-interactive-p)
+             (or (ems-interactive-p 'emacsvox-speak-seconds-since-epoch)
+                 (ems-interactive-p 'emacsvox-speak-milliseconds-since-epoch)
+                 (ems-interactive-p 'emacsvox-speak-microseconds-since-epoch)
+                 (ems-interactive-p 'emacsvox-speak-date-as-seconds)))
+    (emacsvox-aural-submit text :module 'core :occasion 'inspection
+                           :facts '(:role field :field-kind summary)))
+  text)
+
+(defun emacsvox-speak-seconds-since-epoch (seconds)
+  "Read the date and time SECONDS after the Unix epoch."
+  (interactive
+   (list (emacsvox-speak-time--read-number "Seconds: ")))
+  (emacsvox-speak-time--conversion (format-time-string emacsvox-speak-time-format seconds)))
+
+(defun emacsvox-speak-time--seconds (ticks frequency)
+  "Convert TICKS at FREQUENCY to seconds, keeping exact fractions."
+  (if (and (integerp ticks) (not (zerop (% ticks frequency))))
+      (cons ticks frequency)
+    (/ ticks frequency)))
 
 (defun emacsvox-speak-microseconds-since-epoch (ms)
-  "Speaks time value specified as microseconds  since epoch."
+  "Read the date and time MS microseconds after the Unix epoch."
   (interactive
-   (list (read-minibuffer "MicroSeconds: " (word-at-point))))
-  (let ((seconds (/ ms 1000000)))
-    (emacsvox-speak-seconds-since-epoch seconds)))
+   (list (emacsvox-speak-time--read-number "Microseconds: ")))
+  (emacsvox-speak-seconds-since-epoch (emacsvox-speak-time--seconds ms 1000000)))
 
 (defun emacsvox-speak-milliseconds-since-epoch (ms)
-  "Speaks time value specified as milliseconds  since epoch.."
+  "Read the date and time MS milliseconds after the Unix epoch."
   (interactive
-   (list (read-minibuffer "MilliSeconds: " (word-at-point))))
-  (let ((seconds (/ ms 1000)))
-    (emacsvox-speak-seconds-since-epoch seconds)))
+   (list (emacsvox-speak-time--read-number "Milliseconds: ")))
+  (emacsvox-speak-seconds-since-epoch (emacsvox-speak-time--seconds ms 1000)))
 
 (defun emacsvox-speak-date-as-seconds (time)
-  "Read time value as a human-readable string, return seconds.
-Seconds value is also placed in the kill-ring."
+  "Return TIME in seconds since the Unix epoch and copy the value.
+Enter a date and optional time.  A date alone means local midnight."
   (interactive "sTime: ")
-  (let ((result (float-time (apply 'encode-time (parse-time-string time)))))
-    (message "%s" result)
-    (kill-new result)
+  (let* ((result (float-time (date-to-time time)))
+         (text (number-to-string result)))
+    (kill-new text)
+    (emacsvox-speak-time--conversion text)
     result))
 
 ;;;   speak message at time
@@ -213,27 +251,18 @@ See documentation for command run-at-time for details on time-spec."
   (message "Set alarm for %s" time)
   (emacsvox-icon 'button))
 
-;;;  Smart date prompe:
+;;; Date prompts:
 
 (defun emacsvox-speak-collect-date (prompt time-format-string)
-  "Smart date collector.
-Prompts with `prompt'.
-`time-format-string' is format argument for format-time-string.
-This function is sensitive to calendar mode when prompting."
-  (let ((default (format-time-string time-format-string))) ; today is default
-    (when (eq major-mode 'calendar-mode)
-                                        ;get smart default from calendar
-      (let ((date (calendar-cursor-to-nearest-date)))
-        (setq default (format-time-string time-format-string
-                                          (apply 'encode-time 0 0
-                                                 0
-                                                 (cl-second date)
-                                                 (cl-first date)
-                                                 (list (cl-third date)))))))
-    (read-from-minibuffer prompt
-                          default
-                          nil nil nil
-                          default)))
+  "Read a date with PROMPT and format the default with TIME-FORMAT-STRING.
+Offer the nearest date in Calendar without moving point.  Elsewhere
+offer today's date."
+  (let* ((time (when (eq major-mode 'calendar-mode)
+                 (pcase-let ((`(,month ,day ,year)
+                              (save-excursion (calendar-cursor-to-nearest-date))))
+                   (encode-time 0 0 0 day month year))))
+         (default (format-time-string time-format-string time)))
+    (read-from-minibuffer prompt default nil nil nil default)))
 
 (defun emacsvox-speak-read-date-year/month/date ()
   "Return today as yyyy/mm/dd"

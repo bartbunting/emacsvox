@@ -48,21 +48,35 @@
 
 ;;;  Advice interactive functions
 
-(defun emacsvox--advice-WoMan-next-manpage-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'WoMan-next-manpage)
-    (emacsvox-icon 'select-object) (emacsvox-speak-mode-line)))
+(defvar emacsvox-man--opening)
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
 
-(advice-add 'WoMan-next-manpage :after
-            #'emacsvox--advice-WoMan-next-manpage-after)
+(defun emacsvox-woman--select (original &rest args)
+  "Read the WoMan buffer selected by ORIGINAL with ARGS.
+Several entries in the history may no longer exist."
+  (if (not (seq-some #'ems-interactive-p '(WoMan-next-manpage WoMan-previous-manpage)))
+      (apply original args)
+    (let ((before (window-buffer)))
+      (prog1 (apply original args)
+        (unless (eq before (window-buffer))
+          (emacsvox-speak--destination 'select-object))))))
 
-(defun emacsvox--advice-WoMan-previous-manpage-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'WoMan-previous-manpage)
-    (emacsvox-icon 'select-object) (emacsvox-speak-mode-line)))
+(dolist (target '(WoMan-next-manpage WoMan-previous-manpage))
+  (advice-add target :around #'emacsvox-woman--select '((name . emacsvox))))
 
-(advice-add 'WoMan-previous-manpage :after
-            #'emacsvox--advice-WoMan-previous-manpage-after)
+(defun emacsvox-woman--visit (original &rest args)
+  "Read an opened manual after ORIGINAL formats the file in ARGS."
+  (if (not (seq-some #'ems-interactive-p
+                     '(woman woman-find-file woman-dired-find-file woman-follow
+                       woman-follow-word woman-reformat-last-file)))
+      (apply original args)
+    (let ((emacsvox-man--opening t) (before (window-buffer)) (start (window-point)))
+      (prog1 (apply original args)
+        (when (and (derived-mode-p 'woman-mode)
+                   (or (not (eq before (window-buffer))) (/= start (window-point))))
+          (emacsvox-speak--destination 'help))))))
+
+(advice-add 'woman-find-file :around #'emacsvox-woman--visit '((name . emacsvox)))
 
 (provide 'emacsvox-woman)
 

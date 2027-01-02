@@ -53,15 +53,18 @@ narrowing limits what you can review."
 
 (defun emacsvox-table-reader--plain-cell (cell row column data)
   "Get plain DATA for copying ROW and COLUMN in CELL, keeping voices and marks."
-  (if-let* ((clean (plist-get cell :source-clean))
-            (span (nth column (aref (plist-get cell :source-spans) row))))
+  (let* ((capture (plist-get cell :source-value))
+         (clean (plist-get cell :source-clean))
+         (span (and clean (nth column (aref (plist-get cell :source-spans) row)))))
+    (cond
+     (capture (funcall capture cell row column data 'copy))
+     (span
       (save-match-data
-        ;; Follow protected characters through markup removal.  A spoken
-        ;; description of a password cannot substitute for the copied value.
+        ;; Keep original values and marks through markup removal.
         (funcall clean
                  (string-trim
-                  (emacsvox-table-reader--copy-span (car span) (cdr span)))))
-    (emacsvox--plain-yank-choice (string-trim (or data "")))))
+                  (emacsvox-table-reader--copy-span (car span) (cdr span))))))
+     (t (emacsvox--plain-yank-choice (string-trim (or data "")))))))
 
 (defun emacsvox-table-reader--exit-destination (region direction)
   "Return a useful point outside table REGION in DIRECTION."

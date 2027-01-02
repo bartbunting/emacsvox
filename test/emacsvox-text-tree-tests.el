@@ -226,6 +226,32 @@ omnivox-openjtalk-helper
     (emacsvox-text-tree--mark-region (point-min) (point-max))
     (should-not (get-text-property (pos-bol) 'emacsvox-text-tree-diagram))))
 
+(ert-deftest emacsvox-text-tree-diagram-follows-later-label-marks ()
+  "A return to an earlier fork should use only its current public label."
+  (with-temp-buffer
+    (insert "Start\n↓\nEngine\n├─ Primary\n│  ↓\n│  Result\n└─ Other")
+    (emacsvox-text-tree--mark-region (point-min) (point-max))
+    (goto-char (point-min))
+    (search-forward "Engine")
+    (let ((overlay (make-overlay (- (point) 6) (point))))
+      (search-forward "Result")
+      (let ((previous (cdr (emacsvox-text-tree--describe
+                            (buffer-substring (pos-bol) (pos-eol))))))
+        (forward-line 1)
+        (let ((line (buffer-substring (pos-bol) (pos-eol))))
+          (should-not (string-search "Engine" (prin1-to-string line)))
+          (should (string-prefix-p "Returning to Engine. "
+                                   (car (emacsvox-text-tree--describe line previous))))
+          (dolist (mark '((invisible t) (secret t) (personality inaudible)
+                          (emacsvox-aural--password-source concealed)))
+            (overlay-put overlay (car mark) (cadr mark))
+            (let ((spoken (car (emacsvox-text-tree--describe line previous))))
+              (should (string-prefix-p "Returning to the branch point. " spoken))
+              (should (string-suffix-p "Other" spoken)))
+            (overlay-put overlay (car mark) nil))
+          (should (string-prefix-p "Returning to Engine. "
+                                   (car (emacsvox-text-tree--describe line previous)))))))))
+
 (ert-deftest emacsvox-text-tree-diagram-uncertain-layouts-stay-literal ()
   "Require connected labels and unambiguous, complete downward arrows."
   (dolist (text '("A\n  │\n  ▼" "A\n  │\n    ▼\nB" "A\n  │\n  ▲\nB"

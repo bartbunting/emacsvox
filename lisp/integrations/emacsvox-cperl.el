@@ -109,46 +109,32 @@
   (emacsvox-speak-line)
   (emacsvox-icon 'select-object))
 
-(defmacro emacsvox-cperl--define-comment-advice
-    (target negative-label positive-label)
-  "Define region feedback for TARGET using its native arguments."
-  (let ((function
-         (intern (format "emacsvox--advice-%s-after" target))))
-    `(progn
-       (defun ,function (begin end prefix &rest _)
-         ,(format "Report the region changed by `%s'." target)
-         (when (ems-interactive-p ',target)
-           (message
-            "%s region containing %s lines"
-            (if (and prefix (< prefix 0))
-                ,negative-label
-              ,positive-label)
-            (count-lines begin end))))
-       (advice-add
-        ',target :after #',function
-        '((name . ,function))))))
+(defun emacsvox--advice-cperl-comment-region-around (original &rest arguments)
+  "Report the selected lines changed by CPerl's comment command."
+  (emacsvox--region-edit-around
+   'cperl-comment-region
+   (if (< (prefix-numeric-value (nth 2 arguments)) 0) "Uncommented" "Commented")
+   original arguments))
 
-(emacsvox-cperl--define-comment-advice
- cperl-comment-region "Uncommented" "Commented")
-(emacsvox-cperl--define-comment-advice
- cperl-uncomment-region "Commented" "Uncommented")
+(defun emacsvox--advice-cperl-uncomment-region-around (original &rest arguments)
+  "Report the selected lines changed by CPerl's uncomment command."
+  (emacsvox--region-edit-around
+   'cperl-uncomment-region
+   (if (< (prefix-numeric-value (nth 2 arguments)) 0) "Commented" "Uncommented")
+   original arguments))
+
+(advice-add 'cperl-comment-region :around #'emacsvox--advice-cperl-comment-region-around)
+(advice-add 'cperl-uncomment-region :around #'emacsvox--advice-cperl-uncomment-region-around)
 
 (emacsvox-cperl--define-advice cperl-indent-command :after
   (emacsvox-speak-line)
   (emacsvox-icon 'large-movement))
 
-(defun emacsvox--advice-cperl-indent-region-after
-    (start end &rest _)
-  "Report the region indented by `cperl-indent-region'."
-  (when (ems-interactive-p 'cperl-indent-region)
-    (emacsvox-icon 'fill-object)
-    (message "Filled region containing %s lines"
-             (count-lines start end))))
+(defun emacsvox--advice-cperl-indent-region-around (original &rest arguments)
+  "Report the selection indented by CPerl."
+  (emacsvox--region-edit-around 'cperl-indent-region "Indented" original arguments 'fill-object))
 
-(advice-add
- 'cperl-indent-region :after
- #'emacsvox--advice-cperl-indent-region-after
- '((name . emacsvox--advice-cperl-indent-region-after)))
+(advice-add 'cperl-indent-region :around #'emacsvox--advice-cperl-indent-region-around)
 
 (emacsvox-cperl--define-advice cperl-fill-paragraph :after
   (emacsvox-icon 'fill-object)

@@ -226,5 +226,42 @@
             (should-not (file-exists-p emacsvox-aural-schemes-file)))
         (delete-process tts-speaker-process)))))
 
+(ert-deftest emacsvox-mail-quote-settings-introduce-links-once ()
+  "Keep both button cues without repeating the quotation sound on each link."
+  (with-temp-buffer
+    (let ((message-auto-save-directory nil)) (message-mode))
+    (setq-local buffer-file-name nil message-kill-buffer-query nil)
+    (insert "Subject: Test\n" mail-header-separator "\n>>> See ")
+    (let ((first (point))
+          (emacsvox-use-icons t)
+          (emacsvox-aural--current-rules-cache (make-hash-table :test #'equal)))
+      (insert-text-button "First")
+      (insert " and ")
+      (insert-text-button "Second")
+      (dolist (sound '((:kind tone :pitch 660 :duration 50 :volume 1.0 :shape (:waveform sine))
+                       (:kind cue :cue item)))
+        (let* ((emacsvox-aural-session-rules
+                (emacsvox-mail-quote--rules 3 (list (cons 'shared sound)) t))
+               (sample (or (plist-get sound :cue) 660)))
+          (dolist (alone '(nil t))
+            (let* ((start (if alone first (line-beginning-position)))
+                   (end (if alone (+ first 5) (point-max)))
+                   (text (emacsvox-aural-prepare-text
+                          (emacsvox-aural-source-substring start end)))
+                   (runs (cl-loop for i = 0 then next while (< i (length text))
+                                  for next = (next-single-property-change
+                                              i emacsvox-aural-concrete-plan-property
+                                              text (length text))
+                                  collect (list (emacsvox-aural-concrete-plan-at i text)
+                                                (substring-no-properties text i next) nil))))
+              (dolist (plans (list runs (emacsvox-aural-replan-runs runs)))
+                (let ((actions
+                       (cl-loop for (plan) in plans append
+                                (cl-loop for action in (emacsvox-aural-concrete-plan-before plan)
+                                         collect (or (emacsvox-aural-concrete-action-cue action)
+                                                     (emacsvox-aural-concrete-action-pitch action))))))
+                  (should (equal actions (if alone (list 'button sample)
+                                           (list sample 'button 'button)))))))))))))
+
 (provide 'emacsvox-mail-quote-settings-tests)
 ;;; emacsvox-mail-quote-settings-tests.el ends here

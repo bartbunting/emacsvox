@@ -88,8 +88,8 @@
 
 (ert-deftest emacsvox-magit-repository-list-command-surface-is-covered ()
   "Every current repository-list command has dedicated feedback."
-  (should (= (length emacsvox-magit--repolist-around-advice) 4))
-  (should (= (length emacsvox-magit--repolist-after-advice) 3))
+  (should (= (length emacsvox-magit--repolist-around-advice) 7))
+  (should (= (length emacsvox-magit--repolist-after-advice) 1))
   (dolist
       (entry
        (append
@@ -100,43 +100,122 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-magit-repository-tag-reports-object-and-next-focus ()
-  "Marking a repository reports its identity and the newly focused row."
-  (with-temp-buffer
-    (insert (propertize "first repository\n" 'tabulated-list-id "/src/first/")
-            (propertize "second repository" 'tabulated-list-id "/src/second/"))
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'magit-repolist-mark)
-          calls)
-      (cl-letf
-          (((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (push (cons content arguments) calls))))
-        (should
-         (eq
-          (emacsvox--advice-magit-repolist-mark-around
-           (lambda ()
-             (forward-line 1)
-             'marked))
-          'marked)))
-      (pcase-let* ((`((,content . ,arguments)) calls)
-                   (actions
-                    (plist-get arguments :compatibility-actions)))
-        (should
-         (equal
-          content
-          "Marked first. second repository"))
-        (should
-         (equal
-          (plist-get arguments :facts)
-          '(:role vcs-repository :vcs-operation mark
-            :events (entry-marked))))
-        (should (eq (plist-get arguments :occasion) 'state-change))
-        (should
-         (equal
-          (mapcar
-           #'emacsvox-aural-compatibility-action-value actions)
-          '(mark-object)))))))
+(defun emacsvox-magit-test--repolist (body)
+  "Call BODY with a real repository list built from synthetic paths."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (magit-repolist-mode)
+      (setq-local magit-repolist-columns
+                  '(("Name" 12 magit-repolist-column-ident ())
+                    ("Path" 30 magit-repolist-column-path ())))
+      (let ((magit-repolist-sort-key '("Name")) (emacsvox-speak-messages nil))
+        (cl-letf (((symbol-function 'magit-list-repos)
+                   (lambda () (list "/src/Lime/" "/src/Pears/" "/src/Plum/"))))
+          (magit-repolist-setup-1)
+          (magit-repolist-refresh)
+          (goto-char (point-min))
+          (funcall body))))))
+
+(ert-deftest emacsvox-magit-repository-tags-follow-the-mark-and-the-next-row ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (let* ((out (emacsvox-test--command-output 'magit-repolist-mark))
+            (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+       (should (equal (magit-repolist--marked-repos ?*) '("/src/Lime/")))
+       (should (equal (tabulated-list-get-id) "/src/Pears/"))
+       (should (equal (plist-get facts :events) '(entry-marked)))
+       (should (string-search "Marked Lime" (car out)))
+       (should (string-search "Pears" (car out))))
+     (goto-char (point-min))
+     (dolist (case '((magit-repolist-mark "Pears") (magit-repolist-unmark "Plum")))
+       (let* ((out (emacsvox-test--command-output (car case)))
+              (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+         (should (equal (plist-get facts :events) '(focus-entered)))
+         (should (string-search (cadr case) (car out)))
+         (should-not (string-match-p "Marked\\|Unmarked\\|mark-object" (car out)))))
+     (goto-char (point-min))
+     (let ((out (emacsvox-test--command-output 'magit-repolist-unmark)))
+       (should-not (magit-repolist--marked-repos ?*))
+       (should (string-search "Unmarked Lime" (car out))))
+     (goto-char (point-max))
+     (dolist (command '(magit-repolist-mark magit-repolist-unmark))
+       (should-not (cadr (emacsvox-test--command-output command)))))))
+
+(ert-deftest emacsvox-magit-repository-redraw-keeps-the-right-private-fields ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (save-excursion
+       (search-forward "Pears")
+       (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+     (emacsvox-test--check-live-only
+      (emacsvox-test--command-output 'magit-repolist-mark) "Pears")
+     (setq tabulated-list-sort-key '("Name" . t))
+     (let* ((emacsvox-speak-messages t)
+            (out (emacsvox-test--command-output 'revert-buffer)))
+       (emacsvox-test--check-live-only out "Pears")
+       (should (= (length (cadr out)) 1))
+       (should (string-search "Refreshed repositories" (car out))))
+     (should (equal (tabulated-list-get-id) "/src/Pears/"))
+     (let ((out (emacsvox-test--command-output 'magit-repolist-mark)))
+       (emacsvox-test--check-live-only out "Pears")
+       (should (string-search "Lime" (nth 2 out)))))))
+
+(ert-deftest emacsvox-magit-repository-redraw-follows-id-across-sorting ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (cl-letf (((symbol-function 'magit-list-repos)
+                (lambda () (list "/src/one/Pears/" "/src/two/Pears/"))))
+       (magit-repolist-refresh)
+       (goto-char (point-min))
+       (search-forward "Pears")
+       (let ((id (tabulated-list-get-id)))
+         (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+         (setq tabulated-list-sort-key '("Name" . t))
+         (let ((out (emacsvox-test--command-output 'revert-buffer)))
+           (should (equal (tabulated-list-get-id) id))
+           (emacsvox-test--check-live-only out "Pears"))
+         (goto-char (point-min))
+         (should-not (equal (tabulated-list-get-id) id))
+         (let ((out (emacsvox-test--command-output 'revert-buffer)))
+           (should (string-search "Pears" (nth 2 out)))))))))
+
+(ert-deftest emacsvox-magit-repository-list-reads-the-selected-window ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (let ((list-buffer (current-buffer)))
+       (with-temp-buffer
+         (switch-to-buffer (current-buffer))
+         (insert "Previous view")
+         (cl-letf (((symbol-function 'magit-repolist-setup)
+                    (lambda (&rest _)
+                      (with-current-buffer list-buffer
+                        (switch-to-buffer list-buffer)))))
+           (let ((out (emacsvox-test--command-output 'magit-list-repositories)))
+             (should (eq list-buffer (window-buffer)))
+             (should (string-search "Lime" (car out)))
+             (should-not (string-search "Previous view" (car out))))))))))
+
+(ert-deftest emacsvox-magit-repository-status-keeps-name-masks-after-uniquifying ()
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (search-forward "Pears")
+     (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+     (let ((status (generate-new-buffer "magit: Pears")))
+       (unwind-protect
+           (cl-letf (((symbol-function 'magit-status-setup-buffer)
+                      (lambda (dir &rest _)
+                        (switch-to-buffer status)
+                        (setq default-directory dir major-mode 'magit-status-mode)
+                        (insert "Recent commits"))))
+             (let ((out (emacsvox-test--command-output 'magit-repolist-status)))
+               (should (string-search "Recent commits" (car out)))
+               (should-not (string-search "Pears" (prin1-to-string (cdr out)))))
+             (with-current-buffer status
+               (rename-buffer "magit: Pears<test>" t)
+               (should-not (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))
+               (should (string-search "Pears" (emacsvox-aural--spoken-buffer-name)))))
+         (kill-buffer status))))))
 
 (ert-deftest emacsvox-magit-repository-tag-is-silent-programmatically ()
   "Programmatic repository tagging preserves behavior without feedback."
@@ -164,7 +243,9 @@
         (emacsvox--advice-magit-repolist-fetch-around
          (lambda (repositories)
            (should (equal repositories '("one" "two")))
-           (dotimes (_ 2)
+           (dotimes (i 2)
+             (emacsvox--message-around
+              #'identity (list (format "(%d/2) Fetching in %s..." (1+ i) default-directory)))
              (emacsvox--advice-magit-process-finish-around #'identity 0))
            'fetched)
         '("one" "two"))
@@ -197,11 +278,10 @@
     (should
      (equal
       (mapcar #'car calls)
-      '("Fetching all displayed repositories"
-        "Failed to fetch all displayed repositories")))
+      '("Failed to fetch all displayed repositories")))
     (should
      (equal
-      (nth 1 (nth 1 calls))
+      (nth 1 (car calls))
       '(:role vcs-view :vcs-view-kind repositories
         :vcs-operation fetch :events (operation-failed))))))
 
@@ -298,6 +378,50 @@
             :vcs-operation next-message
             :events (operation-failed))
            navigation warn-user)))))))
+
+(ert-deftest emacsvox-magit-commit-save-checks-the-write-and-the-recalled-draft ()
+  "Read the saved draft once, retaining marks through explicit and automatic saves."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((log-edit-comment-ring (make-ring 5)) (log-edit-comment-ring-index nil)
+            (log-edit-last-comment-match nil)
+            (git-commit-use-local-message-ring nil) (git-commit-setup-hook nil)
+            (emacsvox-speak-messages t) (emacsvox-last-message nil))
+        (git-commit-mode 1)
+        (setq-local comment-start "#")
+        (insert "# Comment\nLime Pears\n# More\nPeach\n# ---- >8 ----\nCut\n")
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+        (let ((out (emacsvox-test--command-output 'git-commit-save-message)))
+          (should (equal (ring-elements log-edit-comment-ring) '("Lime Pears\nPeach\n")))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "Saved commit message" (car out))))
+        (erase-buffer)
+        (insert (propertize "Orange" 'secret t) "\n\n# Instructions")
+        (let ((out (emacsvox-test--command-output 'git-commit-prev-message)))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "Previous message" (car out)))
+          (should (string-search "Peach" (nth 2 out)))
+          (should-not (string-search "Instructions" (car out)))
+          (emacsvox-test--check-live-only out "Pears"))
+        (let ((out (emacsvox-test--command-output 'git-commit-next-message)))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "Next message" (car out)))
+          (emacsvox-test--check-live-only out "Orange"))
+        (dolist (case '((git-commit-search-message-backward "Pears")
+                        (git-commit-search-message-forward "Orange")))
+          (cl-letf (((symbol-function 'read-string) (lambda (&rest _) (cadr case))))
+            (let ((out (emacsvox-test--command-output (car case))))
+              (should (= 1 (length (cadr out))))
+              (emacsvox-test--check-live-only out (cadr case)))))
+        (erase-buffer)
+        (insert "  \n# Instructions\n")
+        (let ((out (emacsvox-test--command-output 'git-commit-save-message)))
+          (should (= (ring-length log-edit-comment-ring) 2))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "Commit message was not saved" (car out))))))))
 
 (ert-deftest emacsvox-magit-commit-trailer-reports-inserted-identity ()
   "Trailer insertion reports its exact token and identity."
@@ -569,6 +693,37 @@
     (should
      (memq target emacsvox-magit--navigation-targets))))
 
+(ert-deftest emacsvox-magit-jump-distinguishes-motion-expansion-and-missing-targets ()
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (magit-section-mode)
+      (emacsvox-magit-enable-aural-context)
+      (let ((inhibit-read-only t) (emacsvox-speak-messages t) (emacsvox-last-message nil))
+        (magit-insert-section (status)
+          (magit-insert-section (untracked nil t)
+            (magit-insert-heading "Untracked files")
+            (insert "Lime.txt\n"))
+          (magit-insert-section (unstaged)
+            (magit-insert-heading "Unstaged changes")
+            (insert "Plum.txt\n")))
+        (goto-char (point-min))
+        (should-not (cadr (emacsvox-test--command-output 'magit-section-up)))
+        (should-not (cadr (emacsvox-test--command-output 'magit-jump-to-untracked)))
+        (let* ((out (emacsvox-test--command-output 'magit-jump-to-untracked '(4)))
+               (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+          (should (equal (plist-get facts :events) '(visibility-changed)))
+          (should (eq (plist-get facts :visibility) 'expanded)))
+        (should-not (cadr (emacsvox-test--command-output 'magit-jump-to-untracked '(4))))
+        (let ((out (emacsvox-test--command-output 'magit-jump-to-unstaged)))
+          (should (= (length (cadr out)) 1))
+          (should (string-search "Unstaged changes" (car out))))
+        (let ((out (emacsvox-test--command-output 'magit-jump-to-staged)))
+          (should (looking-at "Unstaged changes"))
+          (should-not (string-search "Unstaged changes" (car out)))
+          (when (display-graphic-p)
+            (should (string-search "Staged changes" (car out)))))))))
+
 (ert-deftest emacsvox-magit-view-kinds-cover-the-interface ()
   "Every distinct Magit interface family should expose a view kind."
   (dolist
@@ -795,24 +950,83 @@
         '((drop operation-failed state-change warn-user
            "No drop change")))))))
 
-(ert-deftest emacsvox-magit-rebase-forward-line-is-scoped-and-native ()
-  "Generic forward-line feedback is added only inside Git Rebase."
-  (let (calls)
-    (cl-letf
-        (((symbol-function 'emacsvox-magit--present-rebase-line)
-          (lambda (&rest arguments) (push arguments calls))))
-      (with-temp-buffer
-        (setq major-mode 'git-rebase-mode)
-        (let ((ems--interactive-fn-name 'forward-line))
-          (emacsvox--advice-git-rebase-forward-line-after)))
-      (with-temp-buffer
-        (setq major-mode 'text-mode)
-        (let ((ems--interactive-fn-name 'forward-line))
-          (emacsvox--advice-git-rebase-forward-line-after))))
-    (should
-     (equal
-      calls
-      '((move-forward focus-entered navigation select-object))))))
+(defun emacsvox-magit-test--plan (text body)
+  "Run BODY in an isolated Git Rebase buffer containing TEXT."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert text "\n\n# Instructions\n")
+      (goto-char (point-min))
+      (let ((with-editor-emacsclient-executable nil)
+            (git-rebase-auto-advance nil) (git-rebase-show-instructions t))
+        (cl-letf (((symbol-function 'magit-get) #'ignore)
+                  ((symbol-function 'magit-git-version>=) (lambda (&rest _) t)))
+          (git-rebase-mode)
+          (funcall body))))))
+
+(ert-deftest emacsvox-magit-rebase-moves-require-a-new-position ()
+  (emacsvox-magit-test--plan
+   "pick 1122334 # Lime\npick 2233445 # Pears"
+   (lambda ()
+     (should-not (cadr (emacsvox-test--command-output 'git-rebase-backward-line)))
+     (should (string-search "Pears" (car (emacsvox-test--command-output 'forward-line))))
+     (should (string-search "Lime" (car (emacsvox-test--command-output 'git-rebase-backward-line))))
+     (goto-char (point-max))
+     (should-not (cadr (emacsvox-test--command-output 'forward-line)))))
+  (with-temp-buffer
+    (insert "First\nSecond")
+    (goto-char (point-min))
+    (should-not (cadr (emacsvox-test--command-output 'forward-line)))
+    (should (looking-at "Second"))))
+
+(ert-deftest emacsvox-magit-rebase-action-preserves-each-subject-on-rewrite ()
+  (emacsvox-magit-test--plan
+   "pick 1122334 # Lime\npick 2233445 # Red Pears\npick 3344556 # Pears"
+   (lambda ()
+     (save-excursion
+       (search-forward "Pears")
+       (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+     (let* ((git-rebase-auto-advance t)
+            (out (emacsvox-test--command-output 'git-rebase-pick)))
+       (should (looking-at "pick 2233445"))
+       (should (string-search "No pick change" (car out)))
+       (emacsvox-test--check-live-only out "Pears"))
+     (let ((transient-mark-mode t))
+       (set-mark (pos-eol 2))
+       (let* ((out (emacsvox-test--command-output 'git-rebase-drop))
+              (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+         (should (equal (plist-get facts :events) '(operation-completed)))
+         (should (looking-at "drop 2233445 # Red Pears\ndrop 3344556 # Pears"))
+         (should (string-search "Red" (nth 2 out)))
+         (emacsvox-test--check-live-only out "Pears")))
+     (deactivate-mark)
+     (let ((out (emacsvox-test--command-output 'forward-line)))
+       (should (string-search "Pears" (nth 2 out))))
+     (emacsvox-test--check-live-only
+      (emacsvox-test--command-output 'git-rebase-backward-line) "Pears"))))
+
+(ert-deftest emacsvox-magit-rebase-label-keeps-input-and-subject-marks ()
+  (skip-unless (display-graphic-p))
+  (emacsvox-magit-test--plan
+   "label Pears # Peach"
+   (lambda ()
+     (save-excursion
+       (while (re-search-forward "Pears\\|Peach" nil t)
+         (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+     (let ((unread-command-events (list 13)) (minibuffer-history nil))
+       (let ((out (emacsvox-test--command-output 'git-rebase-label)))
+         (emacsvox-test--check-live-only out "Pears")
+         (emacsvox-test--check-live-only out "Peach")))
+     (let ((unread-command-events (list 13)) (minibuffer-history nil))
+       (minibuffer-with-setup-hook
+           (lambda ()
+             (goto-char (point-max))
+             (insert "Lime")
+             (overlay-put (make-overlay (- (point) 4) (point)) 'secret t))
+         (let ((out (emacsvox-test--command-output 'git-rebase-label)))
+           (should (looking-at "label PearsLime"))
+           (emacsvox-test--check-live-only out "Pears")
+           (emacsvox-test--check-live-only out "Lime")))))))
 
 (ert-deftest emacsvox-magit-rebase-completion-feedback-is-user-driven ()
   "Rebase finish and cancel hooks are silent unless invoked interactively."
@@ -921,7 +1135,10 @@
    (advice-member-p
     #'emacsvox--advice-magit-diff-show-or-scroll-down-around
     'magit-diff-show-or-scroll-down))
-  (dolist (target emacsvox-magit--reference-navigation-targets)
+  (dolist (target (append emacsvox-magit--navigation-targets
+                          emacsvox-magit--blame-navigation-targets
+                          emacsvox-magit--section-movement-targets
+                          emacsvox-magit--reference-navigation-targets))
     (should
      (advice-member-p
       (intern (format "emacsvox--advice-%s-around" target))
@@ -956,64 +1173,58 @@
           emacsvox--advice-magit-do-async-shell-command-around)))
     (pcase-let ((`(,target ,function) entry))
       (should (advice-member-p function target))))
-  (dolist
-      (target (mapcar #'car emacsvox-magit--rebase-action-targets))
+  (dolist (target (append '(git-rebase-backward-line)
+                          (mapcar #'car emacsvox-magit--rebase-action-targets)
+                          (mapcar #'car emacsvox-magit--rebase-view-targets)))
     (should
      (advice-member-p
       (intern (format "emacsvox--advice-%s-around" target))
       target)))
-  (dolist
-      (target
-       (append
-        '(git-rebase-backward-line)
-        (mapcar #'car emacsvox-magit--rebase-view-targets)))
-    (should
-     (advice-member-p
-      (intern (format "emacsvox--advice-%s-after" target))
-      target)))
   (should
    (advice-member-p
-    #'emacsvox--advice-git-rebase-forward-line-after
+    #'emacsvox--advice-git-rebase-forward-line-around
     'forward-line)))
 
 (ert-deftest emacsvox-magit-diff-scroll-calls-original-once ()
   "Diff scrolling calls once, preserves its result, and announces motion."
-  (with-temp-buffer
-    (insert "a\nb")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up)
-          (calls 0)
-          events)
-      (cl-letf
-          (((symbol-function 'scroll-up)
-            (lambda (&rest _)
-              (forward-line 1)))
-           ((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (push
-               (list
-                content
-                (plist-get arguments :facts)
-                (mapcar
-                 #'emacsvox-aural-compatibility-action-value
-                 (plist-get arguments :compatibility-actions)))
-               events))))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "a\nb")
+      (goto-char (point-min))
+      (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up)
+            (calls 0)
+            events)
+        (cl-letf
+            (((symbol-function 'scroll-up)
+              (lambda (&rest _)
+                (forward-line 1)))
+             ((symbol-function 'emacsvox-aural-submit)
+              (lambda (content &rest arguments)
+                (push
+                 (list
+                  content
+                  (plist-get arguments :facts)
+                  (mapcar
+                   #'emacsvox-aural-compatibility-action-value
+                   (plist-get arguments :compatibility-actions)))
+                 events))))
+          (should
+           (eq
+            'scrolled
+            (emacsvox--advice-magit-diff-show-or-scroll-up-around
+             (lambda ()
+               (cl-incf calls)
+               (scroll-up)
+               'scrolled)))))
+        (should (= calls 1))
         (should
-         (eq
-          'scrolled
-          (emacsvox--advice-magit-diff-show-or-scroll-up-around
-           (lambda ()
-             (cl-incf calls)
-             (scroll-up)
-             'scrolled)))))
-      (should (= calls 1))
-      (should
-       (equal
-        events
-        '(("b"
-           (:role vcs-view :vcs-view-kind diff
-            :events (vcs-diff-scrolled))
-           (scroll))))))))
+         (equal
+          events
+          '(("b"
+             (:role vcs-view :vcs-view-kind diff
+              :events (vcs-diff-scrolled))
+             (scroll)))))))))
 
 (ert-deftest emacsvox-magit-diff-scroll-noninteractive-calls-once ()
   "A noninteractive diff call has no duplicate invocation."
@@ -1027,32 +1238,86 @@
     (should (= calls 1))))
 
 (ert-deftest emacsvox-magit-diff-display-is-not-misreported-as-scroll ()
-  "Showing a commit without calling the scroll function is a view event."
-  (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-down)
-        calls)
-    (cl-letf
-        (((symbol-function 'emacsvox-aural-submit)
-          (lambda (content &rest arguments)
-            (push
-             (list
-              content
-              (plist-get arguments :facts)
-              (mapcar
-               #'emacsvox-aural-compatibility-action-value
-               (plist-get arguments :compatibility-actions)))
-             calls))))
-      (should
-       (eq
-        (emacsvox--advice-magit-diff-show-or-scroll-down-around
-         (lambda () 'displayed))
-        'displayed))
-      (should
-       (equal
-        calls
-        '(("Displayed commit in other window"
-           (:role vcs-view :vcs-view-kind commit
-            :events (vcs-commit-displayed))
-           (open-object))))))))
+  "Confirm the view only when a revision was displayed."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((magit-post-display-buffer-hook nil)
+            (magit-pre-display-buffer-hook nil)
+            (magit-display-buffer-function #'display-buffer)
+            (magit-display-buffer-noselect t)
+            calls)
+        (setq major-mode 'magit-revision-mode)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (content &rest arguments)
+                     (push (list content (plist-get arguments :facts)
+                                 (mapcar #'emacsvox-aural-compatibility-action-value
+                                         (plist-get arguments :compatibility-actions)))
+                           calls))))
+          (dolist (show '(nil t))
+            (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-down))
+              (should
+               (eq (emacsvox--advice-magit-diff-show-or-scroll-down-around
+                    (lambda ()
+                      (when show (magit-display-buffer (current-buffer)))
+                      'done))
+                   'done)))
+            (unless show (should-not calls)))
+          (should (equal calls '(("Displayed commit in other window"
+                                  (:role vcs-view :vcs-view-kind commit
+                                   :events (vcs-commit-displayed))
+                                  (open-object))))))))))
+
+(ert-deftest emacsvox-magit-rebase-noncommit-line-cannot-display-a-commit ()
+  (emacsvox-magit-test--plan
+   "label Lime"
+   (lambda ()
+     (dolist (target (mapcar #'car emacsvox-magit--rebase-view-targets))
+       (should-not (cadr (emacsvox-test--command-output target)))))))
+
+(ert-deftest emacsvox-magit-diff-unchanged-scroll-is-quiet ()
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "A single line")
+      (goto-char (point-min))
+      (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up))
+        (cl-letf (((symbol-function 'scroll-up) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit) #'ert-fail)
+                  ((symbol-function 'emacsvox-aural-submit-actions) #'ert-fail))
+          (emacsvox--advice-magit-diff-show-or-scroll-up-around
+           (lambda () (scroll-up))))))))
+
+(ert-deftest emacsvox-magit-rebase-scroll-reads-the-page-in-the-other-window ()
+  "Read the actual scrolled revision while leaving the plan selected."
+  (skip-unless (display-graphic-p))
+  (emacsvox-magit-test--plan
+   "pick 1122334 # Lime"
+   (lambda ()
+     (delete-other-windows)
+     (let ((plan (selected-window)) (window (split-window-below)))
+       (with-temp-buffer
+         (let ((revision (current-buffer)))
+           (setq major-mode 'magit-revision-mode)
+           (setq-local magit-buffer-revision "1122334" magit-buffer-revision-oid "1234")
+           (insert "Pears\n")
+           (overlay-put (make-overlay 1 6) 'secret t)
+           (dotimes (n 150) (insert (format "Line %d\n" n)))
+           (goto-char (point-min))
+           (set-window-buffer window revision)
+           (redisplay t)
+           (cl-letf (((symbol-function 'magit-get-mode-buffer) (lambda (&rest _) revision))
+                     ((symbol-function 'magit-rev-parse) (lambda (&rest _) "1234")))
+             (with-selected-window plan
+               (let* ((out (emacsvox-test--command-output 'git-rebase-show-or-scroll-up))
+                      (facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+                 (should (equal (plist-get facts :events) '(vcs-diff-scrolled)))
+                 (should (string-search "Line " (car out)))
+                 (should (> (window-start window) 1)))
+               (let ((out (emacsvox-test--command-output 'git-rebase-show-or-scroll-down)))
+                 (should (eq (selected-window) plan))
+                 (should (= (window-start window) 1))
+                 (should-not (string-search "Displayed commit" (car out)))
+                 (emacsvox-test--check-live-only out "Pears"))))))))))
 
 (ert-deftest emacsvox-magit-reference-navigation-is-accurate ()
   "Reference navigation distinguishes movement from an exhausted search."
@@ -1251,7 +1516,8 @@
                #'emacsvox-aural-compatibility-action-value
                (plist-get arguments :compatibility-actions)))
              calls))))
-      (emacsvox--advice-magit-describe-section-after
+      (emacsvox-magit--describe-section
+       (lambda (section) (magit-describe-section-briefly section))
        '(:type file))
       (should
        (equal
@@ -1414,6 +1680,37 @@
           :events (operation-completed)
           :vcs-operation magit-browse-thing)
          state-change open-object))))))
+
+(ert-deftest emacsvox-magit-browse-keeps-address-marks ()
+  "The browser gets Magit's URL.  Speech respects marks on the displayed part."
+  (dolist (command '(magit-browse-thing magit-visit-thing))
+    (dolist (scheme '("https://" ""))
+      (with-temp-buffer
+        (magit-section-mode)
+        (let* ((inhibit-read-only t) (voice-lock-mode t)
+               (path "www.example.invalid/Pears/Peach/Mute/report")
+               (url (concat "https://" path))
+               opened)
+          (insert "See <URL:" scheme path ">")
+          (goto-char (point-min))
+          (search-forward "Pears")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+          (save-excursion
+            (search-forward "Peach")
+            (put-text-property (match-beginning 0) (point)
+                               'emacsvox-aural--password-source 'concealed-text)
+            (search-forward "Mute")
+            (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+          (cl-letf (((symbol-function 'browse-url)
+                     (lambda (address &rest _) (push address opened))))
+            (let ((out (emacsvox-test--command-output command)))
+              (should (equal opened (list url)))
+              (should (= 1 (length (cadr out))))
+              (emacsvox-test--check-live-only out "Pears")
+              (should-not (string-search "Peach" (prin1-to-string out)))
+              (should-not (string-search "Mute" (car out)))
+              (should (string-search "https://" (car out)))
+              (should (string-search "report" (nth 2 out))))))))))
 
 (ert-deftest emacsvox-magit-log-selection-identifies-commit ()
   "A log selection without a downstream operation reports its commit."
@@ -1772,16 +2069,40 @@
           '(before before)))))))
 
 (ert-deftest emacsvox-magit-blame-advice-adds-movement-cue ()
-  "Interactive blame navigation requests one movement cue."
-  (let ((ems--interactive-fn-name
-         'magit-blame-next-chunk-same-commit)
-        calls)
-    (cl-letf
-        (((symbol-function 'emacsvox-magit-blame-speak)
-          (lambda (&optional icon) (push icon calls))))
-      (emacsvox--advice-magit-blame-next-chunk-after)
-      (emacsvox--advice-magit-blame-next-chunk-same-commit-after))
-    (should (equal calls '(large-movement)))))
+  "Report the new chunk once and give no success cue beyond either end."
+  (with-temp-buffer
+    (insert "First\nMiddle\nLast\n")
+    (pcase-dolist (`(,beg ,end ,rev) '((1 7 "a") (7 14 "b") (14 19 "a")))
+      (overlay-put (make-overlay beg end) 'magit-blame-chunk
+                   (magit-blame-chunk :orig-rev rev)))
+    (goto-char (point-min))
+    (should (equal (should-error (emacsvox-test--command-output 'magit-blame-previous-chunk))
+                   '(user-error "No more chunks")))
+    (should (bobp))
+    (pcase-dolist (`(,cmd ,line)
+                   '((magit-blame-next-chunk "Middle")
+                     (magit-blame-previous-chunk "First")
+                     (magit-blame-next-chunk-same-commit "Last")
+                     (magit-blame-previous-chunk-same-commit "First")
+                     (magit-blame-next-chunk-same-commit "Last")))
+      (let ((out (emacsvox-test--command-output cmd)))
+        (should (= (length (cadr out)) 1))
+        (should (string-search "large-movement" (car out)))
+        (should (string-search line (car out)))))
+    (dotimes (_ 2)
+      (should (equal (should-error (emacsvox-test--command-output 'magit-blame-next-chunk))
+                     '(user-error "No more chunks")))
+      (should (looking-at "Last")))
+    (let ((out (emacsvox-test--command-output 'magit-blame-previous-chunk-same-commit)))
+      (should (bobp))
+      (should (string-search "First" (car out))))
+    (goto-char (point-max))
+    (dolist (command '(magit-blame-previous-chunk-same-commit magit-blame-next-chunk-same-commit))
+      (should (equal (should-error (emacsvox-test--command-output command))
+                     '(user-error "No more chunks")))
+      (should (eobp)))
+    (emacsvox-test--command-output 'magit-blame-previous-chunk)
+    (should (looking-at "Last"))))
 
 (ert-deftest emacsvox-magit-empty-blame-is-an-action-only-submission ()
   "An empty blame line still presents its cues through native policy."
@@ -1914,25 +2235,38 @@
     '(:role vcs-process :events (operation-failed)))))
 
 (ert-deftest emacsvox-magit-programmatic-section-visibility-is-silent ()
-  "Internal Magit section rendering must not produce user feedback."
-  (let (events)
-    (cl-letf
-        (((symbol-function 'emacsvox-aural-submit)
-          (lambda (&rest _) (push 'text events)))
-         ((symbol-function 'emacsvox-aural-submit-actions)
-          (lambda (&rest arguments)
-            (push
-             (mapcar
-              #'emacsvox-aural-compatibility-action-value
-              (plist-get arguments :compatibility-actions))
-             events))))
-      (let ((ems--interactive-fn-name nil))
-        (emacsvox--advice-magit-section-show-children-after)
-        (emacsvox--advice-magit-section-hide-after))
-      (should-not events)
-      (let ((ems--interactive-fn-name 'magit-section-show-children))
-        (emacsvox--advice-magit-section-show-children-after))
-      (should (equal events '(text))))))
+  "Only a command that changes the displayed folds should speak."
+  (with-temp-buffer
+    (magit-section-mode)
+    (let ((inhibit-read-only t) events)
+      (magit-insert-section (root)
+        (magit-insert-section (file "sample.txt")
+          (magit-insert-heading "sample.txt")
+          (magit-insert-section (body)
+            (magit-insert-heading "Hunk")
+            (insert "+content\n"))))
+      (goto-char (point-min))
+      (let ((section (magit-current-section)))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest _) (push 'text events)))
+                  ((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest _) (push 'action events))))
+          (magit-section-hide section)
+          (magit-section-show-children section)
+          (should-not events)
+          (funcall-interactively #'magit-section-hide section)
+          (should (invisible-p (line-beginning-position 2)))
+          (funcall-interactively #'magit-section-hide section)
+          (should (equal events '(action)))
+          (funcall-interactively #'magit-section-show-children section)
+          (should-not (invisible-p (line-beginning-position 2)))
+          (funcall-interactively #'magit-section-show-children section)
+          (funcall-interactively #'magit-section-show-headings section)
+          (should (equal events '(text action)))
+          (magit-section-hide (car (oref section children)))
+          (funcall-interactively #'magit-section-show-headings section)
+          (should-not (invisible-p (line-beginning-position 3)))
+          (should (equal events '(text text action))))))))
 
 (ert-deftest emacsvox-magit-process-feedback-is-asynchronous-and-accurate ()
   "Only asynchronous Magit completion gets feedback, using its true result."
@@ -2153,8 +2487,7 @@
              events))))
       (let ((ems--interactive-fn-name 'magit-show-commit))
         (emacsvox--advice-magit-show-commit-after))
-      (let ((ems--interactive-fn-name 'magit-section-cycle-diffs))
-        (emacsvox--advice-magit-section-cycle-diffs-after)))
+      (emacsvox-magit--present-fold 'magit-section-cycle-diffs nil))
     (should
      (equal
       (nreverse events)
@@ -2169,36 +2502,38 @@
 
 (ert-deftest emacsvox-magit-diff-feedback-has-view-context ()
   "Diff scrolling keeps its compatibility output inside one view submission."
-  (with-temp-buffer
-    (insert "a\nb")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up)
-          events)
-      (cl-letf
-          (((symbol-function 'scroll-up)
-            (lambda (&rest _)
-              (forward-line 1)))
-           ((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (push
-               (list
-                content
-                (plist-get arguments :facts)
-                (plist-get arguments :occasion)
-                (mapcar
-                 #'emacsvox-aural-compatibility-action-value
-                 (plist-get arguments :compatibility-actions)))
-               events))))
-        (emacsvox--advice-magit-diff-show-or-scroll-up-around
-         (lambda () (scroll-up))))
-      (should
-       (equal
-        (nreverse events)
-        '(("b"
-           (:role vcs-view :vcs-view-kind diff
-            :events (vcs-diff-scrolled))
-           navigation
-           (scroll))))))))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "a\nb")
+      (goto-char (point-min))
+      (let ((ems--interactive-fn-name 'magit-diff-show-or-scroll-up)
+            events)
+        (cl-letf
+            (((symbol-function 'scroll-up)
+              (lambda (&rest _)
+                (forward-line 1)))
+             ((symbol-function 'emacsvox-aural-submit)
+              (lambda (content &rest arguments)
+                (push
+                 (list
+                  content
+                  (plist-get arguments :facts)
+                  (plist-get arguments :occasion)
+                  (mapcar
+                   #'emacsvox-aural-compatibility-action-value
+                   (plist-get arguments :compatibility-actions)))
+                 events))))
+          (emacsvox--advice-magit-diff-show-or-scroll-up-around
+           (lambda () (scroll-up))))
+        (should
+         (equal
+          (nreverse events)
+          '(("b"
+             (:role vcs-view :vcs-view-kind diff
+              :events (vcs-diff-scrolled))
+             navigation
+             (scroll)))))))))
 
 ;;; Regression coverage against real Magit commands and Git repositories:
 
@@ -2211,6 +2546,12 @@
   (with-temp-buffer
     (should (zerop (apply #'process-file "git" nil t nil arguments)))
     (string-trim (buffer-string))))
+
+(defun emacsvox-magit-test--wait-for-output ()
+  "Let Magit run pending process filters and sentinels between checks."
+  ;; In graphical Emacs 30, polling alone can leave the sentinel of an
+  ;; exited Git process pending after a Blame session until redisplay.
+  (if (display-graphic-p) (sit-for 0.05) (accept-process-output nil 0.05)))
 
 (defmacro emacsvox-magit-test--with-repository (&rest body)
   "Run BODY in an isolated Git repository, capturing speech submissions."
@@ -2253,6 +2594,355 @@
            (kill-buffer buffer)))
        (delete-directory directory t))))
 
+(defmacro emacsvox-magit-test--with-visit (&rest body)
+  "Run BODY at a changed file in Status with real speech submissions."
+  (declare (indent 0))
+  `(let ((submit (symbol-function 'emacsvox-aural-submit))
+         (actions (symbol-function 'emacsvox-aural-submit-actions)))
+     (emacsvox-magit-test--with-repository
+       (save-window-excursion
+         (write-region "First line\n" nil "Peach.txt" nil 'silent)
+         (emacsvox-magit-test--git "add" "Peach.txt")
+         (emacsvox-magit-test--git "commit" "-qm" "First harvest")
+         (write-region "Lemon tree\n" nil "Peach.txt" nil 'silent)
+         (emacsvox-magit-test--git "commit" "-qam" "Second harvest")
+         (write-region "Red Pears harvest\n" nil "Peach.txt" nil 'silent)
+         (let* ((magit-inhibit-refresh nil)
+                (emacsvox-speak-messages nil)
+                (status (magit-status-setup-buffer directory)))
+           (switch-to-buffer status)
+           (delete-other-windows)
+           (let ((file (magit-get-section '((file . "Peach.txt") (unstaged) (status)))))
+             (magit-section-show file)
+             (goto-char (oref file start)))
+           (cl-letf (((symbol-function 'emacsvox-aural-submit) submit)
+                     ((symbol-function 'emacsvox-aural-submit-actions) actions))
+             ,@body))))))
+
+(ert-deftest emacsvox-magit-diff-visit-keeps-marked-file-name ()
+  "Protect the file in the selected buffer and its recorded source label."
+  (emacsvox-magit-test--with-visit
+    (search-forward "Peach")
+    (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+    (search-forward "Lemon")
+    (dolist (step '((magit-diff-visit-file "Lemon")
+                    (magit-blob-previous "First")
+                    (magit-blob-next "Lemon")
+                    (magit-blob-visit-file nil)))
+      (let ((out (emacsvox-test--command-output (car step))))
+        (emacsvox-test--check-live-only out "Peach")
+        (should (string-search ".txt" (nth 2 out)))
+        (should-not (string-search "Peach" (emacsvox-aural--feedback-buffer-name)))
+        (when (cadr step) (should (string-search (cadr step) (car out))))))
+    (should (equal buffer-file-name (expand-file-name "Peach.txt" directory)))
+    (should-not (text-properties-at 0 buffer-file-name))
+    (switch-to-buffer status)
+    (search-forward "Pears")
+    (let ((out (emacsvox-test--command-output 'magit-diff-visit-file-other-window)))
+      (emacsvox-test--check-live-only out "Peach")
+      (should (string-search "harvest" (nth 2 out))))))
+
+(ert-deftest emacsvox-magit-diff-visit-reads-the-selected-side ()
+  "Use the matching old or new diff row only for the spoken destination."
+  (emacsvox-magit-test--with-visit
+    (let ((text-mode-hook (cons (lambda () (setq-local voice-lock-mode t)) text-mode-hook))
+          (magit-diff-visit-previous-blob t))
+      (save-excursion
+        (dolist (word '("Lemon" "Red" "Pears"))
+          (search-forward word)
+          (if (equal word "Red")
+              (with-silent-modifications
+                (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+            (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))))
+      (pcase-dolist
+          (`(,needle ,command ,word ,rest)
+           '(("Pears" magit-diff-visit-file "Pears" "harvest")
+             ("Lemon" magit-diff-visit-file-other-window "Lemon" "tree")
+             ("Lemon" magit-diff-visit-worktree-file "Pears" "harvest")
+             ("@@" magit-diff-visit-file "Pears" "harvest")
+             ("Peach.txt" magit-diff-visit-file "Pears" "harvest")))
+        (switch-to-buffer status)
+        (delete-other-windows)
+        (goto-char (point-min))
+        (search-forward needle)
+        (let ((out (emacsvox-test--command-output command)))
+          (emacsvox-test--check-live-only out word)
+          (should (string-search rest (nth 2 out)))
+          (should-not (string-search "Red" (car out)))
+          (should (= 1 (length (nth 1 out))))
+          (should-not (buffer-modified-p))
+          (should-not (emacsvox-aural--masked-completion-p (pos-bol) (pos-eol))))))))
+
+(ert-deftest emacsvox-magit-diff-visit-respects-an-edited-destination ()
+  "Don't apply the diff's marks by column to a different source line."
+  (emacsvox-magit-test--with-visit
+    (search-forward "Pears")
+    (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+    (let ((file (find-file-noselect "Peach.txt")))
+      (with-current-buffer file
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (replace-match "Grape" t t)
+        (search-forward "harvest")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+      (let ((out (emacsvox-test--command-output 'magit-diff-visit-file)))
+        (should (eq (window-buffer) file))
+        (should (buffer-modified-p file))
+        (should (string-search "Grape" (nth 2 out)))
+        (should-not (string-search "Pears" (car out)))
+        (emacsvox-test--check-live-only out "harvest")))))
+
+(ert-deftest emacsvox-magit-revision-subject-keeps-log-marks ()
+  "Keep the selected subject's marks on refresh and when returning to it."
+  (emacsvox-magit-test--with-visit
+    (let* ((magit-log-auto-show nil)
+           (magit-revision-use-dedicated-buffers nil)
+           (log (magit-log-setup-buffer '("HEAD") nil nil)))
+      (switch-to-buffer log)
+      (goto-char (point-min))
+      (search-forward "First harvest")
+      (overlay-put (make-overlay (- (point) 7) (point)) 'secret t)
+      (backward-char)
+      (emacsvox-test--command-output 'magit-show-commit)
+      (set-buffer (window-buffer))
+      (should (derived-mode-p 'magit-revision-mode))
+      (cl-labels ((subject ()
+                    (goto-char (point-min))
+                    (emacsvox-test--command-output 'magit-jump-to-revision-message)))
+        (emacsvox-test--check-live-only (subject) "harvest")
+        (magit-refresh-buffer)
+        (emacsvox-test--check-live-only (subject) "harvest")
+        (switch-to-buffer log)
+        (goto-char (point-min))
+        (search-forward "Second harvest")
+        (backward-char)
+        (emacsvox-test--command-output 'magit-show-commit)
+        (set-buffer (window-buffer))
+        (should (string-search "Second harvest" (nth 2 (subject))))
+        (emacsvox-test--command-output 'magit-go-backward)
+        (emacsvox-test--check-live-only (subject) "harvest")))))
+
+(ert-deftest emacsvox-magit-revision-visits-and-history-read-the-final-row-once ()
+  "Identify a hash-only header and wait for history to restore point."
+  (emacsvox-magit-test--with-visit
+    (let* ((magit-log-auto-show nil)
+           (magit-revision-use-dedicated-buffers nil)
+           (log (magit-log-setup-buffer '("HEAD") nil nil))
+           (submit-text (symbol-function 'emacsvox-aural-submit)))
+      (cl-labels
+          ((visit (command word)
+             (let ((count 0))
+               (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                          (lambda (&rest args)
+                            (cl-incf count)
+                            (apply submit-text args))))
+                 (let ((out (emacsvox-test--command-output command)))
+                   (set-buffer (window-buffer))
+                   (should (derived-mode-p 'magit-revision-mode))
+                   (should (string-search word (car out)))
+                   (should (= count 1))
+                   (should (= 1 (length (nth 1 out))))
+                   out))))
+           (open (word)
+             (switch-to-buffer log)
+             (goto-char (point-min))
+             (search-forward word)
+             (backward-char)
+             (visit 'magit-show-commit word)))
+        (open "First")
+        (should-not (string-empty-p magit-buffer-revision-oid))
+        (visit 'magit-jump-to-revision-message "First")
+        (visit 'magit-jump-to-revision-headers "First")
+        (visit 'magit-jump-to-revision-diff "Peach.txt")
+        (open "Second")
+        (let ((out (visit 'magit-go-backward "First")))
+          (should (string-search "Peach.txt" (car out))))
+        (visit 'magit-go-forward "Second")
+        (goto-char (point-min))
+        (search-forward "[back]")
+        (backward-char)
+        (visit 'push-button "First")
+        (goto-char (point-min))
+        (search-forward "[forward]")
+        (backward-char)
+        (visit 'push-button "Second")))))
+
+(ert-deftest emacsvox-magit-transient-actions-report-the-selected-command ()
+  "Opening a Log or Diff through its menu supplies the action's command name."
+  (emacsvox-magit-test--with-visit
+    (let ((transient-show-menu nil)
+          (transient-history nil) (transient-save-history nil)
+          (transient-values nil) (transient-history-file nil)
+          (magit-log-auto-show nil))
+      (pcase-dolist
+          (`(,keys ,target ,mode ,label)
+           '(("l l" magit-log-current magit-log-mode "Log view")
+             ("l a" magit-log-all magit-log-mode "Log view")
+             ("d u" magit-diff-unstaged magit-diff-mode "Diff view")
+             ("d w" magit-diff-working-tree magit-diff-mode "Diff view")))
+        (switch-to-buffer status)
+        (delete-other-windows)
+        (unwind-protect
+            (let ((out (emacsvox-test--command-output
+                        (lambda () (interactive) (execute-kbd-macro (kbd keys))))))
+              (should (eq mode (buffer-local-value 'major-mode (window-buffer))))
+              (should (string-search label (car out)))
+              (should (string-search (format ":vcs-operation %s" target) (nth 2 out))))
+          (when transient--prefix (transient-quit-all)))))))
+
+(ert-deftest emacsvox-magit-anonymous-view-keeps-captured-values-private ()
+  "A binding can open the log without supplying a command name."
+  (emacsvox-magit-test--with-visit
+    (let* ((private (propertize "Orchard" 'secret t))
+           (magit-log-auto-show nil)
+           (out (emacsvox-test--command-output
+                 (lambda () (interactive)
+                   (when (stringp private) (magit-log-current))))))
+      (should (eq (buffer-local-value 'major-mode (window-buffer)) 'magit-log-mode))
+      (should (string-search "Log view" (car out)))
+      (should-not (string-search ":vcs-operation" (nth 2 out)))
+      (should-not (string-search private (prin1-to-string out))))))
+
+(ert-deftest emacsvox-magit-anonymous-commands-keep-git-results ()
+  "Report foreground and background results without retaining a closure."
+  (emacsvox-magit-test--with-repository
+    (let ((name "foreground"))
+      (should (zerop (funcall-interactively
+                      (lambda () (interactive) (magit-run-git "branch" name))))))
+    (let* ((name "background")
+           (process (funcall-interactively
+                     (lambda () (interactive) (magit-run-git-async "branch" name)))))
+      (should (processp process))
+      (should-not (process-get process 'emacsvox-magit-operation))
+      (with-timeout (5 (ert-fail "Branch process did not finish"))
+        (while (eq magit-this-process process) (emacsvox-magit-test--wait-for-output)))
+      (should (zerop (process-exit-status process))))
+    ;; The same branch cannot be created twice.
+    (should-not (zerop (funcall-interactively
+                        (lambda () (interactive) (magit-run-git "branch" "foreground")))))
+    (should (equal (emacsvox-magit-test--git "branch" "--format=%(refname:short)")
+                   "background\nforeground\nmain"))
+    (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
+                   '("Started Magit command" "Completed Magit command"
+                     "Started Magit command" "Completed Magit command"
+                     "Started Magit command" "Failed Magit command")))
+    (dolist (call emacsvox-magit-test--calls)
+      (should-not (plist-member (plist-get (cdr call) :facts) :vcs-operation)))))
+
+(ert-deftest emacsvox-magit-transient-help-keeps-command-descriptions ()
+  "Menus and actions retain the help Magit supplies through Transient."
+  (dolist (command '(magit-blame magit-blame-addition magit-blame-echo
+                     magit-blame-quit magit-log-refresh magit-diff-refresh
+                     magit-toggle-margin magit-jump-to-unstaged magit-blob-next))
+    (ert-info ((symbol-name command))
+      (let ((first-line (car (split-string (documentation command t) "\n"))))
+        (should (string-match-p "[[:alpha:]]" first-line))
+        (should-not (string-match-p "advice" first-line))))))
+
+(ert-deftest emacsvox-magit-blame-menu-distinguishes-starting-from-choosing ()
+  "Opening the menu is separate from starting Blame or its echo variant."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-transient)
+  (emacsvox-magit-test--with-visit
+    (find-file "sample.txt")
+    (use-local-map (copy-keymap (current-local-map)))
+    (keymap-local-set "<f8>" #'magit-blame)
+    (let ((transient-show-menu t)
+          (transient-history nil) (transient-save-history nil)
+          (transient-values nil) (transient-history-file nil))
+      (pcase-dolist (`(,key ,text ,read-only)
+                     '(("b" "Blaming line additions" t)
+                       ("m" "Entering Magit Blame" nil)))
+        (unwind-protect
+            (let ((menu (emacsvox-test--command-output
+                         (lambda () (interactive) (execute-kbd-macro (kbd "<f8>"))))))
+              (should transient--prefix)
+              (should-not magit-blame-mode)
+              (should (string-search "Show the commits" (car menu)))
+              (should-not (string-search "Entering Magit Blame" (car menu)))
+              (let ((out (emacsvox-test--command-output
+                          (lambda () (interactive) (execute-kbd-macro (kbd key))))))
+                (should magit-blame-mode)
+                (should (eq buffer-read-only read-only))
+                (should (string-search text (car out)))
+                (should (= 1 (length (nth 1 out))))))
+          (when transient--prefix (transient-quit-all))
+          (when magit-blame-mode
+            (with-timeout (5 (ert-fail "Blame did not finish"))
+              (while (or (process-live-p magit-blame-process)
+                         (not (magit-blame-chunk-at (point-min))))
+                (emacsvox-magit-test--wait-for-output)))
+            (magit-blame-quit)))))))
+
+(ert-deftest emacsvox-magit-refresh-keeps-log-subject-on-the-same-commit ()
+  "Moving the branch changes the decorations and the position of the subject."
+  (emacsvox-magit-test--with-visit
+    (let ((magit-log-auto-show nil))
+      (switch-to-buffer (magit-log-setup-buffer '("HEAD") nil nil))
+      (goto-char (point-min))
+      (search-forward "Second harvest")
+      (overlay-put (make-overlay (- (point) 7) (point)) 'secret t)
+      (beginning-of-line)
+      (emacsvox-magit-test--git "commit" "--allow-empty" "-qm" "Another harvest")
+      (emacsvox-test--check-live-only (emacsvox-test--command-output 'magit-refresh) "harvest")
+      (should (string-search "Second" (emacsvox-magit--line-content)))
+      (should-not (buffer-modified-p))
+      (emacsvox-test--check-live-only (emacsvox-test--command-output 'magit-refresh) "harvest")
+      (goto-char (point-min))
+      (search-forward "Another harvest")
+      (should (string-search "Another harvest"
+                             (nth 2 (emacsvox-test--command-output 'move-beginning-of-line)))))))
+
+(ert-deftest emacsvox-magit-refresh-keeps-revision-diff-and-ref-marks ()
+  "Refresh each view and read the same row again after Magit recreates it."
+  (emacsvox-magit-test--with-visit
+    (cl-labels ((check (word)
+                  (goto-char (point-min))
+                  (search-forward word)
+                  (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+                  (beginning-of-line)
+                  (emacsvox-test--check-live-only
+                   (emacsvox-test--command-output 'magit-refresh) word)
+                  (should-not (buffer-modified-p))
+                  (end-of-line)
+                  (emacsvox-test--check-live-only
+                   (emacsvox-test--command-output 'move-beginning-of-line) word)))
+      (magit-show-commit "HEAD")
+      (set-buffer (window-buffer))
+      (should (derived-mode-p 'magit-revision-mode))
+      (check "First")
+      (check "Second")
+      (switch-to-buffer status)
+      (magit-diff-unstaged)
+      (set-buffer (window-buffer))
+      (should (derived-mode-p 'magit-diff-mode))
+      (check "Pears")
+      (emacsvox-magit-test--git "branch" "Grape")
+      (switch-to-buffer (magit-refs-setup-buffer "HEAD" nil))
+      (check "Grape"))))
+
+(ert-deftest emacsvox-magit-refresh-keeps-concealed-and-muted-words-out-of-speech ()
+  "Respect private, muted and concealed words sharing a single changed line."
+  (emacsvox-magit-test--with-visit
+    (magit-diff-unstaged)
+    (set-buffer (window-buffer))
+    (let ((voice-lock-mode t))
+      (goto-char (point-min))
+      (search-forward "Red")
+      (with-silent-modifications
+        (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (search-forward "harvest")
+        (put-text-property (match-beginning 0) (point)
+                           'emacsvox-aural--password-source 'concealed-text))
+      (beginning-of-line)
+      (dolist (command '(magit-refresh magit-refresh-all))
+        (let ((out (emacsvox-test--command-output command)))
+          (emacsvox-test--check-live-only out "Pears")
+          (should-not (string-search "Red" (car out)))
+          (should-not (string-search "harvest" (car out))))))))
+
 (ert-deftest emacsvox-magit-real-staging-and-unstaging-identify-files ()
   (emacsvox-magit-test--with-repository
     (write-region "modified\n" nil "sample.txt" nil 'silent)
@@ -2288,6 +2978,65 @@
     (should (eq (plist-get facts :section-kind)
                 (oref (magit-current-section) type)))
     (should-not (plist-get facts :states))))
+
+(ert-deftest emacsvox-magit-status-refresh-keeps-the-mark-on-the-same-file-and-hunk ()
+  (save-window-excursion
+    (emacsvox-magit-test--with-repository
+      (write-region "initial\n" nil "other.txt" nil 'silent)
+      (emacsvox-magit-test--git "add" "other.txt")
+      (emacsvox-magit-test--git "commit" "-qm" "Second file")
+      (dolist (file '("sample.txt" "other.txt"))
+        (write-region "Pears\n" nil file nil 'silent))
+      (let ((magit-inhibit-refresh nil))
+        (switch-to-buffer (magit-status-setup-buffer directory))
+        (cl-labels
+            ((file (name state)
+               (let ((section (magit-get-section (list (cons 'file name) (list state) '(status)))))
+                 (should section)
+                 (magit-section-show section)
+                 (goto-char (oref section start))))
+             (review ()
+               (emacsvox-aural--feedback-copy
+                (emacsvox-aural-source-substring (pos-bol) (pos-eol)))))
+          (file "sample.txt" 'unstaged)
+          (save-excursion
+            (search-forward "sample")
+            (overlay-put (make-overlay (- (point) 6) (point)) 'secret t)
+            (search-forward "+Pears")
+            (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+          (dolist (step '((magit-refresh unstaged) (magit-stage staged) (magit-unstage unstaged)))
+            (call-interactively (car step))
+            (file "sample.txt" (cadr step))
+            (should (string-search "sample.txt" (emacsvox-magit--line-content)))
+            (should (string-search ".txt" (review)))
+            (should-not (string-search "sample" (review)))
+            (save-excursion
+              (search-forward "+Pears")
+              (should-not (string-search "Pears" (review)))
+              (file "other.txt" 'unstaged)
+              (search-forward "+Pears")
+              (should (string-search "Pears" (review))))))))))
+
+(ert-deftest emacsvox-magit-status-restores-a-lazily-drawn-untracked-file ()
+  (save-window-excursion
+    (emacsvox-magit-test--with-repository
+      (write-region "new\n" nil "Pears.txt" nil 'silent)
+      (emacsvox-magit-test--git "add" "Pears.txt")
+      (let ((magit-inhibit-refresh nil))
+        (switch-to-buffer (magit-status-setup-buffer directory))
+        (goto-char (oref (magit-get-section '((file . "Pears.txt") (staged) (status))) start))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+        (call-interactively 'magit-unstage)
+        (magit-refresh)
+        (let ((section (magit-get-section '((untracked) (status)))))
+          (should (oref section hidden))
+          (should-not (oref section children))
+          (magit-section-show section))
+        (goto-char (oref (magit-get-section '((file . "Pears.txt") (untracked) (status))) start))
+        (let ((content (emacsvox-magit--line-content)))
+          (should (string-search "Pears.txt" content))
+          (should-not (string-search "Pears" (emacsvox-aural--feedback-copy content))))))))
 
 (ert-deftest emacsvox-magit-real-staging-speaks-next-file-and-final-destination ()
   "Staging a middle file and removing the last file speak the refreshed point."
@@ -2380,7 +3129,8 @@
           (switch-to-buffer (magit-status-setup-buffer directory))
           (setq emacsvox-magit-test--calls nil)
           (if failure
-              (funcall-interactively #'magit-stage-modified)
+              (let ((emacsvox-speak-messages t))
+                (funcall-interactively #'magit-stage-modified))
             ;; A command that returns without invoking Git has no outcome
             ;; to treat as successful, even in a populated Magit view.
             (let ((ems--interactive-fn-name 'magit-stage))
@@ -2406,11 +3156,29 @@
       (should (equal (mapcar #'car emacsvox-magit-test--calls)
                      (list (concat "Unstaged " buffer-file-name)))))))
 
+(ert-deftest emacsvox-magit-failed-staging-preserves-the-original-file-mark ()
+  (save-window-excursion
+    (emacsvox-magit-test--with-repository
+      (write-region "modified\n" nil "sample.txt" nil 'silent)
+      (write-region "" nil ".git/index.lock" nil 'silent)
+      (let ((magit-inhibit-refresh nil))
+        (switch-to-buffer (magit-status-setup-buffer directory))
+        (goto-char (point-min))
+        (search-forward "sample")
+        (overlay-put (make-overlay (- (point) 6) (point)) 'secret t)
+        (setq emacsvox-magit-test--calls nil)
+        (call-interactively 'magit-stage)
+        (should (string-empty-p (emacsvox-magit-test--git "diff" "--cached" "--name-only")))
+        (let ((text (caar emacsvox-magit-test--calls)))
+          (should (equal text "Failed to stage sample.txt"))
+          (should-not (string-search "sample" (emacsvox-aural--feedback-copy text))))))))
+
 (ert-deftest emacsvox-magit-real-stage-failure-never-emits-staged ()
   (emacsvox-magit-test--with-repository
     (write-region "modified\n" nil "sample.txt" nil 'silent)
     (write-region "" nil ".git/index.lock" nil 'silent)
-    (funcall-interactively #'magit-stage-modified)
+    (let ((emacsvox-speak-messages t))
+      (funcall-interactively #'magit-stage-modified))
     (should (string-empty-p (emacsvox-magit-test--git "diff" "--cached" "--name-only")))
     (should (equal (emacsvox-magit-test--staging-messages t) '("Failed to stage changes")))
     (let ((facts (plist-get (cdar emacsvox-magit-test--calls) :facts)))
@@ -2507,7 +3275,7 @@
           (ems--interactive-fn-name nil))
       (let ((process (magit-run-git-async "status" "--short")))
         (with-timeout (5 (ert-fail "Status process did not finish"))
-          (while (eq magit-this-process process) (accept-process-output nil 0.05)))
+          (while (eq magit-this-process process) (emacsvox-magit-test--wait-for-output)))
         (let ((lines (delq nil (mapcar #'car (reverse emacsvox-magit-test--calls)))))
           (should (= 2 (length lines)))
           (should (string-suffix-p " status --short" (car lines)))
@@ -2519,7 +3287,7 @@
     (let ((process magit-this-process))
       (should-not (process-get process 'emacsvox-magit-collected))
       (with-timeout (5 (ert-fail "Checkout process did not finish"))
-        (while (eq magit-this-process process) (accept-process-output nil 0.05)))
+        (while (eq magit-this-process process) (emacsvox-magit-test--wait-for-output)))
       (should (equal (emacsvox-magit-test--git "branch" "--show-current") "created"))
       (should (equal (mapcar #'car (reverse emacsvox-magit-test--calls))
                      '("Started branch checkout" "Completed branch checkout")))
@@ -2574,7 +3342,8 @@
   (emacsvox-magit-test--with-repository
     (emacsvox-magit-test--git "remote" "add" "origin"
                              (expand-file-name "missing-remote.git"))
-    (let ((other (expand-file-name "second/")))
+    (let ((other (expand-file-name "second/"))
+          (emacsvox-speak-messages t))
       (make-directory other)
       (let ((default-directory other)) (emacsvox-magit-test--git "init" "-q"))
       (funcall-interactively #'magit-repolist-fetch (list directory other)))
@@ -2587,7 +3356,8 @@
   (emacsvox-magit-test--with-repository
     (emacsvox-magit-test--git "remote" "add" "origin"
                              (expand-file-name "missing-remote.git"))
-    (funcall-interactively #'magit-repolist-fetch (list directory))
+    (let ((emacsvox-speak-messages t))
+      (funcall-interactively #'magit-repolist-fetch (list directory)))
     (should (equal (emacsvox-magit-test--failed-fetch-messages)
                    '("Fetching 1 repository" "Failed to fetch 1 repository")))))
 
@@ -2631,7 +3401,9 @@
       (should (string-prefix-p "Collapsed." (car call)))
       (should (eq (plist-get (plist-get (cdr call) :facts) :visibility) 'folded))
       (should (eq (emacsvox-aural-compatibility-action-value
-                   (car (plist-get (cdr call) :compatibility-actions))) 'close-object)))))
+                   (car (plist-get (cdr call) :compatibility-actions))) 'close-object))
+      (should-not (cadr (emacsvox-test--command-output 'magit-section-show-level-1)))
+      (should-not (cadr (emacsvox-test--command-output 'magit-section-cycle-diffs))))))
 
 (ert-deftest emacsvox-magit-show-children-distinguishes-hidden-bodies ()
   (with-temp-buffer
@@ -2696,6 +3468,54 @@
               (should-not (string-search "Other clipboard" s)))
             (should (string-search (if rejected "Nothing to copy here" value) wire))
             (should (string-search (if rejected "warn-user" "mark-object") wire))))))))
+
+(ert-deftest emacsvox-magit-copy-file-keeps-just-the-marked-part ()
+  (with-temp-buffer
+    (magit-section-mode)
+    (let ((inhibit-read-only t) (kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil))
+      (magit-insert-section (root)
+        (magit-insert-section (file "Pears.txt")
+          (magit-insert-heading "renamed    Pears.txt.old -> Pears.txt")))
+      (goto-char (point-max))
+      (search-backward "Pears")
+      (overlay-put (make-overlay (point) (+ (point) 5)) 'secret t)
+      (let ((out (emacsvox-test--command-output 'magit-copy-section-value)))
+        (emacsvox-test--check-live-only out "Pears")
+        (should (string-search ".txt" (nth 2 out)))
+        (should (equal (car kill-ring) "Pears.txt"))
+        (should-not (string-search "Pears" (emacsvox-aural--feedback-copy (car kill-ring))))))))
+
+(ert-deftest emacsvox-magit-copy-revision-protects-the-stack-even-when-copy-fails ()
+  (emacsvox-magit-test--with-repository
+    (let* ((full (emacsvox-magit-test--git "rev-parse" "HEAD"))
+           (short (emacsvox-magit-test--git "rev-parse" "--short" "HEAD"))
+           (kill-ring nil) (kill-ring-yank-pointer nil)
+           (interprogram-cut-function nil) (interprogram-paste-function nil)
+           (magit-revision-stack nil) (magit-revision-history nil)
+           (magit-pop-revision-stack-format '("%h " "%H" nil)))
+      (magit-section-mode)
+      (let ((inhibit-read-only t))
+        (magit-insert-section (root)
+          (magit-insert-section (commit short)
+            (magit-insert-heading (concat short " Fixture")))))
+      (goto-char (point-min))
+      (overlay-put (make-overlay (point) (+ (point) (length short))) 'secret t)
+      (dolist (magit-copy-revision-abbreviated '(nil t))
+        (let ((kill-transform-function #'ignore))
+          (call-interactively 'magit-copy-section-value))
+        (should-not kill-ring)
+        (should (equal (caar magit-revision-stack)
+                       (if magit-copy-revision-abbreviated short full)))
+        (with-temp-buffer
+          (setq-local comment-start "#" git-commit-mode t)
+          (insert full "\n\nSee ")
+          (call-interactively 'magit-pop-revision-stack)
+          (let ((review (emacsvox-aural--feedback-copy (buffer-string))))
+            (should (string-prefix-p full review))
+            (should-not (string-search short review (length full)))
+            (should (string-search short (buffer-string) (length full)))
+            (should (string-search full (buffer-string) (length full)))))))))
 
 (ert-deftest emacsvox-magit-copy-region-counts-lines-once ()
   "A final newline ends the last selected line."
@@ -3011,6 +3831,216 @@
                                     (buffer-local-value 'default-directory buffer)))
           (kill-buffer buffer)))
       (delete-directory directory t))))
+
+(ert-deftest emacsvox-magit-brief-description-keeps-the-prefix-and-heading-marks ()
+  "Speak one description, including a marked parent only for identity."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (magit-section-mode)
+      (let ((inhibit-read-only t) (emacsvox-speak-messages t)
+            (inhibit-message nil) (emacsvox-last-message nil))
+        (magit-insert-section (root)
+          (magit-insert-section (file "Pears.txt")
+            (magit-insert-heading "modified   Pears.txt")
+            (magit-insert-section (body)
+              (magit-insert-heading "Lines"))))
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (dolist (prefix '(nil (4)))
+          (let ((out (emacsvox-test--command-output 'magit-describe-section-briefly prefix)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (= 1 (length (cadr out))))
+            (should (string-search ".txt" (nth 2 out)))
+            (if prefix (should (string-search "(file ." (car out)))
+              (should-not (string-search "(file ." (car out))))))
+        (let ((voice-lock-mode t))
+          (save-excursion
+            (search-forward ".")
+            (put-text-property (point) (+ (point) 3) 'personality 'inaudible))
+          (let ((wire (car (emacsvox-test--command-output 'magit-describe-section-briefly))))
+            (should (string-search "Pears." wire))
+            (should-not (string-search "txt" wire))))
+        (forward-line)
+        (let ((out (emacsvox-test--command-output 'magit-describe-section-briefly '(4))))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (= 1 (length (cadr out)))))
+        (should-not (string-search "Pears" (magit-describe-section-briefly)))
+        (let ((out (emacsvox-test--command-output 'magit-describe-section)))
+          (should (= 1 (length (cadr out))))
+          (should (string-search "body" (car out))))))))
+
+(ert-deftest emacsvox-magit-help-describes-the-section-that-inserted-the-row ()
+  "Help, speech and recorded feedback follow Magit's choice of parent."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (magit-section-mode)
+      (let ((inhibit-read-only t) (emacsvox-speak-messages t))
+        (magit-insert-section (root)
+          (magit-insert-section (file "Pears.txt")
+            (magit-insert-heading "modified   Pears.txt")
+            (magit-insert-section (body)
+              (magit-insert-heading "Lines"))))
+        (goto-char (point-min))
+        (search-forward "Pears")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+        (oset (magit-current-section) inserter
+              '((magit-status-sections-hook magit-insert-unstaged-changes)))
+        (forward-line)
+        (let ((out (emacsvox-test--command-output 'magit-describe-section)))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (= 1 (length (cadr out))))
+          (should (string-search ".txt" (nth 2 out))))
+        (with-current-buffer (help-buffer)
+          (goto-char (point-min))
+          (should (search-forward "Pears.txt" (pos-eol) t))
+          (should-not (string-search "Pears" (emacsvox-aural--feedback-copy
+                                             (emacsvox-aural-source-substring
+                                              (pos-bol) (pos-eol))))))))))
+
+(ert-deftest emacsvox-magit-section-cycle-delegates-control-tab ()
+  "Let the tab bar report a delegated switch and leave the section alone."
+  (emacsvox-magit-test--with-sections
+    (let ((section (magit-current-section)) called)
+      (cl-letf (((symbol-function 'this-command-keys) (lambda () [C-tab]))
+                ((symbol-function 'global-key-binding) (lambda (&rest _) 'tab-next))
+                ((symbol-function 'tab-bar-switch-to-next-tab)
+                 (lambda (&optional _)
+                   (setq called (ems-interactive-p 'tab-bar-switch-to-next-tab))))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (ert-fail "Reported a visibility change"))))
+        (funcall-interactively #'magit-section-cycle section)
+        (should called)
+        (should-not (oref section hidden))))))
+
+(ert-deftest emacsvox-magit-empty-fetch-has-no-start ()
+  "An empty list has one result and no progress cue."
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (let ((magit-no-confirm t) (magit-credential-hook nil))
+       (narrow-to-region (point-min) (point-min))
+       (let ((out (emacsvox-test--command-output 'magit-repolist-fetch)))
+         (should (= 1 (length (cadr out))))
+         (should (string-search "No repositories fetched" (car out)))
+         (should-not (string-search "progress" (car out))))))))
+
+(ert-deftest emacsvox-magit-fetch-keeps-marked-paths-through-progress-and-refresh ()
+  "Report one aggregate operation while preserving marks on both banners."
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (search-forward "Pears")
+     (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+     (magit-repolist-mark)
+     (let ((emacsvox-speak-messages t) (magit-credential-hook nil)
+           (message-log-max 1000) (inhibit-message nil))
+       (cl-letf (((symbol-function 'magit-run-git)
+                  (lambda (&rest _)
+                    (should (equal default-directory "/src/Pears/"))
+                    (emacsvox--advice-magit-process-finish-around #'identity 0)
+                    (magit-repolist-refresh))))
+         (let ((out (emacsvox-test--command-output 'magit-repolist-fetch)))
+           (should (= 2 (length (cadr out))))
+           (should (string-search "Fetching 1 repository" (car out)))
+           (should (string-search "Fetched 1 repository" (car out)))
+           (when (display-graphic-p)
+             (with-current-buffer (messages-buffer)
+               (save-excursion
+                 (goto-char (point-max))
+                 (dotimes (_ 2)
+                   (should (search-backward "Fetching in /src/Pears/" nil t))
+                   (let ((line (emacsvox-aural-source-substring (pos-bol) (pos-eol))))
+                     (should-not (string-search "Pears" (emacsvox-aural--feedback-copy line))))))))))))))
+
+(ert-deftest emacsvox-magit-empty-repository-list-opens-no-file ()
+  "Do not report a visit when the repository loop did no work."
+  (emacsvox-magit-test--repolist
+   (lambda ()
+     (narrow-to-region (point-min) (point-min))
+     (cl-letf (((symbol-function 'emacsvox-magit--submit-text)
+                (lambda (&rest _) (ert-fail "Reported an empty visit"))))
+       (funcall-interactively #'magit-repolist-find-file-other-frame 'all "sample.txt")))))
+
+(ert-deftest emacsvox-magit-repository-visit-keeps-file-and-directory-marks ()
+  "Carry prompt and row marks to the opened file and its qualified title."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (let ((visited (current-buffer)) (minibuffer-history nil)
+          (kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-paste-function nil) (interprogram-cut-function nil))
+      (emacsvox-magit-test--repolist
+       (lambda ()
+         (search-forward "Pears")
+         (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+         (magit-repolist-mark)
+         (cl-letf (((symbol-function 'find-file-other-frame)
+                    (lambda (file)
+                      (should (equal-including-properties file "Peach.txt"))
+                      (should (equal default-directory "/src/Pears/"))
+                      (let ((path (expand-file-name file)))
+                        (with-current-buffer visited (setq-local buffer-file-name path)))
+                      visited)))
+           (minibuffer-with-setup-hook
+               (lambda ()
+                 (insert "Peach.txt")
+                 (overlay-put (make-overlay (- (point) 9) (- (point) 4)) 'secret t)
+                 (setq unread-command-events (list 13)))
+             (let ((out (emacsvox-test--command-output 'magit-repolist-find-file-other-frame)))
+               (should (string-search "Opened Peach.txt in 1 repository" (car out)))
+               (emacsvox-test--check-live-only out "Peach"))))))
+      (rename-buffer "Peach.txt<Pears>" t)
+      (let ((out (emacsvox-test--command-output 'emacsvox-speak-buffer-filename)))
+        (dolist (word '("Peach" "Pears"))
+          (emacsvox-test--check-live-only out word)
+          (should-not (string-search word (emacsvox-aural--feedback-buffer-name)))
+          (should-not (string-search word (emacsvox-aural--feedback-copy (car kill-ring))))))
+      (should (equal (car kill-ring) buffer-file-name))
+      (should (equal-including-properties buffer-file-name "/src/Pears/Peach.txt")))))
+
+(ert-deftest emacsvox-magit-child-folds-follow-the-visible-bodies ()
+  "Only newly exposed and concealed bodies get a cue, even under a folded parent."
+  (with-temp-buffer
+    (magit-section-mode)
+    (let ((inhibit-read-only t))
+      (magit-insert-section (root)
+        (magit-insert-section (file "Pears")
+          (magit-insert-heading "Pears")
+          (magit-insert-section (body 1)
+            (magit-insert-heading "Apple")
+            (insert "+One\n"))
+          (magit-insert-section (body 2)
+            (magit-insert-heading "Berry")
+            (insert "+Two\n"))))
+      (goto-char (point-min))
+      (overlay-put (make-overlay 1 6) 'secret t)
+      (cl-labels ((hidden (line) (invisible-p (line-beginning-position line)))
+                  (check (cmd icon label)
+                    (let ((out (emacsvox-test--command-output cmd)))
+                      (should (= 1 (length (cadr out))))
+                      (should (string-search icon (car out)))
+                      (should (string-search label (car out)))
+                      (emacsvox-test--check-live-only out "Pears")
+                      (should-not (string-match-p "One\\|Two" (car out))))))
+        (magit-section-hide (magit-current-section))
+        (should-not (cadr (emacsvox-test--command-output 'magit-section-hide-children)))
+        (check 'magit-section-show "/open-object." "Headings shown")
+        (should-not (hidden 2))
+        (should (hidden 3))
+        (should-not (cadr (emacsvox-test--command-output 'magit-section-show)))
+        (magit-section-show-children (magit-current-section))
+        (should-not (hidden 3))
+        (check 'magit-section-hide-children "/close-object." "Headings shown")
+        (should (hidden 3))
+        (should-not (cadr (emacsvox-test--command-output 'magit-section-hide-children)))
+        (magit-section-show (car (oref (magit-current-section) children)))
+        (should-not (hidden 3))
+        (should (hidden 5))
+        (let ((out (emacsvox-test--command-output 'magit-section-toggle-children)))
+          (should (eq (hidden 3) (hidden 5)))
+          (should (= 1 (length (cadr out))))
+          (should (string-search (if (hidden 3) "/close-object." "/open-object.") (car out)))
+          (emacsvox-test--check-live-only out "Pears"))))))
 
 (provide 'emacsvox-magit-tests)
 ;;; emacsvox-magit-tests.el ends here

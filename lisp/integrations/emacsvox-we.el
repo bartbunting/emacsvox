@@ -94,8 +94,8 @@ a rewrite rule even if one is already defined."
            (cl-first emacsvox-we-url-rewrite-rule)
            (cl-second emacsvox-we-url-rewrite-rule)
            url))
-    (emacsvox-icon 'select-object)
-    (browse-url (or redirect url))))
+    (prog1 (browse-url (or redirect url))
+      (emacsvox-icon 'select-object))))
 
 ;;;  url expand and execute
 (defvar emacsvox-we-url-executor nil
@@ -110,29 +110,30 @@ a rewrite rule even if one is already defined."
   (emacsvox-eww-browser-check)
   (let ((url (funcall emacsvox-eww-url-at-point)))
     (unless url (error "Not on a link."))
-    (emacsvox-icon 'button)
-    (cond
-     ((functionp emacsvox-we-url-executor)
-      (if (and prefix (not (eq (cdr (func-arity emacsvox-we-url-executor)) 1)))
-          (funcall emacsvox-we-url-executor url prefix)
-        (funcall emacsvox-we-url-executor url)))
-     ((string-match "reddit" url)       ; use reddit url template
-      (emacsvox-url-template-open
-       (emacsvox-url-template-get "Reddit At Point")))
-     ((string-match "wikipedia" url) ; Use wikipedia url template
-      (emacsvox-url-template-open
-       (emacsvox-url-template-get "Wikipedia At Point")))
-     (t
-      (setq emacsvox-we-url-executor
-            (intern
-             (completing-read
-              "Executor function: "
-              obarray 'fboundp t
-              "emacsvox-" nil)))
-      (if (functionp emacsvox-we-url-executor)
-          (funcall emacsvox-we-url-executor url)
-        (error "Invalid executor %s"
-               emacsvox-we-url-executor))))))
+    (prog1
+        (cond
+         ((functionp emacsvox-we-url-executor)
+          (if (and prefix (not (eq (cdr (func-arity emacsvox-we-url-executor)) 1)))
+              (funcall emacsvox-we-url-executor url prefix)
+            (funcall emacsvox-we-url-executor url)))
+         ((string-match "reddit" url)       ; use reddit url template
+          (emacsvox-url-template-open
+           (emacsvox-url-template-get "Reddit At Point")))
+         ((string-match "wikipedia" url) ; Use wikipedia url template
+          (emacsvox-url-template-open
+           (emacsvox-url-template-get "Wikipedia At Point")))
+         (t
+          (setq emacsvox-we-url-executor
+                (intern
+                 (completing-read
+                  "Executor function: "
+                  obarray 'fboundp t
+                  "emacsvox-" nil)))
+          (if (functionp emacsvox-we-url-executor)
+              (funcall emacsvox-we-url-executor url)
+            (error "Invalid executor %s"
+                   emacsvox-we-url-executor))))
+      (emacsvox-icon 'button))))
 
 ;;;  applying XSL transforms before displaying
 (define-prefix-command 'emacsvox-we-xsl-map)
@@ -151,8 +152,7 @@ a rewrite rule even if one is already defined."
   "T means we apply XSL before displaying HTML.")
 (defvar emacsvox-we-xsl-transform
   nil
-  "Specifies transform to use before displaying a page.
-Default is to apply sort-tables.")
+  "Stylesheet applied before displaying HTML when XSL is enabled.")
 
 (defvar emacsvox-we-xsl-params nil
   "XSL params if any to pass to emacsvox-xslt-region.")
@@ -166,37 +166,48 @@ Default is to apply sort-tables.")
   "Clean up bogus Unicode chars for magic quotes.")
 
 (declare-function eww-current-url "eww" nil)
+(declare-function emacsvox-eww--browse-with-transform "emacsvox-eww")
 
 (defun emacsvox-we-xslt-apply (xsl)
   "Apply specified transformation to current Web page."
   (interactive (list (emacsvox-xslt-read)))
   (emacsvox-eww-browser-check)
-  (add-hook
-   'emacsvox-eww-pre-process-hook
-   (emacsvox-xslt-make-xsl-transformer  xsl))
-  (browse-url (eww-current-url)))
+  (emacsvox-eww--browse-with-transform
+   (eww-current-url) (emacsvox-xslt-make-xsl-transformer xsl)))
+
+(defun emacsvox-we--check-stylesheet (xsl)
+  "Report a missing or unreadable local stylesheet XSL."
+  (unless xsl (user-error "Choose a stylesheet with e s before enabling XSL"))
+  (unless (and (file-regular-p xsl) (file-readable-p xsl))
+    (user-error "Cannot read that stylesheet. Choose a readable XSL file")))
 
 (defun emacsvox-we-xslt-select (xsl)
-  "Select XSL transformation applied to Web pages before they are displayed ."
+  "Select stylesheet XSL for HTML pages without changing whether XSL is enabled."
   (interactive (list (emacsvox-xslt-read)))
-  
+  (emacsvox-we--check-stylesheet xsl)
   (setq emacsvox-we-xsl-transform xsl)
-  (when (called-interactively-p 'interactive)
+  (when (ems-interactive-p 'emacsvox-we-xslt-select)
     (emacsvox-icon 'select-object)
-    (message "Will apply %s before displaying HTML pages."
+    (message (if emacsvox-we-xsl-p
+                 "Will apply %s before displaying HTML pages."
+               "Selected %s. XSL is off.")
              (file-name-sans-extension
               (file-name-nondirectory xsl)))))
 
 (defun emacsvox-we-xsl-toggle ()
-  "Toggle  application of XSL transformations."
+  "Toggle automatic XSL transformations using the selected stylesheet."
   (interactive)
-  
+  (unless emacsvox-we-xsl-p
+    (emacsvox-we--check-stylesheet emacsvox-we-xsl-transform)
+    (emacsvox-xslt--program))
   (setq emacsvox-we-xsl-p (not emacsvox-we-xsl-p))
-  (when (called-interactively-p 'interactive)
+  (when (ems-interactive-p 'emacsvox-we-xsl-toggle)
     (emacsvox-icon
      (if emacsvox-we-xsl-p 'on 'off))
     (message "Turned %s XSL"
              (if emacsvox-we-xsl-p 'on 'off))))
+
+(declare-function emacsvox-aural-submit "emacsvox-aural-submission")
 
 (defun emacsvox-we-count-matches (url locator)
   "Count matches for locator  in Web page."
@@ -204,17 +215,34 @@ Default is to apply sort-tables.")
    (list
     (ems--read-url)
     (read-from-minibuffer "XPath locator: ")))
-  (read
-   (emacsvox-xslt-url
-    (emacsvox-xslt-get "count-matches.xsl")
-    url
-    (emacsvox-xslt-params-from-xpath locator url)
-    'no-comment)))
+  (let* ((result (emacsvox-xslt-url
+                  (emacsvox-xslt-get "count-matches.xsl") url
+                  (emacsvox-xslt-params-from-xpath locator url) 'no-comment))
+         (text (unwind-protect
+                   (with-current-buffer result (string-trim (buffer-string)))
+                 (kill-buffer result))))
+    (unless (string-match-p (rx string-start (+ (in "0-9")) string-end) text)
+      (user-error "The page did not return a count"))
+    (let* ((count (string-to-number text))
+           (one (= count 1))
+           (unit (cond
+                  ((ems-interactive-p 'emacsvox-we-count-matches)
+                   (if one "match" "matches"))
+                  ((ems-interactive-p 'emacsvox-we-count-nested-tables)
+                   (if one "nested table" "nested tables"))
+                  ((ems-interactive-p 'emacsvox-we-count-tables)
+                   (if one "table" "tables")))))
+      (when unit
+        (require 'emacsvox-aural-submission)
+        (emacsvox-aural-submit
+         (format "%d %s" count unit) :module 'eww :occasion 'inspection
+         :facts '(:role field :field-kind summary)))
+      count)))
 
 (defun emacsvox-we-count-nested-tables (url)
   "Count nested tables in Web page."
   (interactive (list (ems--read-url)))
-  (emacsvox-we-count-matches url "'//table//table'"))
+  (emacsvox-we-count-matches url "//table//table"))
 
 (defun emacsvox-we-count-tables (url)
   "Count  tables in Web page."
@@ -241,36 +269,98 @@ Default is to apply sort-tables.")
   :group 'emacsvox-we)
 (declare-function emacsvox-eww-reading-settings "emacsvox-eww")
 
-(defun emacsvox-we-xslt-filter (path    url  &optional _speak)
-  "Extract elements matching specified XPath path locator
-from Web page -- default is the current page being viewed."
+(defvar emacsvox-we--protected-filters (make-hash-table :test #'eq :weakness 'key)
+  "Protected filter terms for each HTML source still held by EWW.
+EWW reuses the same source for local redraws and readable views.")
+
+(defvar-local emacsvox-we--filter-marks nil
+  "Marked terms in the temporary buffer containing a transformed response.")
+
+(declare-function emacsvox--protect-yanked-range "emacsvox-input-protection")
+(defvar eww-data)
+
+(defun emacsvox-we--remember-filter (path)
+  "Collect just the protected terms from PATH before HTML loses the marks."
+  (when (emacsvox-aural--marked-string-p path)
+    (let ((mask (emacsvox-aural--mask-passwords path))
+          (live (emacsvox-aural--mask-passwords path nil t)))
+      (pcase-dolist (`(,from ,to ,props) (object-intervals mask))
+        (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password))
+                    (words (split-string (substring-no-properties path from to))))
+          ;; Rendering can wrap phrases or collapse spaces between words.
+          (when (text-property-not-all from to 'emacsvox-aural--masked-password nil live)
+            (setq kind 'concealed))
+          (push (cons (mapconcat #'regexp-quote words "[[:space:]]+") kind)
+                emacsvox-we--filter-marks))))))
+
+(defun emacsvox-we--protect-filter (marks)
+  "Apply MARKS to repeated search terms in the current buffer."
+  (let ((case-fold-search nil))
+    (save-excursion
+      (save-match-data
+        (pcase-dolist (`(,pattern . ,kind) marks)
+          (goto-char (point-min))
+          (while (re-search-forward pattern nil t)
+            (emacsvox--protect-yanked-range (match-beginning 0) (point) kind t)))))))
+
+(defun emacsvox-we--restore-filter-marks (_document &optional _point buffer)
+  "Protect search terms in BUFFER whenever EWW renders its source."
+  (let ((incoming emacsvox-we--filter-marks))
+    (when incoming (setq emacsvox-we--filter-marks nil))
+    (with-current-buffer (or buffer (current-buffer))
+      (when-let* ((source (plist-get eww-data :source)))
+        (when incoming (puthash source incoming emacsvox-we--protected-filters))
+        (when-let* ((marks (gethash source emacsvox-we--protected-filters)))
+          (emacsvox-we--protect-filter marks)
+          ;; The title also becomes the source label in feedback records.
+          (when-let* ((title (plist-get eww-data :title)))
+            (plist-put eww-data :title
+                       (with-temp-buffer
+                         (insert title)
+                         (emacsvox-we--protect-filter marks)
+                         (buffer-string)))))))))
+
+(advice-add 'eww-display-document :after #'emacsvox-we--restore-filter-marks
+            '((name . emacsvox-we-filter-marks)))
+
+(defun emacsvox-we--filter-feedback (path rename speak)
+  "Keep marks from PATH when preparing to RENAME or SPEAK a filtered page."
+  (emacsvox-we--remember-filter path)
+  (when rename (emacsvox-we-rename-buffer (format "Filtered %s" path)))
+  (cond (speak (emacsvox-eww-autospeak))
+        (rename (add-hook 'emacsvox-eww-post-hook #'emacsvox-speak-header-line 'at-end))))
+
+(defun emacsvox-we-xslt-filter (path url &optional speak)
+  "Display elements matching XPath PATH at URL.
+With a prefix argument or non-nil SPEAK, read the first windowful."
   (interactive
    (list
     (read-from-minibuffer "XPath: ")
     (ems--read-url)
     current-prefix-arg))
-  (let ((params (emacsvox-xslt-params-from-xpath  path url)))
-    (when emacsvox-we-filters-rename-buffer
-      (emacsvox-we-rename-buffer (format "Filtered %s" path)))
-    (add-hook
-     'emacsvox-eww-pre-process-hook
-     (emacsvox-xslt-make-xsl-transformer emacsvox-we-xsl-filter params))
-    (browse-url url)))
+  (require 'emacsvox-eww)
+  (let ((params (emacsvox-xslt-params-from-xpath path url))
+        (style emacsvox-we-xsl-filter)
+        (rename emacsvox-we-filters-rename-buffer))
+    (emacsvox-eww--browse-with-transform
+     url (lambda ()
+           (emacsvox-xslt-region style (point) (point-max) params)
+           (emacsvox-we--filter-feedback path rename speak)))))
 
 (defun emacsvox-we-xslt-pipeline-filter (specs    url  &optional _speak)
   "Apply a pipeline of filters specified in `specs', a list.
 Each filter is a list of the form
  `(xsl-stylesheet-name xpath)'."
   
-  (when emacsvox-we-filters-rename-buffer
-    (emacsvox-we-rename-buffer (format "Pipeline filtered ")))
-  (add-hook
-   'emacsvox-eww-pre-process-hook
-   (emacsvox-xslt-make-xsl-transformer-pipeline specs url))
-  (add-hook
-   'emacsvox-eww-post-hook
-   #'emacsvox-eww-reading-settings 'at-end)
-  (browse-url url))
+  (require 'emacsvox-eww)
+  (let ((filter (emacsvox-xslt-make-xsl-transformer-pipeline specs url))
+        (rename emacsvox-we-filters-rename-buffer))
+    (emacsvox-eww--browse-with-transform
+     url (lambda ()
+           (funcall filter)
+           (dolist (stage specs) (emacsvox-we--remember-filter (cadr stage)))
+           (when rename (emacsvox-we-rename-buffer "Pipeline filtered"))
+           (add-hook 'emacsvox-eww-post-hook #'emacsvox-eww-reading-settings 'at-end)))))
 
 (defun emacsvox-we-xslt-junk (path    url &optional speak)
   "Junk elements matching specified locator."
@@ -278,21 +368,19 @@ Each filter is a list of the form
    (list
     (read-from-minibuffer "XPath: ")
     (ems--read-url)
-    (called-interactively-p 'interactive)))
+    t))
   
-  (let ((params (emacsvox-xslt-params-from-xpath  path url)))
-    (emacsvox-we-rename-buffer (format "Filtered %s" path))
-    (when speak (emacsvox-eww-autospeak))
-    (add-hook
-     'emacsvox-eww-pre-process-hook
-     (emacsvox-xslt-make-xsl-transformer emacsvox-we-xsl-junk params))
-    (browse-url url)))
+  (require 'emacsvox-eww)
+  (let ((params (emacsvox-xslt-params-from-xpath path url))
+        (style emacsvox-we-xsl-junk))
+    (emacsvox-eww--browse-with-transform
+     url (lambda ()
+           (emacsvox-xslt-region style (point) (point-max) params)
+           (emacsvox-we--filter-feedback path t speak)))))
 
 (defun emacsvox-we-follow-and-extract-main (&optional speak)
   "Follow URL, then extract role=main."
-  (interactive
-   (list
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
+  (interactive (list t))
   (emacsvox-we-extract-by-role "main"
                                (funcall emacsvox-eww-url-at-point) speak))
 
@@ -302,12 +390,18 @@ Each filter is a list of the form
    (list
     (read-from-minibuffer "Pattern: ")
     (ems--read-url)
-    (called-interactively-p 'interactive)))
+    t))
   (let ((filter
          (format
-          "//a[contains(@href,\"%s\")]"
-          pattern)))
+          "//a[contains(@href,%s)]"
+          (emacsvox-xslt--xpath-literal pattern))))
     (emacsvox-we-xslt-filter filter url speak)))
+
+(defun emacsvox-we--filter-arguments (choice)
+  "Read the target URL only after the first complete CHOICE."
+  (if (length> choice 0)
+      (list choice (ems--read-url) t)
+    (list nil nil)))
 
 (defun emacsvox-we-extract-nested-table (index   url &optional speak)
   "Extract nested table specified by `table-index'. Default is to
@@ -315,13 +409,12 @@ operate on current web page when in a browser buffer; otherwise
 prompt for URL. Optional arg `speak' specifies if the result should be
 spoken automatically."
   (interactive
-   (list
-    (read-from-minibuffer "Table Index: ")
-    (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (emacsvox-we-xslt-filter
-   (format "(//table//table)[%s]" index)
-   url speak))
+   (emacsvox-we--filter-arguments
+    (read-from-minibuffer "Table Index: ")))
+  (when index
+    (emacsvox-we-xslt-filter
+     (format "(//table//table)[%s]" index)
+     url speak)))
 
 (defun  emacsvox-we-get-table-list (&optional bound)
   "Collect a list of numbers less than bound
@@ -361,32 +454,30 @@ Empty value finishes the list."
 (defun emacsvox-we-extract-nested-table-list (tables url &optional speak)
   "Extract specified list of tables from a Web page."
   (interactive
-   (list
-    (emacsvox-we-get-table-list)
-    (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (i)
-              (format "((//table//table)[%s])" i))
-          tables
-          " | ")))
-    (emacsvox-we-xslt-filter filter url speak)))
+   (emacsvox-we--filter-arguments
+    (emacsvox-we-get-table-list)))
+  (when tables
+    (let ((filter
+           (mapconcat
+            #'(lambda  (i)
+                (format "((//table//table)[%s])" i))
+            tables
+            " | ")))
+      (emacsvox-we-xslt-filter filter url speak))))
 
 (defun emacsvox-we-extract-table-by-position (pos   url
                                                     &optional speak)
   "Extract table at specified pos.
 Default is to extract from current page."
   (interactive
-   (list
-    (read-from-minibuffer "Extract Table: ")
-    (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (emacsvox-we-xslt-filter
-   (format "/descendant::table[%s]"
-           pos)
-   url
-   speak))
+   (emacsvox-we--filter-arguments
+    (read-from-minibuffer "Extract Table: ")))
+  (when pos
+    (emacsvox-we-xslt-filter
+     (format "/descendant::table[%s]"
+             pos)
+     url
+     speak)))
 
 (defun emacsvox-we-extract-tables-by-position-list (positions url
                                                               &optional speak)
@@ -394,21 +485,19 @@ Default is to extract from current page."
 Tables are specified by their position in the list
  of nested tables found in the page."
   (interactive
-   (list
-    (emacsvox-we-get-table-list)
-    (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (i)
-              (format "(/descendant::table[%s])" i))
-          positions
-          " | ")))
-    (emacsvox-we-xslt-filter
-     filter
-     url
-     (or (called-interactively-p 'interactive)
-         speak))))
+   (emacsvox-we--filter-arguments
+    (emacsvox-we-get-table-list)))
+  (when positions
+    (let ((filter
+           (mapconcat
+            #'(lambda  (i)
+                (format "(/descendant::table[%s])" i))
+            positions
+            " | ")))
+      (emacsvox-we-xslt-filter
+       filter
+       url
+       speak))))
 
 (defun emacsvox-we-extract-table-by-match (match   url &optional speak)
   "Extract table containing  specified match.
@@ -417,13 +506,12 @@ Tables are specified by their position in the list
    (list
     (read-from-minibuffer "Tables Matching: ")
     (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
+    t))
   (emacsvox-we-xslt-filter
-   (format "(/descendant::table[contains(., \"%s\")])[last()]"
-           match)
+   (format "(/descendant::table[contains(., %s)])[last()]"
+           (emacsvox-xslt--xpath-literal match))
    url
-   (or (called-interactively-p 'interactive)
-       speak)))
+   speak))
 
 (defun emacsvox-we-extract-tables-by-match-list (match-list
                                                  url &optional speak)
@@ -431,98 +519,79 @@ Tables are specified by their position in the list
 Tables are specified by containing  match pattern
  found in the match list."
   (interactive
-   (list
-    (emacsvox-we-get-table-match-list)
-    (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (i)
-              (format "((/descendant::table[contains(.,\"%s\")])[last()])" i))
-          match-list
-          " | ")))
-    (emacsvox-we-xslt-filter
-     filter
-     url
-     (or (called-interactively-p 'interactive)
-         speak))))
+   (emacsvox-we--filter-arguments
+    (emacsvox-we-get-table-match-list)))
+  (when match-list
+    (let ((filter
+           (mapconcat
+            #'(lambda  (i)
+                (format "((/descendant::table[contains(.,%s)])[last()])"
+                        (emacsvox-xslt--xpath-literal i)))
+            match-list
+            " | ")))
+      (emacsvox-we-xslt-filter
+       filter
+       url
+       speak))))
 
-(defvar emacsvox-we-buffer-class-cache nil
+(defvar-local emacsvox-we-buffer-class-cache nil
   "Caches class attribute values for current buffer.")
 
-(make-variable-buffer-local 'emacsvox-we-buffer-class-cache)
-(declare-function
- emacsvox-xslt-run "emacsvox-xslt" (xsl &optional start end))
+(defvar-local emacsvox-we-buffer-id-cache nil
+  "Caches id attribute values for current buffer.")
+
+(defvar-local emacsvox-we-buffer-role-cache nil
+  "Caches role attribute values for current buffer.")
+
+(defun emacsvox-we--build-cache (attribute variable)
+  "Collect ATTRIBUTE values and put them in VARIABLE on the rendered page."
+  (let* ((source (current-buffer))
+         (values
+          (with-temp-buffer
+            (insert-buffer-substring-no-properties source)
+            (emacsvox-xslt--transform
+             (emacsvox-xslt-get "list-attribute-values.xsl")
+             (point-min) (point-max)
+             (list (cons "selector" (shell-quote-argument (concat "//@" attribute))))
+             t t)
+            (delete-dups (split-string (buffer-string))))))
+    (add-hook 'emacsvox-eww-post-hook (lambda () (set variable values)))
+    t))
 
 (defun emacsvox-we-build-class-cache ()
   "Build class cache and forward it to rendered page."
-  (let ((values nil)
-        (content (clone-buffer)))
-    (with-current-buffer content
-      (setq buffer-undo-list  t)
-      (emacsvox-xslt-run
-       (emacsvox-xslt-get "class-values.xsl")
-       (point-min) (point-max))
-      (goto-char (point-min))
-      (skip-syntax-forward " ")
-      (delete-region (point-min) (point))
-      (setq values (split-string (buffer-string))))
-    (add-hook
-     'emacsvox-eww-post-hook
-     (eval
-      `#'(lambda nil
-           
-           (setq emacsvox-we-buffer-class-cache
-                 ',(copy-sequence values)))))
-    (kill-buffer content)))
-
-(defvar emacsvox-we-buffer-id-cache nil
-  "Caches id attribute values for current buffer.")
-
-(make-variable-buffer-local 'emacsvox-we-buffer-id-cache)
+  (emacsvox-we--build-cache "class" 'emacsvox-we-buffer-class-cache))
 
 (defun emacsvox-we-build-id-cache ()
   "Build id cache and forward it to rendered page."
-  (let ((values nil)
-        (content (clone-buffer)))
-    (with-current-buffer content
-      (setq buffer-undo-list  t)
-      (emacsvox-xslt-run
-       (emacsvox-xslt-get "id-values.xsl")
-       (point-min) (point-max))
-      (setq values (split-string (buffer-string))))
-    (add-hook
-     'emacsvox-eww-post-hook
-     (eval
-      `#'(lambda nil
-           
-           (setq emacsvox-we-buffer-id-cache
-                 ',(copy-sequence values)))))
-    (kill-buffer content)))
-
-(defvar emacsvox-we-buffer-role-cache nil
-  "Caches role attribute values for current buffer.")
-
-(make-variable-buffer-local 'emacsvox-we-buffer-role-cache)
+  (emacsvox-we--build-cache "id" 'emacsvox-we-buffer-id-cache))
 
 (defun emacsvox-we-build-role-cache ()
   "Build role cache and forward it to rendered page."
-  (let ((values nil)
-        (content (clone-buffer)))
-    (with-current-buffer content
-      (setq buffer-undo-list  t)
-      (emacsvox-xslt-run
-       (emacsvox-xslt-get "role-values.xsl")
-       (point-min) (point-max))
-      (setq values (split-string (buffer-string))))
-    (add-hook
-     'emacsvox-eww-post-hook
-     (eval
-      `#'(lambda nil
-           
-           (setq emacsvox-we-buffer-role-cache
-                 ',(copy-sequence values)))))
-    (kill-buffer content)))
+  (emacsvox-we--build-cache "role" 'emacsvox-we-buffer-role-cache))
+
+(defvar eww-class-cache)
+(defvar eww-id-cache)
+(defvar eww-role-cache)
+(declare-function emacsvox-eww-prepare-eww "emacsvox-eww")
+
+(defun emacsvox-we--choices (attribute)
+  "Offer ATTRIBUTE values from a preprocessor or the current EWW page."
+  (or (pcase attribute
+        ('class emacsvox-we-buffer-class-cache)
+        ('id emacsvox-we-buffer-id-cache)
+        ('role emacsvox-we-buffer-role-cache))
+      (when (and (derived-mode-p 'eww-mode) (plist-get eww-data :dom))
+        (emacsvox-eww-prepare-eww)
+        (pcase attribute
+          ('class eww-class-cache)
+          ('id eww-id-cache)
+          ('role eww-role-cache)))))
+
+(defun emacsvox-we--attribute-test (attribute value)
+  "Match VALUE as a whole name in a space-separated HTML ATTRIBUTE."
+  (format "contains(concat(' ',normalize-space(@%s),' '),%s)"
+          attribute (emacsvox-xslt--xpath-literal (concat " " value " "))))
 
 (defun emacsvox-we-extract-by-class (class    url &optional speak)
   "Extract elements having specified class attribute from HTML. Extracts
@@ -531,21 +600,20 @@ buffer. Interactive use provides list of class values as completion."
   (interactive
    (list
     (completing-read "Class: "
-                     emacsvox-we-buffer-class-cache)
+                     (emacsvox-we--choices 'class))
     (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (let ((filter (format "//*[contains(@class,\"%s\")]" class)))
+    t))
+  (let ((filter (format "//*[%s]" (emacsvox-we--attribute-test "class" class))))
     (emacsvox-we-xslt-filter filter
                              url
-                             (or (called-interactively-p 'interactive)
-                                 speak))))
+                             speak)))
 
 (defun emacsvox-we-extract-speakable (url &optional speak)
   "Extract elements having class`speakable' from HTML. "
   (interactive
    (list
     (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
+    t))
   (emacsvox-we-extract-by-class "speakable" url speak))
 
 (defun emacsvox-we-extract-by-role (role    url &optional speak)
@@ -555,14 +623,13 @@ buffer. Interactive use provides list of role values as completion."
   (interactive
    (list
     (completing-read "Role: "
-                     emacsvox-we-buffer-role-cache)
+                     (emacsvox-we--choices 'role))
     (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (let ((filter (format "//*[contains(@role,\"%s\")]" role)))
+    t))
+  (let ((filter (format "//*[%s]" (emacsvox-we--attribute-test "role" role))))
     (emacsvox-we-xslt-filter filter
                              url
-                             (or (called-interactively-p 'interactive)
-                                 speak))))
+                             speak)))
 
 (defun emacsvox-we-junk-by-class (class    url &optional speak)
   "Extract elements not having specified class attribute from HTML. Extracts
@@ -571,20 +638,19 @@ buffer. Interactive use provides list of class values as completion."
   (interactive
    (list
     (completing-read "Class: "
-                     emacsvox-we-buffer-class-cache)
+                     (emacsvox-we--choices 'class))
     (ems--read-url)
-    current-prefix-arg))
-  (let ((filter (format "//*[contains(@class,\"%s\")]" class)))
+    t))
+  (let ((filter (format "//*[%s]" (emacsvox-we--attribute-test "class" class))))
     (emacsvox-we-xslt-junk filter
                            url
-                           (or (called-interactively-p 'interactive)
-                               speak))))
+                           speak)))
 
 (defun  emacsvox-we-get-id-list ()
   "Collect a list of ids by prompting repeatedly in the
 minibuffer.
 Empty value finishes the list."
-  (let ((ids emacsvox-we-buffer-id-cache)
+  (let ((ids (emacsvox-we--choices 'id))
         (result nil)
         (c nil)
         (done nil))
@@ -602,7 +668,7 @@ Empty value finishes the list."
   "Collect a list of classes by prompting repeatedly in the
 minibuffer.
 Empty value finishes the list."
-  (let ((classes emacsvox-we-buffer-class-cache)
+  (let ((classes (emacsvox-we--choices 'class))
         (result nil)
         (c nil)
         (done nil))
@@ -623,21 +689,20 @@ Extracts specified elements from current WWW page and displays it
 in a separate buffer.  Interactive use provides list of class
 values as completion. "
   (interactive
-   (list
+   (emacsvox-we--filter-arguments
     (let ((completion-ignore-case t))
-      (emacsvox-we-css-get-class-list))
-    (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (c)
-              (format "(@class=\"%s\")" c))
-          classes
-          " or ")))
-    (emacsvox-we-xslt-filter
-     (format "//*[%s]" filter)
-     url
-     (or (called-interactively-p 'interactive) speak))))
+      (emacsvox-we-css-get-class-list))))
+  (when classes
+    (let ((filter
+           (mapconcat
+            #'(lambda  (c)
+                (emacsvox-we--attribute-test "class" c))
+            classes
+            " or ")))
+      (emacsvox-we-xslt-filter
+       (format "//*[%s]" filter)
+       url
+       speak))))
 (defun emacsvox-we-junk-by-class-list(classes   url &optional
                                                 speak)
   "Extract elements not having class specified in list `classes' from HTML.
@@ -645,21 +710,20 @@ Extracts specified elements from current WWW page and displays it
 in a separate buffer.  Interactive use provides list of class
 values as completion. "
   (interactive
-   (list
+   (emacsvox-we--filter-arguments
     (let ((completion-ignore-case t))
-      (emacsvox-we-css-get-class-list))
-    (ems--read-url)
-    current-prefix-arg))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (c)
-              (format "(@class=\"%s\")" c))
-          classes
-          " or ")))
-    (emacsvox-we-xslt-junk
-     (format "//*[%s]" filter)
-     url
-     (or (called-interactively-p 'interactive) speak))))
+      (emacsvox-we-css-get-class-list))))
+  (when classes
+    (let ((filter
+           (mapconcat
+            #'(lambda  (c)
+                (emacsvox-we--attribute-test "class" c))
+            classes
+            " or ")))
+      (emacsvox-we-xslt-junk
+       (format "//*[%s]" filter)
+       url
+       speak))))
 (defun emacsvox-we-extract-by-id (id   url &optional speak)
   "Extract elements having specified id attribute from HTML. Extracts
 specified elements from current WWW page and displays it in a
@@ -668,13 +732,11 @@ completion."
   (interactive
    (list
     (let ((completion-ignore-case t))
-      (completing-read "Id: " emacsvox-we-buffer-id-cache))
+      (completing-read "Id: " (emacsvox-we--choices 'id)))
     (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg))
-   current-prefix-arg)
+    t))
   (emacsvox-we-xslt-filter
-   (format "//*[@id=\"%s\"]"
-           id)
+   (format "//*[@id=%s]" (emacsvox-xslt--xpath-literal id))
    url
    speak))
 (defun emacsvox-we-extract-by-id-list(ids   url &optional speak)
@@ -682,21 +744,19 @@ completion."
 Extracts specified elements from current WWW page and displays it in a
 separate buffer. Interactive use provides list of id values as completion. "
   (interactive
-   (list
-    (emacsvox-we-get-id-list)
-    (ems--read-url)
-    (or (called-interactively-p 'interactive) current-prefix-arg)))
-  (let ((filter
-         (mapconcat
-          #'(lambda  (c)
-              (format "(@id=\"%s\")" c))
-          ids
-          " or ")))
-    (emacsvox-we-xslt-filter
-     (format "//*[%s]" filter)
-     url
-     (or (called-interactively-p 'interactive)
-         speak))))
+   (emacsvox-we--filter-arguments
+    (emacsvox-we-get-id-list)))
+  (when ids
+    (let ((filter
+           (mapconcat
+            #'(lambda  (c)
+                (format "(@id=%s)" (emacsvox-xslt--xpath-literal c)))
+            ids
+            " or ")))
+      (emacsvox-we-xslt-filter
+       (format "//*[%s]" filter)
+       url
+       speak))))
 
 (defvar emacsvox-we-url-rewrite-rule nil
   "URL rewrite rule to use in current buffer.")
@@ -782,11 +842,11 @@ specifies the page to extract contents  from."
    (list
     (read-from-minibuffer "Style: ")
     (ems--read-url)
-    current-prefix-arg))
+    t))
   (emacsvox-we-xslt-filter
-   (format "//*[contains(@style,  \"%s\")]" style)
+   (format "//*[contains(@style,%s)]" (emacsvox-xslt--xpath-literal style))
    url
-   (or (called-interactively-p 'interactive) speak)))
+   speak))
 
 ;;;  xpath  filter
 (defvar emacsvox-we-recent-xpath-filter
@@ -888,7 +948,7 @@ used as well."
       (setq emacsvox-we-recent-class-filter
             emacsvox-we-class-filter))
     (emacsvox-we-xslt-filter
-     (format "//*[@class=\"%s\"]"emacsvox-we-class-filter)
+     (format "//*[%s]" (emacsvox-we--attribute-test "class" emacsvox-we-class-filter))
      (or redirect url)
      'speak)))
 

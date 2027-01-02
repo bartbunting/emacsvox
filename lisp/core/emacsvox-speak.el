@@ -795,6 +795,20 @@ gets only a tone, keep these words and the tone together."
             (plist-put action-arguments :context context)
             :compatibility-actions compatibility-actions))))))))
 
+(defun emacsvox-speak--present-source-line (module &optional preview)
+  "Read the source line for a jump or PREVIEW in MODULE.
+A jump highlights point.  A preview keeps the configured point setting
+and plays the selection sound after the line."
+  (unless preview (tts-stop 'all))
+  (let ((emacsvox-aural-submission-module module)
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts '(:events (focus-entered)))
+        (emacsvox-show-point (or (not preview) emacsvox-show-point)))
+    (emacsvox-speak--present-physical-line
+     nil (list (if preview
+                   (emacsvox-aural-compatibility-icon 'select-object 'after)
+                 (emacsvox-aural-compatibility-icon 'large-movement))))))
+
 (defun emacsvox-speak-line (&optional arg)
   "Speaks current line.  With prefix ARG, speaks the rest of the
 line from point.  Negative prefix optional arg speaks from start
@@ -1147,9 +1161,12 @@ Negative prefix arg will read from start of current page to point. "
     (let ((orig (point))
           (start nil)
           (end nil))
-      (mark-page)
-      (setq start (point))
-      (setq end (mark))
+      ;; Use the same bounds as mark-page without pushing or activating a mark.
+      (save-match-data
+        (forward-page)
+        (setq end (point))
+        (forward-page -1)
+        (setq start (point)))
       (cond
        ((null arg))
        ((> arg 0) (setq start orig))
@@ -1676,38 +1693,78 @@ configure which media players get silenced or paused/resumed."
     (emacsvox-speak-mode-line)))
 
 ;;; Utility: Persist variable to a file:
+(defun emacsvox--generated-file-current-p (file)
+  "Check the visiting buffer against FILE, including same-time replacements."
+  (and (verify-visited-file-modtime (current-buffer))
+       (if (not (file-exists-p file)) (not buffer-file-number)
+         (and (or (not buffer-file-number)
+                  (equal buffer-file-number
+                         (file-attribute-file-identifier
+                          (file-attributes (file-truename file))))
+                  ;; After saving through a symbolic link, Emacs records
+                  ;; the link's file number instead of the target's.
+                  (and (file-symlink-p buffer-file-name)
+                       (file-equal-p buffer-file-name file)
+                       (equal buffer-file-number
+                              (file-attribute-file-identifier
+                               (file-attributes buffer-file-name)))))
+              ;; An edit can preserve both the timestamp and the byte count.
+              (save-restriction
+                (widen)
+                (let ((editor (current-buffer))
+                      (coding-system-for-read buffer-file-coding-system))
+                  (with-temp-buffer
+                    (insert-file-contents file)
+                    (let ((case-fold-search nil))
+                      (zerop (compare-buffer-substrings editor nil nil nil nil nil))))))))))
+
+(defun emacsvox--generated-save-conflict (file)
+  "Explain why FILE cannot safely be replaced, returning nil when safe."
+  (cond
+   ((buffer-modified-p)
+    (message "Save skipped. %s has unsaved edits" (file-name-nondirectory file))
+    'unsaved-edits)
+   ((not (emacsvox--generated-file-current-p file))
+    (message "Save skipped. %s changed on disk" (file-name-nondirectory file))
+    'file-changed)))
+
 (defun emacsvox--save-generated-settings (file generate)
   "Use GENERATE to fill a temporary buffer and save its contents to FILE.
-Keep visiting buffers open.  Return `unsaved-edits' if FILE has unsaved
-changes so the caller can decline a pending update too."
-  (let* ((editor (find-buffer-visiting file))
+Keep visiting buffers open.  Return t on success, `unsaved-edits' for
+a modified buffer or `file-changed' for a stale one."
+  ;; The first save can run from an exit hook, before the profile exists.
+  ;; Leave the usual prompt in place for paths chosen outside the profile.
+  (let ((directory (file-name-directory (expand-file-name file))))
+    (when (and (equal directory (file-name-as-directory emacsvox-user-directory))
+               (not (file-directory-p directory)))
+      (with-file-modes #o700 (make-directory directory t))))
+  (let* ((file (expand-file-name file))
+         (editor (find-buffer-visiting file))
          (buffer (or editor (find-file-noselect file))))
-    (if (buffer-modified-p buffer)
-        (progn
-          (message "Save skipped. %s has unsaved edits" (file-name-nondirectory file))
-          'unsaved-edits)
-      (with-temp-buffer
-        (let ((print-length nil) (print-level nil)
-              (contents (current-buffer)))
-          (funcall generate)
-          (with-current-buffer buffer
-            (save-restriction
-              (widen)
-              (atomic-change-group
-                ;; Emacs 30 calls a function for the replacement.
-                ;; Emacs 31 accepts the source buffer directly.
-                (replace-region-contents
-                 (point-min) (point-max)
-                 (if (< emacs-major-version 31) (lambda () contents) contents))
-                (save-buffer))))))
-      (unless (or editor (buffer-modified-p buffer))
-        (kill-buffer buffer))
-      t)))
+    (unwind-protect
+        (or (and editor (with-current-buffer editor (emacsvox--generated-save-conflict file)))
+            (with-temp-buffer
+              (let ((print-length nil) (print-level nil)
+                    (contents (current-buffer)))
+                (funcall generate)
+                (with-current-buffer buffer
+                  (or (emacsvox--generated-save-conflict file)
+                      (save-restriction
+                        (widen)
+                        (atomic-change-group
+                          ;; Emacs 30 calls a function for the replacement.
+                          ;; Emacs 31 accepts the source buffer directly.
+                          (replace-region-contents
+                           (point-min) (point-max)
+                           (if (< emacs-major-version 31) (lambda () contents) contents))
+                          (save-buffer))
+                        t))))))
+      (when (and (not editor) (buffer-live-p buffer) (not (buffer-modified-p buffer)))
+        (kill-buffer buffer)))))
 
 (defun emacsvox--persist-variable (var file)
   "Save VAR so loading FILE restores its value.
-Keep visiting buffers open.  Return `unsaved-edits' if the file has
-unsaved changes, so a caller can decline a pending update too."
+Keep editors open.  Return the result of `emacsvox--save-generated-settings'."
   (interactive)
   (when (and (not noninteractive) (boundp var))
     (let ((value (symbol-value var)))

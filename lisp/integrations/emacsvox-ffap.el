@@ -48,14 +48,14 @@
 
 (declare-function ffap-url-p "ffap" (string))
 
-(defun emacsvox-ffap--visit-window (command source result filename)
-  "Identify a visit by COMMAND from SOURCE using RESULT and FILENAME."
+(defun emacsvox-ffap--visit-window (command source result fetched-url)
+  "Find the visit by COMMAND from SOURCE given RESULT and FETCHED-URL."
   (cond
    ((eq command 'ffap-list-directory) (get-buffer-window "*Directory*" t))
    ;; File and URL handlers need not return the buffer they selected.
    ((not (eq source (window-buffer))) (selected-window))
-   ;; FFAP can return the source buffer after an external URL handoff.
-   ((and (eq command 'ffap-read-only) (stringp filename) (ffap-url-p filename)) nil)
+   ;; Both FFAP and the browser can return the source buffer on a handoff.
+   (fetched-url nil)
    ((or (eq result (window-buffer))
         (and (consp result) (bufferp (car result)) (memq (window-buffer) result))
         (and (eq command 'ffap-at-mouse)
@@ -79,12 +79,19 @@
            ;; FFAP tests `called-interactively-p' for prefixes and mouse clicks.
            (visit (lambda () (apply #'funcall-interactively original arguments))))
       (if delegated (funcall visit)
-        (emacsvox-speak--file-visit
-         'ffap visit
-         (when (memq command '(ffap-next ffap-next-url))
-           '("No more files or URLs found" "No files or URLs found"))
-         (lambda (result)
-           (emacsvox-ffap--visit-window command source result (car arguments))))))))
+        ;; Searches and mouse commands can obtain the URL inside VISIT.
+        (let* ((fetch ffap-url-fetcher)
+               fetched-url
+               (ffap-url-fetcher
+                (lambda (url)
+                  (setq fetched-url t)
+                  (let ((ffap-url-fetcher fetch)) (funcall fetch url)))))
+          (emacsvox-speak--file-visit
+           'ffap visit
+           (when (memq command '(ffap-next ffap-next-url))
+             '("No more files or URLs found" "No files or URLs found"))
+           (lambda (result)
+             (emacsvox-ffap--visit-window command source result fetched-url))))))))
 
 (cl-loop
  for target in

@@ -44,6 +44,37 @@ properties on saved strings and check the published plans as well."
     (dolist (record (cdr out))
       (should-not (string-search word (prin1-to-string record))))))
 
+(defun emacsvox-test--check-window-quit (mode)
+  "Try quitting a protected window in MODE, then allow it to close.
+Return the context and events of the close cue."
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((home (selected-window)) (target (split-window-right)) events)
+      (with-temp-buffer
+        (set-window-buffer target (current-buffer))
+        (set-window-dedicated-p target t)
+        ;; Emacs 30 can reuse a window with an earlier return destination.
+        (set-window-parameter target 'quit-restore nil)
+        (select-window target)
+        (let ((major-mode mode) (quit-window-kill-buffer nil))
+          (cl-letf (((symbol-function 'emacsvox-icon)
+                     (lambda (icon)
+                       (when (eq icon 'close-object)
+                         (push (list (plist-get emacsvox-aural-submission-context :module)
+                                     emacsvox-aural-submission-facts) events))))
+                    ((symbol-function 'emacsvox-speak-mode-line) #'ignore))
+            (set-window-parameter target 'delete-window 'ignore)
+            (call-interactively #'quit-window)
+            (should (eq target (selected-window)))
+            (should (eq (current-buffer) (window-buffer target)))
+            (should-not events)
+            (set-window-parameter target 'delete-window nil)
+            (call-interactively #'quit-window)
+            (should-not (window-live-p target))
+            (should (eq home (selected-window)))
+            (should (= 1 (length events)))
+            (car events)))))))
+
 (defun emacsvox-test--isolated-copy-output (command &optional prefix)
   "Capture COMMAND with PREFIX using Emacs's ordinary copy behaviour.
 SES sorts the ends of a backward region even outside spreadsheets.

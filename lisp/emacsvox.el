@@ -449,10 +449,14 @@ the capability-ready route announces the bounded fallback checkpoint."
 
 (defun emacsvox--speak-ready-message (&optional process)
   "Speak the stable readiness checkpoint for Omnivox PROCESS."
-  (setq emacsvox--ready-announcement-timer nil)
   (let ((process (or process tts-speaker-process)))
+    ;; A delayed callback can outlive the worker that scheduled it.
+    (when (eq process tts-speaker-process)
+      (setq emacsvox--ready-announcement-timer nil))
     (when (and emacsvox-speak-ready-message
                (eq process tts-speaker-process)
+               (processp process)
+               (tts--speech-process-usable-p process)
                (not (eq process emacsvox--ready-announced-process)))
       (setq emacsvox--ready-announced-process process)
       (tts-speak emacsvox-ready-message))))

@@ -36,6 +36,8 @@
 (require 'emacsvox-preamble)
 
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-table-reader)
+(require 'rect)
 (require 'table)
 
 ;;;  Update command remap list.
@@ -145,72 +147,71 @@ can remove several characters one at a time, moving backwards."
  #'emacsvox--advice-*table--cell-delete-backward-char-around
  '((name . emacsvox)))
 
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
+(declare-function emacsvox-speak--inserted-character "emacsvox-speak-characters")
+
+(defun emacsvox-etable--echo-insertion (&optional kind)
+  "Echo the latest edit of KIND, either quoted, newline or ordinary typing.
+Read the cell cache directly.  A forced redraw replaces the source
+rectangle and can return point to the beginning of the cell."
+  (when (and (eq (current-buffer) table-cell-buffer)
+             (get-buffer table-cache-buffer-name))
+    (let ((words emacsvox-word-echo) (letters emacsvox-character-echo)
+          (voices (emacsvox-aural-voice-lock-enabled-p)))
+      (with-current-buffer table-cache-buffer-name
+        (let ((emacsvox-word-echo words) (emacsvox-character-echo letters)
+              (voice-lock-mode voices))
+          (save-excursion
+            (when (and (table--goto-coordinate table-cell-cache-point-coordinate t t)
+                       (> (point) (point-min)))
+              (pcase kind
+                ('quoted (emacsvox-speak--inserted-character (preceding-char)))
+                ('newline (emacsvox-read-previous-line))
+                (_ (emacsvox-post-self-insert-hook))))))))))
+
 (defun emacsvox--advice-*table--cell-self-insert-command-after (&rest _)
-  "Provide spoken output."
+  "Apply the document's typing echo preferences inside the current cell."
   (when (ems-interactive-p '*table--cell-self-insert-command)
-    (cond
-     ((and (= 32 last-input-event) emacsvox-word-echo)
-      (save-excursion
-        (let ((orig (point)))
-          (table--finish-delayed-tasks) (backward-word 1)
-          (emacsvox-speak-region orig (point)))))
-     (emacsvox-character-echo (tts-stop)
-                              (emacsvox-speak-this-char
-                               last-input-event)))))
+    (emacsvox-etable--echo-insertion)))
 
 (advice-add
  '*table--cell-self-insert-command :after
  #'emacsvox--advice-*table--cell-self-insert-command-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-*table--cell-quoted-insert-after (&rest _)
-  "Speak the character that was inserted."
-  (when (ems-interactive-p '*table--cell-quoted-insert)
-    (table--finish-delayed-tasks)
-    (emacsvox-speak-this-char (preceding-char))))
+(defun emacsvox--advice-*table--cell-quoted-insert-after (count &rest _)
+  "Read the quoted character once after a positive COUNT."
+  (when (and (ems-interactive-p '*table--cell-quoted-insert) (> count 0))
+    (emacsvox-etable--echo-insertion 'quoted)))
 
 (advice-add
  '*table--cell-quoted-insert :after
  #'emacsvox--advice-*table--cell-quoted-insert-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-*table--cell-newline-before (&rest _)
-  "Speak the previous line if line echo is on.\nSee command \\[emacsvox-toggle-line-echo].  Otherwise cue the user to\nthe newly created blank line."
-  
-  (when (ems-interactive-p '*table--cell-newline)
-    (table--finish-delayed-tasks)
-    (cond (emacsvox-line-echo (emacsvox-speak-line))
-          (t (if tts-stop-immediately (tts-stop))
-             (emacsvox-speak-edit-operation 'line-created)))))
+(defun emacsvox-etable--newline (original &rest args)
+  "Read the completed cell line or cue its creation after ORIGINAL succeeds."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(*table--cell-newline *table--cell-newline-and-indent))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (prog1 (apply original args)
+        (if emacsvox-line-echo
+            (emacsvox-etable--echo-insertion 'newline)
+          (when tts-stop-immediately (tts-stop))
+          (emacsvox-speak-edit-operation 'line-created))))))
 
-(advice-add
- '*table--cell-newline :before
- #'emacsvox--advice-*table--cell-newline-before
- '((name . emacsvox)))
-
-(defun emacsvox--advice-*table--cell-newline-and-indent-around
-    (orig-fun &rest args)
-  "Speak the previous line if line echo is on.\nSee command \\[emacsvox-toggle-line-echo].\nOtherwise cue user to the line just created."
-  (when (ems-interactive-p '*table--cell-newline-and-indent)
-    (cond
-     (emacsvox-line-echo (emacsvox-speak-line))
-     (t
-      (tts-speak
-       (propertize (format "indent %s" (current-column))
-                   'personality 'voice-annotate)))))
-  (apply orig-fun args))
-
-(advice-add
- '*table--cell-newline-and-indent :around
- #'emacsvox--advice-*table--cell-newline-and-indent-around
- '((name . emacsvox)))
+(advice-add '*table--cell-newline :around #'emacsvox-etable--newline
+            '((name . emacsvox)))
+(advice-add '*table--cell-newline-and-indent :around #'emacsvox-etable--newline
+            '((name . emacsvox)))
 
 (defun emacsvox--advice-*table--cell-open-line-after (count &rest _)
-  "speak."
-  (when (ems-interactive-p '*table--cell-open-line)
-    (emacsvox-icon 'open-object)
-    (message "Opened %s blank line%s" (if (= count 1) "a" count)
-             (if (= count 1) "" "s"))))
+  "Use the usual open-line feedback for COUNT new lines in a cell."
+  (when (and (ems-interactive-p '*table--cell-open-line) (> count 0))
+    (emacsvox--speak-region-result
+     (if (= count 1) "Inserted a line break" (format "Inserted %d line breaks" count))
+     'edit 'line-created 'open-object)))
 
 (advice-add
  '*table--cell-open-line :after
@@ -219,32 +220,47 @@ can remove several characters one at a time, moving backwards."
 
 ;;;  speak cell contents:
 
+(defun emacsvox-etable--read-cell (moving)
+  "Read the current cell and include the selection cue when MOVING."
+  (table--finish-delayed-tasks)
+  (let ((cell (table--probe-cell 'no-error)))
+    (unless cell (user-error "Can't identify cell."))
+    (let* ((source
+            (mapconcat
+             (lambda (span)
+               (string-trim
+                (emacsvox-aural-source-substring (car span) (cdr span))))
+             (extract-rectangle-bounds (car cell) (cdr cell)) " "))
+           (text (if (string-blank-p source)
+                     (emacsvox-table-reader--empty-cell-text "blank")
+                   (emacsvox-aural--describe-folds
+                    (emacsvox-aural--describe-passwords (string-trim source) t)))))
+      (emacsvox-table-reader--submit-source
+       (if (eq (get-text-property 0 'emacsvox-aural--folded text) 'cue-only)
+           (propertize " " 'emacsvox-aural--folded t)
+         text)
+       'etable '(:role field :events (focus-entered))
+       (if moving 'navigation 'inspection) (when moving 'select-object) 'main))))
+
 (defun emacsvox-etable-speak-cell ()
   "Speak current cell."
   (interactive)
-  (let ((cell (table--probe-cell 'no-error)))
-    (cond
-     (cell
-      (emacsvox-speak-rectangle
-       (car cell)
-       (cdr cell)))
-     (t (error "Can't identify cell.")))))
+  (emacsvox-etable--read-cell nil))
 
-(cl-loop for target in
-         '(table-forward-cell table-backward-cell)
-         for function =
-         (intern (format "emacsvox--advice-%s-after" target))
+(cl-loop for target in '(table-forward-cell table-backward-cell)
+         for function = (intern (format "emacsvox--advice-%s-around" target))
          do
          (eval
           `(progn
-             (defun ,function (&rest _)
-               "Speak the cell selected by an interactive table command."
-               (when (ems-interactive-p ',target)
-                 (table--finish-delayed-tasks)
-                 (emacsvox-icon 'select-object)
-                 (emacsvox-etable-speak-cell)))
-             (advice-add
-              ',target :after #',function '((name . emacsvox))))))
+             (defun ,function (original &rest args)
+               "Read the destination after an interactive move to another cell."
+               (if (not (ems-interactive-p ',target))
+                   (apply original args)
+                 (let ((start (point)))
+                   (prog1 (apply original args)
+                     (unless (= start (point))
+                       (emacsvox-etable--read-cell t))))))
+             (advice-add ',target :around #',function '((name . emacsvox))))))
 
 (provide  'emacsvox-etable)
 

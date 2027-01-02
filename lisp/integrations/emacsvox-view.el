@@ -39,16 +39,32 @@
 ;; restore emacsvox keybindings:
 (cl-declaim (special emacsvox-prefix))
 
-(add-hook
- 'view-mode-hook
- #'(lambda ()
-     (local-unset-key emacsvox-prefix)
-     (emacsvox-speak-load-directory-settings)
-     (outline-minor-mode 1))
- 'at-end)
+(defvar-local emacsvox-view--enabled-outline nil
+  "Non-nil while View owns the current Outline activation.")
+
+(defun emacsvox-view--release-outline ()
+  "Keep an independent change to Outline mode when leaving View."
+  (setq emacsvox-view--enabled-outline nil)
+  (remove-hook 'outline-minor-mode-hook #'emacsvox-view--release-outline t))
+
+(defun emacsvox-view--setup ()
+  "Load reading settings on entry and restore Outline on exit."
+  (cond
+   (view-mode
+    (emacsvox-speak-load-directory-settings)
+    (unless (bound-and-true-p outline-minor-mode)
+      (outline-minor-mode 1)
+      (setq emacsvox-view--enabled-outline t)
+      (add-hook 'outline-minor-mode-hook #'emacsvox-view--release-outline nil t)))
+   (emacsvox-view--enabled-outline
+    (emacsvox-view--release-outline)
+    (outline-minor-mode -1))))
+
+(add-hook 'view-mode-hook #'emacsvox-view--setup 'at-end)
 
 ;;;  additional interactive commands
 
+;;;###autoload
 (defun emacsvox-view-line-to-top ()
   "Move the current line to the top of the window and speak it."
   (interactive)
@@ -58,132 +74,140 @@
 
 ;;;  Advise additional interactive commands:
 
-(defun emacsvox--advice-view-mode-after (&rest _)
-  "Announce an interactive change to View mode."
-  (when (ems-interactive-p 'view-mode)
-    (emacsvox-icon 'open-object)
-    (if view-mode
-        (message "Entered view mode Press %s to exit"
-                 (key-description
-                  (where-is-internal 'View-exit view-mode-map
-                                     'firstonly)))
-      (message "Exited view mode"))))
+(defvar emacsvox--message-presenter)
+(defvar ems--message-filter)
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
+(declare-function emacsvox--help-page-state "emacsvox-advice-help")
+(declare-function emacsvox--help-page-window "emacsvox-advice-help")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(advice-add
- 'view-mode :after #'emacsvox--advice-view-mode-after
- '((name . emacsvox)))
+(defun emacsvox-view--toggle (original &rest args)
+  "Speak one result for an interactive View toggle by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'view-mode))
+      (apply original args)
+    (let ((before view-mode) (outer emacsvox--message-presenter))
+      (prog1
+          (let ((emacsvox--message-presenter
+                 (lambda (arguments text)
+                   (or (and outer (funcall outer arguments text))
+                       (member text '("View mode enabled in current buffer"
+                                      "View mode disabled in current buffer"))))))
+            (apply original args))
+        (unless (eq before view-mode)
+          (emacsvox-speak--echo-result
+           'view
+           (if view-mode
+               (substitute-command-keys "Entered view mode. Press \\[View-exit] to exit")
+             "Exited view mode")
+           nil 'state-change (if view-mode 'open-object 'close-object)))))))
 
-(cl-loop
- for target in
- '(View-exit-and-edit View-kill-and-leave View-quit-all View-quit)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue an interactive View exit and speak the resulting mode line."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'close-object)
-         (emacsvox-speak-mode-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(advice-add 'view-mode :around #'emacsvox-view--toggle '((name . emacsvox)))
 
-(cl-loop
- for target in
- '(view-buffer view-buffer-other-frame view-buffer-other-window
-   view-emacs-FAQ view-emacs-debugging view-emacs-problems
-   view-emacs-todo view-external-packages view-file-other-frame
-   view-file-other-window view-hello-file view-lossage)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue an interactive View entry and speak the resulting mode line."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)
-         (emacsvox-speak-mode-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-view--visit (target icon original &rest args)
+  "Cue TARGET with ICON only when ORIGINAL changes the view.
+Keep ARGS and the original result, including a refusal to quit."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((window (selected-window)) (buffer (window-buffer)) (mode view-mode))
+      (prog1 (apply original args)
+        (unless (and (eq window (selected-window)) (eq buffer (window-buffer))
+                     (eq mode view-mode))
+          (emacsvox-speak--destination icon))))))
 
-(cl-loop
- for target in
- '(View-search-regexp-forward View-search-regexp-backward
-   View-search-last-regexp-backward View-search-last-regexp-forward)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak and cue an interactive View search result."
-       (when (ems-interactive-p ',target)
-         (let ((emacsvox-show-point t))
-           (emacsvox-speak-line))
-         (emacsvox-icon 'search-hit)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(dolist (group
+         '((close-object View-exit View-leave View-exit-and-edit View-kill-and-leave
+                         View-quit-all View-quit)
+           (open-object view-buffer view-buffer-other-frame view-buffer-other-window
+                        view-emacs-FAQ view-emacs-debugging view-emacs-problems
+                        view-emacs-todo view-external-packages view-file view-file-other-frame
+                        view-file-other-window view-hello-file)))
+  (dolist (target (cdr group))
+    (advice-add target :around (apply-partially #'emacsvox-view--visit target (car group))
+                '((name . emacsvox)))))
 
-(cl-loop
- for target in
- '(View-scroll-half-page-backward View-scroll-half-page-forward
-   View-scroll-line-backward View-scroll-line-forward
-   View-scroll-page-backward View-scroll-page-forward
-   View-scroll-page-backward-set-page-size
-   View-scroll-page-forward-set-page-size)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue an interactive View scroll and speak the resulting window."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'scroll)
-         (emacsvox-speak-windowful)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-view--lossage (original &rest args)
+  "Identify the Help window displayed by ORIGINAL with ARGS.
+Leave keyboard focus in the original window when Help does."
+  (if (not (ems-interactive-p 'view-lossage))
+      (apply original args)
+    (let* ((name (help-buffer)) (before (emacsvox--help-page-state name)))
+      (prog1 (apply original args)
+        (when-let* ((window (emacsvox--help-page-window name before)))
+          (with-selected-window window (emacsvox-speak--destination 'open-object)))))))
 
-(defun emacsvox--advice-View-back-to-mark-after (&rest _)
-  "Speak after interactively returning to a View mark."
-  (when (ems-interactive-p 'View-back-to-mark)
-    (emacsvox-icon 'large-movement)
-    (let ((emacsvox-show-point t)) (emacsvox-speak-line))))
+(advice-add 'view-lossage :around #'emacsvox-view--lossage '((name . emacsvox)))
 
-(advice-add
- 'View-back-to-mark :after #'emacsvox--advice-View-back-to-mark-after
- '((name . emacsvox)))
+(defun emacsvox-view--line (target original &rest args)
+  "Read the line reached by TARGET with the actual line number for a jump.
+A search miss can return normally.  Check the mark as well as point
+because a search from the start can match the current line.  Keep
+ORIGINAL's return value and ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((position (point)) (ring mark-ring) (mark (mark t))
+          (number (eq target 'View-goto-line))
+          (search (not (memq target '(View-goto-line View-back-to-mark)))))
+      (prog1 (apply original args)
+        (when (or (/= position (point))
+                  (and search (or (not (eq ring mark-ring)) (not (equal mark (mark t))))))
+          (let ((emacsvox-show-point (or (not number) emacsvox-show-point))
+                (icon (if search 'search-hit 'large-movement))
+                (lead (when number
+                        (propertize (format "line %d" (line-number-at-pos))
+                                    'personality 'voice-annotate))))
+            (emacsvox-aural-call-with-submission
+             #'emacsvox-speak--present-physical-line
+             :arguments (list nil (list (emacsvox-aural-compatibility-icon icon)) nil nil lead)
+             :module 'view :occasion 'navigation :facts '(:events (focus-entered)))))))))
 
-(defun emacsvox--advice-View-goto-line-after (&optional line)
-  "Speak LINE after an interactive `View-goto-line'."
-  (when (ems-interactive-p 'View-goto-line)
-    (let ((line-number (format "line %s" line)))
-      (put-text-property 0 (length line-number) 'personality
-                         'voice-annotate line-number)
-      (emacsvox-icon 'large-movement)
-      (tts-speak (concat line-number (ems--this-line))))))
+(dolist (target '(View-search-regexp-forward View-search-regexp-backward
+                  View-search-last-regexp-backward View-search-last-regexp-forward
+                  View-back-to-mark View-goto-line))
+  (advice-add target :around (apply-partially #'emacsvox-view--line target)
+              '((name . emacsvox))))
 
-(advice-add
- 'View-goto-line :after #'emacsvox--advice-View-goto-line-after
- '((name . emacsvox)))
+(defun emacsvox-view--scroll (target original &rest args)
+  "Read the page actually shown by TARGET, preserving the window layout.
+ORIGINAL may exit View at the end of the buffer.  Keep ARGS and the
+return value and never read the restored buffer as another page."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((buffer (current-buffer)) (window (selected-window)) (mode view-mode)
+           (start (window-start)) (offset (window-vscroll nil t))
+           (position (point)) (revision (buffer-chars-modified-tick))
+           (outer emacsvox--message-presenter) notice
+           (emacsvox--message-presenter
+            (lambda (arguments text)
+              (or (and outer (funcall outer arguments text))
+                  (when (and (member (car arguments)
+                                     '("End of buffer" "End of buffer.  Type %s to quit viewing."))
+                             (/= start (window-start))
+                             emacsvox-speak-messages (not inhibit-message)
+                             (stringp text)
+                             (not (and (bound-and-true-p ems--message-filter)
+                                       (string-match-p ems--message-filter text))))
+                    (setq notice text))))))
+      (prog1 (apply original args)
+        (cond
+         ((or (not (eq window (selected-window))) (not (eq buffer (window-buffer)))
+              (and mode (not view-mode)))
+          (emacsvox-speak--destination 'close-object))
+         ((or (/= start (window-start)) (/= offset (window-vscroll nil t))
+              (/= revision (buffer-chars-modified-tick))
+              (and (memq target '(View-goto-percent View-scroll-to-buffer-end))
+                   (/= position (point))))
+          (emacsvox-aural--submit-passage
+           (concat (emacsvox-get-window-contents) (and notice (concat "\n" notice)))
+           (if (eq target 'View-scroll-to-buffer-end) 'large-movement 'scroll))))))))
 
-(defun emacsvox--advice-View-scroll-to-buffer-end-after (&rest _)
-  "Speak after interactively scrolling to the end of a View buffer."
-  (when (ems-interactive-p 'View-scroll-to-buffer-end)
-    (emacsvox-speak-line) (emacsvox-icon 'large-movement)))
-
-(advice-add
- 'View-scroll-to-buffer-end :after
- #'emacsvox--advice-View-scroll-to-buffer-end-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-View-goto-percent-after (&rest _)
-  "Speak after interactively moving to a percentage of a View buffer."
-  (when (ems-interactive-p 'View-goto-percent)
-    (emacsvox-icon 'scroll)
-    (tts-speak (emacsvox-get-window-contents))))
-
-(advice-add
- 'View-goto-percent :after #'emacsvox--advice-View-goto-percent-after
- '((name . emacsvox)))
+(dolist (target '(View-scroll-half-page-backward View-scroll-half-page-forward
+                  View-scroll-line-backward View-scroll-line-forward
+                  View-scroll-page-backward View-scroll-page-forward
+                  View-scroll-page-backward-set-page-size View-scroll-page-forward-set-page-size
+                  View-revert-buffer-scroll-page-forward View-scroll-to-buffer-end View-goto-percent))
+  (advice-add target :around (apply-partially #'emacsvox-view--scroll target)
+              '((name . emacsvox))))
 
 ;;;  bind convenience keys
 
@@ -193,17 +217,16 @@
   (cl-loop
    for  b in
    '(
-     ("," 'emacsvox-speak-current-window)
-     ("C-j" 'emacsvox-hide-speak-block-sans-prefix)
-     ("M-d" 'emacsvox-pronounce-dispatch)
-     ("M-n" 'outline-next-visible-heading)
-     ("M-p" 'outline-previous-visible-heading)
-     ("SPC" 'scroll-up)
-     ("[" 'backward-page)
-     ("]" 'forward-page)
+     ("," emacsvox-speak-current-window)
+     ("C-j" emacsvox-hide-speak-block-sans-prefix)
+     ("M-d" emacsvox-pronounce-dispatch)
+     ("M-n" outline-next-visible-heading)
+     ("M-p" outline-previous-visible-heading)
+     ("[" backward-page)
+     ("]" forward-page)
      ("b" backward-word)
-     ("c" 'emacsvox-speak-char)
-     ("d" 'scroll-down)
+     ("c" emacsvox-speak-char)
+     ("d" scroll-down)
      ("f" forward-word)
      ("h" left-char)
      ("j" next-line)
@@ -213,6 +236,10 @@
      )
    do
    (emacsvox-keymap-update view-mode-map b))
+  ;; Preserve the shared major mode map.  View's native Space command
+  ;; also handles the last page and the optional automatic exit.
+  (unless (lookup-key view-mode-map emacsvox-prefix)
+    (define-key view-mode-map emacsvox-prefix 'emacsvox-keymap))
   (cl-loop
    for i from 0 to 9
    do

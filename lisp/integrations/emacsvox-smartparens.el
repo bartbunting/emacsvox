@@ -125,18 +125,28 @@
 (push '(sp-delete-char :around emacsvox--advice-sp-delete-char-around)
       emacsvox-smartparens--advice)
 
+(defvar emacsvox-speak--passage-icon)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-smartparens--read-destination ()
+  "Read the destination with the movement cue and point highlighted."
+  (let ((emacsvox-show-point t)
+        (emacsvox-aural-submission-module 'smartparens)
+        (emacsvox-aural-submission-occasion 'navigation))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon 'large-movement)))))
+
 (defun emacsvox-smartparens--movement-around (target orig-fun &rest args)
-  "Call ORIG-FUN once and speak movement by Smartparens TARGET."
-  (let ((start (point))
-        (end (line-end-position))
-        (result (apply orig-fun args)))
-    (when (ems-interactive-p target)
-      (let ((emacsvox-show-point t))
-        (emacsvox-icon 'large-movement)
-        (if (>= end (point))
-            (emacsvox-speak-region start (point))
-          (emacsvox-speak-line))))
-    result))
+  "Call ORIG-FUN with ARGS and read the movement made by TARGET."
+  (if (not (ems-interactive-p target))
+      (apply orig-fun args)
+    (let ((start (point)) (line (pos-bol)))
+      (prog1 (apply orig-fun args)
+        (unless (= start (point))
+          (if (= line (pos-bol))
+              (let ((emacsvox-speak--passage-icon 'large-movement))
+                (emacsvox-speak-region start (point)))
+            (emacsvox-smartparens--read-destination)))))))
 
 (dolist (target '(sp-forward-sexp sp-backward-sexp))
   (let ((advice-function
@@ -148,19 +158,6 @@
                ',target orig-fun args)))
     (push (list target :around advice-function)
           emacsvox-smartparens--advice)))
-
-(defun emacsvox-smartparens--register-after-group (targets feedback)
-  "Define and register after advice for TARGETS using FEEDBACK."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (&rest _)
-          ,(format "Provide speech feedback after `%s'." target)
-          (when (ems-interactive-p ',target)
-            (,feedback))))
-      (push (list target :after advice-function)
-            emacsvox-smartparens--advice))))
 
 (declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
 
@@ -297,18 +294,54 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
     (push (list target :around advice-function)
           emacsvox-smartparens--advice)))
 
-(defun emacsvox-smartparens--edit-feedback ()
-  "Speak after a structural Smartparens edit."
-  (let ((emacsvox-show-point t))
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
+(defun emacsvox-smartparens--insert-clone (copy buffer source &optional from to)
+  "Run COPY on SOURCE from FROM to TO, preserving speech marks in BUFFER.
+Smartparens can insert before or after the source.  Restore the marks
+before it inserts a newline and reindents the expression."
+  (if (not (and (eq source buffer) (eq buffer (current-buffer)) from to))
+      (funcall copy source from to)
+    (let ((start (point))
+          (text (buffer-substring from to))
+          (mask (emacsvox-aural--source-masks from to)))
+      (prog1 (funcall copy source from to)
+        (emacsvox--protect-insertion text mask start (point))
+        (emacsvox--restore-inserted-voices start (point) text)))))
 
-(emacsvox-smartparens--register-after-group
- '(
-   sp-absorb-sexp sp-emit-sexp
+(defun emacsvox--advice-sp-clone-sexp-around (original &rest arguments)
+  "Keep marks on the clone and read the result of ORIGINAL with ARGUMENTS."
+  (let ((tick (and (ems-interactive-p 'sp-clone-sexp) (buffer-chars-modified-tick)))
+        (copy (symbol-function 'insert-buffer-substring-no-properties)))
+    (prog1
+        (cl-letf (((symbol-function 'insert-buffer-substring-no-properties)
+                   (apply-partially #'emacsvox-smartparens--insert-clone copy (current-buffer))))
+          (apply original arguments))
+      (when (and tick (/= tick (buffer-chars-modified-tick)))
+        (emacsvox-smartparens--read-destination)))))
+
+(push '(sp-clone-sexp :around emacsvox--advice-sp-clone-sexp-around)
+      emacsvox-smartparens--advice)
+
+(defvar emacsvox--quiet-progress-text)
+
+(defun emacsvox-smartparens--edit-around (target original &rest arguments)
+  "Read the result of TARGET when ORIGINAL changes text, point or selection.
+Pass ARGUMENTS unchanged.  An explicit highlight preserves point by design."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((start (point)) (tick (buffer-chars-modified-tick))
+          (selection (and mark-active (mark t)))
+          (emacsvox--quiet-progress-text "Indenting region..."))
+      (prog1 (apply original arguments)
+        (when (or (/= start (point)) (/= tick (buffer-chars-modified-tick))
+                  (not (equal selection (and mark-active (mark t))))
+                  (eq target 'sp-highlight-current-sexp))
+          (emacsvox-smartparens--read-destination))))))
+
+(defconst emacsvox-smartparens--structural-commands
+  '(sp-absorb-sexp sp-emit-sexp
    sp-add-to-next-sexp sp-add-to-previous-sexp
-   sp-backward-barf-sexp sp-forward-barf-sexp sp-down-sexp sp-clone-sexp
-   sp-backward-up-sexp sp-select-next-thing sp-backward-symbol
+   sp-backward-barf-sexp sp-forward-barf-sexp sp-down-sexp
+   sp-backward-up-sexp sp-backward-symbol
    sp-beginning-of-previous-sexp sp-beginning-of-next-sexp
    sp-beginning-of-sexp sp-backward-slurp-sexp
    sp-convolute-sexp sp-comment
@@ -328,7 +361,11 @@ Pass ARGUMENTS and the original bounds to Smartparens unchanged."
    sp-transpose-sexp
    sp-unwrap-sexp sp-backward-down-sexp
    sp-up-sexp)
- #'emacsvox-smartparens--edit-feedback)
+  "Smartparens commands that report the resulting line.")
+
+(dolist (target emacsvox-smartparens--structural-commands)
+  (push (list target :around (apply-partially #'emacsvox-smartparens--edit-around target))
+        emacsvox-smartparens--advice))
 
 (defun emacsvox-smartparens--install-advice ()
   "Install advice for Smartparens features loaded so far."

@@ -47,20 +47,28 @@
   yaml-narrow-to-block-literal
   )
 
-(defun emacsvox--advice-yaml-indent-line-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'yaml-indent-line)
-    (emacsvox-speak-line)))
+(declare-function emacsvox--restriction-around "emacsvox-advice")
+
+(defun emacsvox--advice-yaml-narrow-around (original &rest args)
+  "Report the accessible lines after ORIGINAL narrows a block with ARGS."
+  (emacsvox--restriction-around 'yaml-narrow-to-block-literal original args))
+
+(defun emacsvox--advice-yaml-indent-line-around (original &rest args)
+  "Read a line changed or entered by ORIGINAL with ARGS."
+  (let ((indent (current-indentation)) (start (point)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p 'yaml-indent-line)
+                 (or (/= indent (current-indentation)) (/= start (point))))
+        (emacsvox-speak-line)))))
 
 (defun emacsvox--advice-yaml-mode-after (&rest _)
   "speak."
   (unless emacsvox-audio-indentation
     (emacsvox-toggle-audio-indentation)))
 
-(defun emacsvox--advice-yaml-fill-paragraph-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'yaml-fill-paragraph)
-    (emacsvox-icon 'fill-object)))
+(defun emacsvox--advice-yaml-fill-paragraph-around (original &rest arguments)
+  "Cue a paragraph changed by ORIGINAL with ARGUMENTS."
+  (emacsvox--format-around 'yaml-fill-paragraph original arguments 'fill-object))
 
 (defun emacsvox--advice-yaml-electric-backspace-around (orig-fun &rest args)
   "Report the edit made by ORIG-FUN with ARGS in YAML."
@@ -86,27 +94,29 @@
                                  '(:code-edit-kind dedent-line :edit-operation deletion)
                                '(:code-edit-kind indent-line))))))))))))
 
-(defun emacsvox--advice-yaml-electric-bar-and-angle-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'yaml-electric-bar-and-angle)
-    (emacsvox-speak-line)))
-
-(defun emacsvox--advice-yaml-electric-dash-and-dot-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'yaml-electric-dash-and-dot)
-    (emacsvox-speak-line)))
+(defun emacsvox--advice-yaml-electric-bar-and-angle-around (original &rest args)
+  "Let typing echo handle the key.  Cue a block line opened by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'yaml-electric-bar-and-angle))
+      (apply original args)
+    (let ((line (pos-bol))
+          ;; An automatic block newline is not a second typed key.
+          (emacsvox--newline-echo-count 0))
+      (prog1 (apply original args)
+        (unless (= line (pos-bol))
+          (let ((emacsvox-aural-submission-delivery-policy 'ordered)
+                (emacsvox-aural-submission-interruption-policy 'none))
+            (emacsvox-speak-line)))))))
 
 (defconst emacsvox-yaml--advice
-  '((yaml-indent-line :after emacsvox--advice-yaml-indent-line-after)
+  '((yaml-indent-line :around emacsvox--advice-yaml-indent-line-around)
+    (yaml-narrow-to-block-literal :around emacsvox--advice-yaml-narrow-around)
     (yaml-mode :after emacsvox--advice-yaml-mode-after)
-    (yaml-fill-paragraph :after
-     emacsvox--advice-yaml-fill-paragraph-after)
+    (yaml-fill-paragraph :around
+     emacsvox--advice-yaml-fill-paragraph-around)
     (yaml-electric-backspace :around
      emacsvox--advice-yaml-electric-backspace-around)
-    (yaml-electric-bar-and-angle :after
-     emacsvox--advice-yaml-electric-bar-and-angle-after)
-    (yaml-electric-dash-and-dot :after
-     emacsvox--advice-yaml-electric-dash-and-dot-after))
+    (yaml-electric-bar-and-angle :around
+     emacsvox--advice-yaml-electric-bar-and-angle-around))
   "Current YAML Mode targets and their native advice functions.")
 
 (defun emacsvox-yaml--install-advice ()

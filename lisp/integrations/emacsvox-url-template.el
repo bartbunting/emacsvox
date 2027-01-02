@@ -40,10 +40,8 @@
 ;;; Forward variable declarations:
 
 (defvar emacsvox-atom-xsl)
-(defvar emacsvox-curl)
 (defvar emacsvox-we-paragraphs-xpath-filter)
 (defvar emacsvox-we-xpath-filter)
-(defvar g-curl-options)
 
 ;;  required modules
 (eval-when-compile (require 'cl-lib))
@@ -81,22 +79,18 @@
 
 (defun emacsvox-url-template-url (ut)
   "Instantiate URL identified by URL template."
-  (let ((url
-         (apply 'format
-                (emacsvox-url-template-template ut)
-                (mapcar
-                 #'(lambda (g)
-                     (let ((input nil))
-                       (setq input
-                             (cond
-                              ((stringp g)
-                               (if (emacsvox-url-template-dont-url-encode ut)
-                                   (read-from-minibuffer g)
-                                 (url-encode-url (read-from-minibuffer g))))
-                              (t (funcall g))))
-                       input))
-                 (emacsvox-url-template-generators ut)))))
-    url))
+  (apply
+   #'format (emacsvox-url-template-template ut)
+   (mapcar
+    (lambda (generator)
+      ;; A function can return a full URL or several prepared parameters.
+      (if (not (stringp generator)) (funcall generator)
+        (let* ((minibuffer-allow-text-properties t)
+               (value (read-from-minibuffer generator)))
+          (if (emacsvox-url-template-dont-url-encode ut)
+              (g--query-text value)
+            (g--encode-parts value #'url-hexify-string)))))
+    (emacsvox-url-template-generators ut))))
 
 ;;;  persistent store
 
@@ -159,29 +153,25 @@ dont-url-encode if true then url arguments are not url-encoded "
     (error (message "Error loading resources from %s "
                     file))))
 
+(declare-function emacsvox--save-generated-settings "emacsvox-speak" (file generate))
+
 (defun emacsvox-url-template-save (file)
-  "Save url templates."
+  "Save URL templates to FILE, preserving open drafts and newer files."
   (interactive
    (list
     (read-file-name "Save URL templates to: " emacsvox-user-directory)))
-  
-  (let ((print-level nil)
-        (print-length nil)
-        (buffer (find-file-noselect
-                 (expand-file-name file emacsvox-user-directory))))
-    (with-current-buffer buffer
-      (setq buffer-undo-list  t)
-      (erase-buffer)
-      (cl-loop
-       for key being the hash-keys of emacsvox-url-template-table do
-       (insert
-        (format
-         "\n(setf
- (gethash %s emacsvox-url-template-table)\n %s)"
-         (prin1-to-string key)
-         (prin1-to-string (emacsvox-url-template-get key)))))
-      (basic-save-buffer)
-      (kill-buffer buffer))))
+  (require 'emacsvox-speak)
+  (let ((templates emacsvox-url-template-table))
+    (eq t
+        (emacsvox--save-generated-settings
+         (expand-file-name file emacsvox-user-directory)
+         (lambda ()
+           (insert ";;; Auto-generated. -*- lexical-binding: t; -*-\n")
+           (maphash
+            (lambda (key template)
+              (insert (format "\n(setf\n (gethash %S emacsvox-url-template-table)\n %S)\n"
+                              key template)))
+            templates))))))
 
 ;; template resources
 
@@ -438,13 +428,15 @@ Press `y' on Episode links to play them with MPV."
  "Search Google news.")
 
 (defun emacsvox-url-template-google-atom-news-display (feed-url)
-  "View Google Atom news feed pulled using Curl."
-  (emacsvox-eww-autospeak)
-  (g-display-result
-   (format
-    "%s %s    '%s' 2>/dev/null"
-    emacsvox-curl g-curl-options feed-url)
-   emacsvox-atom-xsl))
+  "Fetch FEED-URL with curl and display the converted Google Atom feed."
+  (let* ((browser browse-url-browser-function)
+         (g-html-handler
+          (if (not (eq g-html-handler #'browse-url-of-buffer)) g-html-handler
+            (lambda (page)
+              (with-current-buffer page
+                (emacsvox-eww--browse-search-results
+                 browser (g--decode-url-value (subst-char-in-string ?+ ?\s feed-url))))))))
+    (g-display-result (g--curl-command feed-url) emacsvox-atom-xsl)))
 
 (emacsvox-url-template-define
  "Google News Search"
@@ -485,7 +477,7 @@ Press `y' on Episode links to play them with MPV."
  "Yahoo Finance"
  "https://finance.yahoo.com/quote/%s/"
  (list "Ticker:")
- 'emacsvox-eww-h2
+ #'emacsvox-eww-next-h2
  "Yahoo Finance Stock News")
 
 ;;; CNBC Quotes
@@ -497,6 +489,7 @@ Press `y' on Episode links to play them with MPV."
     (mapc
      #'(lambda (s) (flush-lines s (point-min) (point-max)))
      '("WATCHLIST" "^52 High" "^Last " "RT Quote " "^quote price arrow "
+       "^Price Quote Arrow Quote "
        "^Volume" "^$"))
     (goto-char (point-min))
     (forward-line 1)
@@ -532,7 +525,6 @@ Press `y' on Episode links to play them with MPV."
  #'(lambda (u)
      (emacsvox-we-extract-by-id "MainContentContainer" u )))
 
-(flush-lines "^Price Quote Arrow Quote " (point-min) (point-max))
 ;;; Seeking Alpha
 
 (emacsvox-url-template-define
@@ -670,30 +662,48 @@ Format is stationid+AM/FM."
      (emacsvox-empv-play-file url )))
 ;;; Url Shortener:
 
+(defun emacsvox-url-template--shorten (request)
+  "Copy a valid shortened link from REQUEST and insert it when writable."
+  (let* ((bounds (bounds-of-thing-at-point 'url))
+         (short (string-trim (g-get-result (g--curl-command request)))))
+    (unless (string-match-p
+             (rx string-start "http" (? "s") "://" (+ (any alnum ".-"))
+                 "/" (+ (not (any space cntrl))) string-end)
+             short)
+      (user-error "The URL shortener did not return a web address"))
+    (when (emacsvox-aural--marked-string-p request)
+      (setq short (propertize
+                   short 'emacsvox-aural--password-source
+                   (if (emacsvox-aural--private-printed-value-p request t t)
+                       'concealed t)
+                   'rear-nonsticky '(emacsvox-aural--password-source))))
+    (if buffer-read-only
+        (tts-speak
+         (emacsvox--copy-with-confirmation short "Saved shortened URL to kill ring"))
+      (atomic-change-group
+        (when bounds (delete-region (car bounds) (cdr bounds)))
+        (insert short)
+        (emacsvox--observe-copy #'kill-new (list short) t))
+      (emacsvox-speak-line))))
+
 (emacsvox-url-template-define
  "TinyURL"
  "http://tinyurl.com/api-create.php?url=%s"
  (list
-  #'(lambda nil
-      (or (thing-at-point 'url)
-          (shr-url-at-point nil)
-          (read-string "URL: "))))
- nil 
+  (lambda ()
+    (g--encode-parts
+     (or (when-let* ((url (thing-at-point 'url))
+                     (bounds (bounds-of-thing-at-point 'url)))
+           (emacsvox--protect-typed-text url (car bounds) (cdr bounds)))
+         (shr-url-at-point nil)
+         (let ((minibuffer-allow-text-properties t)) (read-string "URL: ")))
+     #'url-hexify-string)))
+ nil
  "URL Shortener via tinyurl.
 If on a URL, replace it with the shortened version. If on a link
 in EWW, use it. Otherwise prompt for a URL to shorten and insert
 the result at point."
- #'(lambda (u)
-     (let ((b (bounds-of-thing-at-point 'url))
-           (r (shell-command-to-string (format "curl -s '%s'" u))))
-       (cond
-        ((not buffer-read-only)
-         (when (thing-at-point 'url)
-           (kill-new r)
-           (when b (kill-region (car b) (cdr b))))
-         (insert r)
-         (emacsvox-speak-line))
-        (t (tts-speak "Saved shortened url to kill ring"))))))
+ #'emacsvox-url-template--shorten)
 
 ;;; Hoogle
 (declare-function emacsvox-eww-next-h1 "emacsvox-eww" (&optional speak))
@@ -805,10 +815,19 @@ the result at point."
   (let ((read-process-output-max (* 1024 1024))
         (fetcher (or (emacsvox-url-template-fetcher ut) 'browse-url))
         (url (emacsvox-url-template-url ut))
+        (name (emacsvox-url-template-name ut))
         (action (emacsvox-url-template-post-action ut)))
-    (when action (add-hook 'emacsvox-eww-post-hook action))
-    (kill-new url)
-    (funcall fetcher url)))
+    (let ((previous kill-ring))
+      (prog1 (emacsvox-eww--call-with-page-actions
+              (if (eq fetcher #'browse-url) url t)
+              (append (when name (list (emacsvox-url-template-generate-name-setter name)))
+                      (when action (list action))
+                      emacsvox-eww--reload-actions)
+              fetcher url)
+        ;; A fetcher can copy its own result, such as a shortened link.
+        (when (and (eq previous kill-ring) (not (string-empty-p url))
+                   (not (eq fetcher #'emacsvox-url-template--shorten)))
+          (emacsvox--observe-copy #'kill-new (list url) t))))))
 
 (defun emacsvox-url-template-help-internal (name)
   "Display and speak help."
@@ -828,10 +847,9 @@ the result at point."
 (defun emacsvox-url-template-generate-name-setter (name)
   "Generate a setter that sets emacsvox-eww-url-template
 to specified name for use as a callback."
-  (eval
-   `#'(lambda ()
-        
-        (setq emacsvox-eww-url-template ',name))))
+  (lambda ()
+    (setq emacsvox-eww-url-template name
+          eww-data (plist-put eww-data :emacsvox-url-template name))))
 
 ;;;###autoload
 (defun emacsvox-url-template-fetch (&optional documentation)
@@ -848,11 +866,7 @@ Optional interactive prefix arg displays documentation for specified resource."
            "Resource: " emacsvox-url-template-table nil 'must-match))
     (cond
      (documentation (emacsvox-url-template-help-internal name))
-     (t
-      (add-hook
-       'emacsvox-eww-post-hook
-       (emacsvox-url-template-generate-name-setter name))
-      (emacsvox-url-template-open (emacsvox-url-template-get name))))))
+     (t (emacsvox-url-template-open (emacsvox-url-template-get name))))))
 
 (defun emacsvox-url-template-help ()
   "Display documentation for a URL template.

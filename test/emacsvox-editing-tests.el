@@ -24,6 +24,42 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
+(ert-deftest emacsvox-editing-expression-movements-follow-point ()
+  "Read a passage within one line and the destination after crossing lines."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacs-lisp-mode)
+      (insert "(defun " (propertize "Pears" 'secret t) " ()\n  (message \"Orange\")\n  42)\n"
+              "(defun apple () 123)\n")
+      (let ((emacsvox-speak-messages nil))
+        (dolist (command '(backward-sexp beginning-of-defun))
+          (goto-char (point-min))
+          (should-not (nth 1 (emacsvox-test--command-output command)))
+          (forward-line 3)
+          (let ((out (emacsvox-test--command-output command)))
+            (should (bobp))
+            (should (= 1 (length (nth 1 out))))
+            (should (string-search "large-movement" (car out)))
+            (should-not (string-search "Orange" (car out)))
+            (emacsvox-test--check-live-only out "Pears")))
+        (dolist (command '(forward-sexp end-of-defun))
+          (goto-char (point-max))
+          (should-not (nth 1 (emacsvox-test--command-output command)))
+          (goto-char (point-min))
+          (let* ((out (emacsvox-test--command-output command))
+                 (wire (car out)))
+            (should (= 1 (length (nth 1 out))))
+            (should (< (string-search "s\n" wire) (string-search "large-movement" wire)))
+            (should-not (string-search "Orange" wire))
+            (should (string-search (if (eq command 'forward-sexp) "42" "apple") wire))))
+        (goto-char (point-min))
+        (should-not (nth 1 (emacsvox-test--command-output #'forward-sexp 0)))
+        (search-forward "defun")
+        (let ((out (emacsvox-test--command-output #'forward-sexp)))
+          (emacsvox-test--check-live-only out "Pears")
+          (should-not (string-search "defun" (car out))))))))
+
 (ert-deftest emacsvox-matching-delimiter-feedback-is-unconditional ()
   "The internal matching-delimiter callback always speaks its match."
   (let ((ems--interactive-fn-name nil)

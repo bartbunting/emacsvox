@@ -90,27 +90,35 @@
   "Current Lispy targets and their native advice functions.")
 (setq emacsvox-lispy--advice nil)
 
+(defvar emacsvox-speak--passage-icon)
+
 (defun emacsvox-lispy--navigation-around (target orig-fun &rest args)
-  "Call ORIG-FUN once and report movement for Lispy TARGET."
-  (let ((origin (point))
-        (result (apply orig-fun args)))
-    (when (ems-interactive-p target)
-      (let ((emacsvox-show-point t))
-        (cond
-         ((eq origin (point))
-          (tts-notify "Did not move")
-          (emacsvox-icon 'tick-tick))
-         ((= ?\) (char-syntax (preceding-char)))
-          (emacsvox-icon 'select-object)
-          (emacsvox-speak-line))
-         (t
-          (emacsvox-icon 'select-object)
-          (emacsvox-speak-sexp)))))
-    result))
+  "Report TARGET's destination after ORIG-FUN and all its recursive calls."
+  (if (not (ems-interactive-p target))
+      (apply orig-fun args)
+    (let ((origin (point)) (source (current-buffer))
+          (tick (buffer-chars-modified-tick))
+          (selection (and (region-active-p) (mark t))))
+      (prog1 (if (eq target 'lispy-teleport)
+                 (emacsvox-lispy--edit orig-fun args)
+               (apply orig-fun args))
+        (let ((emacsvox-show-point t) (emacsvox-aural-module 'lispy))
+          (cond
+           ((and (not (eq target 'lispy-view)) (eq source (current-buffer))
+                 (= origin (point)) (= tick (buffer-chars-modified-tick))
+                 (equal selection (and (region-active-p) (mark t))))
+            (tts-notify "Did not move")
+            (emacsvox-icon 'tick-tick))
+           ((use-region-p)
+            (let ((emacsvox-speak--passage-icon 'select-object))
+              (emacsvox-speak-region (region-beginning) (region-end))))
+           ((= ?\) (char-syntax (preceding-char)))
+            (emacsvox--present-code-line 'lispy 'select-object))
+           (t (emacsvox-speak-sexp))))))))
 
 (dolist
     (target
-     '(lispy-goto-symbol lispy-splice lispy-view lispy-stringify
+     '(lispy-goto-symbol lispy-splice lispy-view
        lispy-ace-paren lispy-ace-symbol lispy-teleport lispy-ace-char
        lispy-ace-subword lispy-move-up lispy-move-down lispy-undo
        lispy-right-nostring lispy-left lispy-right lispy-up lispy-down
@@ -125,66 +133,139 @@
                ',target orig-fun args)))
     (push (list target :around advice-function) emacsvox-lispy--advice)))
 
-(defun emacsvox--advice-lispy-move-beginning-of-line-after (&rest _)
-  "Speak after moving to the beginning of a Lispy line."
-  (when (ems-interactive-p 'lispy-move-beginning-of-line)
-    (emacsvox-speak-line)
-    (emacsvox-icon 'left)))
-
-(push '(lispy-move-beginning-of-line :after
-        emacsvox--advice-lispy-move-beginning-of-line-after)
-      emacsvox-lispy--advice)
-
-(defun emacsvox--advice-lispy-move-end-of-line-after (&rest _)
-  "Speak after moving to the end of a Lispy line."
-  (when (ems-interactive-p 'lispy-move-end-of-line)
-    (emacsvox-speak-line)
-    (emacsvox-icon 'right)))
-
-(push '(lispy-move-end-of-line :after
-        emacsvox--advice-lispy-move-end-of-line-after)
-      emacsvox-lispy--advice)
+(dolist (entry '((lispy-move-beginning-of-line . left) (lispy-move-end-of-line . right)))
+  (push (list (car entry) :around
+              (apply-partially #'emacsvox--code-movement-around
+                               'lispy (car entry) (cdr entry) 'after))
+        emacsvox-lispy--advice))
 
 ;;; Advice Insertions:
 
-(defun emacsvox--advice-lispy-clone-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-clone)
-    (emacsvox-speak-sexp) (emacsvox-icon 'yank-object)))
+(declare-function lispy--bounds-dwim "lispy")
+(declare-function emacsvox--protect-source-copy "emacsvox-advice-completion")
+(defvar emacsvox-lispy--copy-buffer nil)
+(defvar emacsvox--quiet-progress-text)
 
-(push '(lispy-clone :after emacsvox--advice-lispy-clone-after)
+(defun emacsvox-lispy--copy-text (original &optional bounds)
+  "Keep speech marks on the plain text ORIGINAL copies from BOUNDS."
+  (let ((text (funcall original bounds)))
+    (if (and (eq emacsvox-lispy--copy-buffer (current-buffer)) bounds)
+        (save-match-data
+          (emacsvox--protect-choice-text text (car bounds) (cdr bounds)))
+      text)))
+
+(push '(lispy--string-dwim :around emacsvox-lispy--copy-text)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-comment-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-comment)
-    (emacsvox-icon 'select-object)
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox-lispy--edit (original args)
+  "Run ORIGINAL with ARGS without echoing automatic newlines or indentation."
+  (let* ((emacsvox--newline-echo-count 0)
+         (emacsvox--quiet-progress-text "Indenting region...")
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (message result)
+            (or (and outer (funcall outer message result))
+                (equal result "Indenting region...done")))))
+    (apply original args)))
+
+(defun emacsvox-lispy--copy-around (target original &rest args)
+  "Protect text copied by TARGET and report its final destination.
+Pass ARGS to ORIGINAL.  A swap is one step of a larger move."
+  (let ((emacsvox-lispy--copy-buffer (current-buffer)))
     (cond
-     ((use-region-p)
-      (emacsvox-speak-region (region-beginning) (region-end)))
-     (t (emacsvox-speak-line)))))
+     ((or (eq target 'lispy--swap-regions) (not (eq target ems--interactive-fn-name)))
+      (apply original args))
+     ((ems-interactive-p 'lispy-clone)
+      (let ((tick (buffer-chars-modified-tick)))
+        (prog1 (emacsvox-lispy--edit original args)
+          (unless (= tick (buffer-chars-modified-tick))
+            ;; At a closing delimiter the next expression can be unrelated.
+            (when-let* ((bounds (save-match-data (lispy--bounds-dwim))))
+              (let ((emacsvox-aural-module 'lispy)
+                    (emacsvox-speak--passage-icon 'yank-object))
+                (emacsvox-speak-region (car bounds) (cdr bounds))))))))
+     (t (emacsvox-lispy--navigation-around target #'emacsvox-lispy--edit original args)))))
 
-(push '(lispy-comment :after emacsvox--advice-lispy-comment-after)
+(dolist (target '(lispy--swap-regions lispy-move-left lispy-move-right lispy-clone))
+  (push (list target :around (apply-partially #'emacsvox-lispy--copy-around target))
+        emacsvox-lispy--advice))
+
+(defun emacsvox-lispy--teleport (original beg end &rest args)
+  "Protect the expression ORIGINAL moves from BEG to END with ARGS.
+Lispy can insert indentation or fail after it inserts the expression.
+Restore speech marks as soon as the plain text reaches its destination."
+  (let* ((source (current-buffer))
+         (plain (buffer-substring-no-properties beg end))
+         (text (save-match-data
+                 (emacsvox--protect-choice-text plain (min beg end) (max beg end))))
+         (restore (lambda (start finish old-length)
+                    (when (and text (zerop old-length) (eq source (current-buffer))
+                               (emacsvox--protect-source-copy text start finish))
+                      (setq text nil)))))
+    (if (eq text plain)
+        (apply original beg end args)
+      (add-hook 'after-change-functions restore nil t)
+      (unwind-protect
+          (apply original beg end args)
+        (when (buffer-live-p source)
+          (with-current-buffer source
+            (remove-hook 'after-change-functions restore t)))))))
+
+(push '(lispy--teleport :around emacsvox-lispy--teleport)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-backtick-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-backtick)
-    (let ((emacsvox-show-point t)) (emacsvox-speak-line))))
+(declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
 
-(push '(lispy-backtick :after emacsvox--advice-lispy-backtick-after)
-      emacsvox-lispy--advice)
+(defun emacsvox-lispy--wrap (target original args)
+  "Read the text wrapped by TARGET after ORIGINAL runs with ARGS."
+  (let ((beg (and (region-active-p) (copy-marker (region-beginning))))
+        (end (and (region-active-p) (copy-marker (region-end) t)))
+        (tick (buffer-chars-modified-tick))
+        (icon
+         (pcase target
+           ((or 'lispy-parens 'lispy-braces 'lispy-brackets) 'item)
+           ('lispy-quotes 'select-object))))
+    (unwind-protect
+        (prog1 (emacsvox-lispy--edit original args)
+          (unless (= tick (buffer-chars-modified-tick))
+            (let ((emacsvox-speak--passage-icon icon) finish)
+              (cond
+               ((and beg (< beg end)) (emacsvox-speak-region beg end))
+               ((and (eq (char-syntax (preceding-char)) ?\()
+                     (setq finish (ignore-errors (scan-sexps (1- (point)) 1))))
+                (emacsvox-speak-region (1- (point)) finish))
+               (icon (emacsvox--present-code-line 'lispy icon))
+               (t (emacsvox-speak-line))))))
+      (when beg (set-marker beg nil) (set-marker end nil)))))
 
-(defun emacsvox--advice-lispy-tick-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-tick)
-    (cond
-     ((region-active-p)
-      (emacsvox-speak-region (region-beginning) (region-end)))
-     (t (emacsvox-speak-line)))))
+(defun emacsvox-lispy--type (target original &rest args)
+  "Respect typing echo when ORIGINAL inserts punctuation for TARGET.
+An active selection or a prefix for a pair command asks for a wrap."
+  (cond
+   ((not (ems-interactive-p target)) (apply original args))
+   ((or (and (region-active-p)
+             (memq target '(lispy-tick lispy-backtick lispy-parens lispy-braces
+                            lispy-brackets lispy-quotes)))
+        (and (car args) (memq target '(lispy-parens lispy-braces lispy-brackets lispy-quotes))))
+    (emacsvox-lispy--wrap target original args))
+   ;; The apostrophe always uses self-insert.  A double quote uses it
+   ;; only in a character literal.  Other keys call insert directly.
+   ((eq target 'lispy-tick) (apply original args))
+   (t
+    (let* ((start (point)) (tick (buffer-chars-modified-tick)) inserted
+           (post-self-insert-hook (cons (lambda () (setq inserted t)) post-self-insert-hook)))
+      (prog1 (apply original args)
+        (when (and (not inserted) (> (point) (point-min))
+                   (or (/= tick (buffer-chars-modified-tick)) (/= start (point))))
+          (let ((last-command-event (char-before)))
+            (emacsvox-post-self-insert-hook))))))))
 
-(push '(lispy-tick :after emacsvox--advice-lispy-tick-after)
-      emacsvox-lispy--advice)
+(dolist (target '(lispy-at lispy-colon lispy-hash lispy-hat lispy-tick lispy-backtick
+                  lispy-parens lispy-braces lispy-brackets lispy-quotes))
+  (push (list target :around (apply-partially #'emacsvox-lispy--type target))
+        emacsvox-lispy--advice))
 
 (defun emacsvox-lispy--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
@@ -198,45 +279,60 @@
             (,feedback))))
       (push (list target :after advice-function) emacsvox-lispy--advice))))
 
-(defun emacsvox-lispy--insert-char-feedback ()
-  "Speak the character inserted by Lispy."
-  (emacsvox-speak-this-char (preceding-char)))
-
-(emacsvox-lispy--register-after-group
- '(lispy-at lispy-colon lispy-hash lispy-hat)
- #'emacsvox-lispy--insert-char-feedback)
-
-(defun emacsvox-lispy--insert-pair-feedback ()
-  "Speak the paired expression inserted by Lispy."
-  (emacsvox-icon 'item)
-  (save-excursion
-    (forward-char 1)
-    (emacsvox-speak-sexp)))
-
-(emacsvox-lispy--register-after-group
- '(lispy-parens lispy-braces lispy-brackets)
- #'emacsvox-lispy--insert-pair-feedback)
-
 ;;;  Slurp and barf:
 
-(defun emacsvox-lispy--structure-feedback ()
-  "Speak the line after a Lispy structure edit."
-  (let ((emacsvox-show-point t))
-    (emacsvox-icon 'select-object)
-    (emacsvox-speak-line)))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(emacsvox-lispy--register-after-group
- '(lispy-barf lispy-slurp lispy-join lispy-split lispy-quotes
-   lispy-alt-multiline lispy-out-forward-newline lispy-parens-down
-   lispy-meta-return)
- #'emacsvox-lispy--structure-feedback)
+(defun emacsvox-lispy--structure-feedback (target changed)
+  "Read the result of TARGET, giving edit cues only for CHANGED text."
+  (let* ((formatting (memq target '(lispy-tab lispy-fill lispy-space lispy-oneline
+                                   lispy-string-oneline lispy-multiline
+                                   lispy-alt-multiline)))
+         (emacsvox-show-point (if formatting emacsvox-show-point t))
+         (emacsvox-aural-submission-module 'lispy)
+         (emacsvox-aural-submission-occasion (if changed 'edit 'navigation))
+         (emacsvox-aural-submission-delivery-policy 'replaceable)
+         (emacsvox-aural-submission-replacement-key 'speaker)
+         (emacsvox-aural-submission-interruption-policy (if tts-stop-immediately 'lane 'none))
+         (icons (cond
+                 ((not changed) nil)
+                 ((and (eq target 'lispy-tab) (buffer-modified-p))
+                  '(fill-object modified-object))
+                 (formatting '(fill-object))
+                 (t '(select-object)))))
+    (if (and (use-region-p) (or (not changed) (eq target 'lispy-comment)))
+        (let ((emacsvox-speak--passage-icon (if changed 'select-object 'mark-object)))
+          (emacsvox-speak-region (region-beginning) (region-end)))
+      (emacsvox-speak--present-physical-line
+       nil (mapcar #'emacsvox-aural-compatibility-icon icons)))))
+
+(defun emacsvox-lispy--structure-around (target original &rest args)
+  "Follow TARGET when ORIGINAL changes text, point, selection or a fold."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((start (point)) (selection (and (region-active-p) (mark t)))
+           (fold (invisible-p (pos-eol)))
+           (edit (emacsvox--format-result #'emacsvox-lispy--edit (list original args))))
+      (when (or (cdr edit) (/= start (point))
+                (not (equal selection (and (region-active-p) (mark t))))
+                (not (equal fold (invisible-p (pos-eol)))))
+        (emacsvox-lispy--structure-feedback target (cdr edit)))
+      (car edit))))
+
+(dolist (target '(lispy-barf lispy-slurp lispy-up-slurp lispy-down-slurp
+                  lispy-join lispy-split lispy-comment lispy-stringify-oneline
+                  lispy-out-forward-newline lispy-parens-down lispy-meta-return
+                  lispy-tab lispy-fill))
+  (push (list target :around (apply-partially #'emacsvox-lispy--structure-around target))
+        emacsvox-lispy--advice))
 
 ;;; Advice Marking:
 
 (defun emacsvox-lispy--mark-feedback ()
-  "Speak the region marked by Lispy."
-  (emacsvox-icon 'mark-object)
-  (emacsvox-speak-region (region-beginning) (region-end)))
+  "Read the selection Lispy left active."
+  (when (use-region-p)
+    (let ((emacsvox-speak--passage-icon 'mark-object))
+      (emacsvox-speak-region (region-beginning) (region-end)))))
 
 (emacsvox-lispy--register-after-group
  '(lispy-mark-list lispy-mark lispy-mark-symbol)
@@ -244,36 +340,152 @@
 
 ;;; Advice WhiteSpace Manipulation:
 
-(defun emacsvox--advice-lispy-fill-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-fill)
-    (emacsvox-icon 'fill-object) (emacsvox-speak-line)))
+(defun emacsvox-lispy--transfer (old beg end new start finish)
+  "Carry marks from OLD between BEG and END to NEW from START to FINISH."
+  (when (and (< beg end) (< start finish))
+    (dolist (prop '(emacsvox-aural--password-source personality))
+      (when-let* ((pos (text-property-not-all beg end prop nil old)))
+        (put-text-property start finish prop (get-text-property pos prop old) new)))))
 
-(push '(lispy-fill :after emacsvox--advice-lispy-fill-after)
-      emacsvox-lispy--advice)
+(defun emacsvox-lispy--align (target old new)
+  "Keep marks in order when TARGET reflows, quotes or unquotes OLD into NEW.
+Moving comments or rewriting a literal can defeat alignment.  Protect
+the replacement as a whole when the original offsets are ambiguous."
+  (let* ((quote-p (eq target 'lispy-stringify))
+         (unquote-p (eq target 'lispy-unstringify))
+         (i (if unquote-p 1 0)) (j (if quote-p 1 0))
+         (n (- (length old) i)) (m (- (length new) j))
+         (space '(?\s ?\t ?\n ?\r)))
+    (unless
+        (catch 'mismatch
+          (while (or (< i n) (< j m))
+            (let ((a i) (b j) (x (and (< i n) (aref old i))) (y (and (< j m) (aref new j))))
+              (cond
+               ((and (or quote-p
+                         (and (memq target '(lispy-string-oneline lispy-oneline))
+                              (eq x ?\n)))
+                     x (eq y ?\\) (< (1+ j) m)
+                     (= (aref new (1+ j)) (if (= x ?\n) ?n x)))
+                (cl-incf i) (cl-incf j 2))
+               ((and unquote-p y (eq x ?\\) (< (1+ i) n)
+                     (= (aref old (1+ i)) (if (= y ?\n) ?n y)))
+                (cl-incf i 2) (cl-incf j))
+               ((and (not quote-p) (not unquote-p) (or (memq x space) (memq y space)))
+                (while (and (< i n) (memq (aref old i) space)) (cl-incf i))
+                (while (and (< j m) (memq (aref new j) space)) (cl-incf j)))
+               ((eq x y) (cl-incf i) (cl-incf j))
+               (t (throw 'mismatch nil)))
+              (emacsvox-lispy--transfer old a i new b j)))
+          t)
+      (when (emacsvox-aural--marked-string-p old)
+        (put-text-property 0 (length new) 'emacsvox-aural--password-source t new))
+      (when (cl-some (lambda (run)
+                       (emacsvox-aural-voice-inaudible-p (plist-get (nth 2 run) 'personality)))
+                     (object-intervals old))
+        (put-text-property 0 (length new) 'personality 'inaudible new)))
+    new))
 
-(defun emacsvox-lispy--newline-feedback ()
-  "Speak the new Lispy line."
-  (let ((emacsvox-show-point t))
-    (emacsvox-speak-line)))
+(defun emacsvox-lispy--rewrite (target original args)
+  "Retain marks on the text TARGET replaces by calling ORIGINAL with ARGS."
+  (let* ((buffer (current-buffer)) ranges
+         (capture
+          (lambda (beg end)
+            (when (and (eq buffer (current-buffer)) (< beg end))
+              (save-match-data
+                (let* ((plain (buffer-substring-no-properties beg end))
+                       (text (emacsvox--protect-choice-text plain beg end)))
+                  (when (or (emacsvox-aural--marked-string-p text)
+                            (text-property-not-all 0 (length text) 'personality nil text))
+                    (push (list (copy-marker beg) (copy-marker end t) text) ranges))))))))
+    (add-hook 'before-change-functions capture nil t)
+    (unwind-protect
+        (apply original args)
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer
+          (remove-hook 'before-change-functions capture t)
+          (save-match-data
+            (pcase-dolist (`(,start ,end ,old) ranges)
+              (when (and (<= (point-min) start end (point-max)) (< start end)
+                         (not (emacsvox--protect-source-copy old start end)))
+                (let ((new (buffer-substring-no-properties start end)))
+                  (emacsvox--protect-source-copy
+                   (emacsvox-lispy--align target old new) start end)))
+              (set-marker start nil)
+              (set-marker end nil))))))))
 
-(emacsvox-lispy--register-after-group
- '(lispy-newline-and-indent lispy-newline-and-indent-plain)
- #'emacsvox-lispy--newline-feedback)
+(defun emacsvox-lispy--rewrite-around (target original &rest args)
+  "Restore marks before describing the result of TARGET with ARGS."
+  (pcase target
+    ('lispy-stringify
+     (emacsvox-lispy--navigation-around target #'emacsvox-lispy--rewrite target original args))
+    ((or 'lispy-oneline 'lispy-multiline 'lispy-alt-multiline
+         'lispy-string-oneline 'lispy-unstringify)
+     (emacsvox-lispy--structure-around target #'emacsvox-lispy--rewrite target original args))
+    (_ (emacsvox-lispy--rewrite target original args))))
 
-(defun emacsvox--advice-lispy-tab-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-tab)
-    (emacsvox-icon 'fill-object)
-    (when (buffer-modified-p) (emacsvox-icon 'modified-object))
-    (emacsvox-speak-line)))
+(dolist (target '(lispy--normalize-1 lispy-oneline lispy-string-oneline
+                  lispy-multiline lispy-alt-multiline
+                  lispy-stringify lispy-unstringify))
+  (push (list target :around (apply-partially #'emacsvox-lispy--rewrite-around target))
+        emacsvox-lispy--advice))
 
-(push '(lispy-tab :after emacsvox--advice-lispy-tab-after)
-      emacsvox-lispy--advice)
+(declare-function lispy--in-string-or-comment-p "lispy" ())
+
+(defun emacsvox-lispy--space (original arg)
+  "Follow the effect of Space with ARG, leaving ordinary typing to ORIGINAL."
+  (cond
+   ((or (not (eq ems--interactive-fn-name 'lispy-space))
+        (bound-and-true-p edebug-active))
+    (funcall original arg))
+   ((region-active-p) (emacsvox-lispy--type 'lispy-space original arg))
+   ((and (memq arg '(2 3 4)) (not (save-match-data (lispy--in-string-or-comment-p))))
+    (if (= arg 4) (emacsvox-lispy--newline 'lispy-space original arg)
+      (emacsvox-lispy--structure-around 'lispy-space original arg)))
+   ((and (not (memq arg '(2 3 4)))
+         (eq (char-syntax (preceding-char)) ?\()
+         (looking-at-p "[[:space:]]"))
+    (let ((emacsvox-aural-submission-module 'lispy))
+      (emacsvox--deletion-around 'lispy-space original (list arg) nil
+                                 #'emacsvox--present-whitespace-deletion)))
+   (t (funcall original arg))))
+
+(push '(lispy-space :around emacsvox-lispy--space) emacsvox-lispy--advice)
+
+(defun emacsvox-lispy--open-line (original arg)
+  "Report the number of lines ORIGINAL opens above or below a form with ARG."
+  (if (not (ems-interactive-p 'lispy-open-line))
+      (funcall original arg)
+    (let ((emacsvox-aural-module 'lispy) (count (abs arg)))
+      (prog1 (emacsvox-lispy--edit original (list arg))
+        (when (> count 0)
+          (emacsvox--speak-region-result
+           (if (= count 1) "Inserted a line break" (format "Inserted %d line breaks" count))
+           'edit 'line-created 'open-object))))))
+
+(push '(lispy-open-line :around emacsvox-lispy--open-line) emacsvox-lispy--advice)
+
+(defun emacsvox-lispy--newline (target original &rest args)
+  "Read a line once when TARGET calls ORIGINAL with ARGS.
+Return normally describes the new line.  Other keys use typing echo.
+With line echo, read the completed line instead."
+  (let ((return (memq target '(lispy-newline-and-indent lispy-newline-and-indent-plain))))
+    (if (or (not (or return emacsvox-line-echo)) (not (ems-interactive-p target)))
+        (apply original args)
+      (let ((source (current-buffer)) (tick (buffer-chars-modified-tick)))
+        (prog1 (emacsvox-lispy--edit original args)
+          (when (eq source (current-buffer))
+            (cond
+             ((and emacsvox-line-echo (/= tick (buffer-chars-modified-tick))
+                   (> (pos-bol) (point-min)))
+              (emacsvox-read-previous-line))
+             (return (let ((emacsvox-show-point t)) (emacsvox-speak-line))))))))))
+
+(dolist (target '(lispy-newline-and-indent lispy-newline-and-indent-plain lispy-alt-line))
+  (push (list target :around (apply-partially #'emacsvox-lispy--newline target))
+        emacsvox-lispy--advice))
 
 ;;; Advice Kill/Yank:
 
-(declare-function lispy--bounds-dwim "lispy")
 (declare-function lispy--find-safe-regions "lispy" (beg end))
 (defvar lispy-safe-copy)
 
@@ -361,7 +573,6 @@ are in deletion order, so collect the parts in the opposite order."
     (push (list target :around function) emacsvox-lispy--advice)))
 
 (defvar lispy-safe-delete)
-(defvar emacsvox--message-presenter)
 
 (defun emacsvox--advice-lispy-kill-at-point-around (original &rest arguments)
   "Report the actual C-, deletion or a copy from a read-only buffer."
@@ -464,46 +675,73 @@ are in deletion order, so collect the parts in the opposite order."
 
 ;;; Advice Help:
 
-(defun emacsvox--advice-lispy-describe-inline-after (&rest _)
-  "speak."
-  (when
-      (and (ems-interactive-p 'lispy-describe-inline)
-           (buffer-live-p (get-buffer "*lispy-help*"))
-           (window-live-p (get-buffer-window "*lispy-help*")))
-    (with-current-buffer "*lispy-help*"
-      (emacsvox-icon 'help) (emacsvox-speak-buffer))))
+(defvar lispy-overlay)
+(declare-function emacsvox--protect-symbol-copies "emacsvox-advice-completion")
+(declare-function emacsvox-speak--buffer "emacsvox-speak")
 
-(push '(lispy-describe-inline :after
-        emacsvox--advice-lispy-describe-inline-after)
-      emacsvox-lispy--advice)
+(defun emacsvox-lispy--hint (text)
+  "Keep the source function's marks on its name in TEXT.
+Lispy calls the display function at the beginning of the form."
+  (let* ((bounds (save-excursion
+                   (when (eq (char-after) ?\() (forward-char 1))
+                   (skip-chars-forward "#'`")
+                   (bounds-of-thing-at-point 'symbol)))
+         (name (and bounds
+                    (emacsvox--protect-choice-text
+                     (buffer-substring-no-properties (car bounds) (cdr bounds))
+                     (car bounds) (cdr bounds)))))
+    (if (not (and name (or (emacsvox-aural--marked-string-p name)
+                           (text-property-not-all 0 (length name) 'personality nil name))))
+        text
+      (with-temp-buffer
+        (insert text)
+        ;; A Lisp name can end in ? or ! even in prose.
+        (with-syntax-table (copy-syntax-table)
+          (modify-syntax-entry (aref name 0) "_")
+          (modify-syntax-entry (aref name (1- (length name))) "_")
+          (emacsvox--protect-symbol-copies name (point-min) (point-max)))
+        (buffer-string)))))
 
-(defun emacsvox--advice-lispy--show-before (string)
-  "Speak STRING before Lispy displays it."
-  (emacsvox-icon 'help)
-  (tts-speak string))
+(defun emacsvox--advice-lispy--show-around (original text)
+  "Read TEXT once after ORIGINAL displays a hint or opens the Help window."
+  (let* ((hint (save-match-data (emacsvox-lispy--hint text)))
+         (help (get-buffer "*lispy-help*"))
+         (tick (and help (buffer-chars-modified-tick help))))
+    (prog1 (funcall original hint)
+      (cond
+       ((and (get-buffer-window "*lispy-help*")
+             (with-current-buffer "*lispy-help*"
+               (not (equal tick (buffer-chars-modified-tick)))))
+        (with-current-buffer "*lispy-help*"
+          (let ((emacsvox-aural-module 'lispy))
+            (emacsvox-speak--buffer nil 'help))))
+       ((and (overlayp lispy-overlay) (eq (overlay-buffer lispy-overlay) (current-buffer)))
+        (let ((emacsvox-aural-module 'lispy))
+          (emacsvox-aural--submit-passage hint 'help)))))))
 
-(push '(lispy--show :before emacsvox--advice-lispy--show-before)
+(push '(lispy--show :around emacsvox--advice-lispy--show-around)
       emacsvox-lispy--advice)
 
 ;;; Advice Outliner:
 
-(defun emacsvox--advice-lispy-narrow-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-narrow)
-    (emacsvox-icon 'mark-object)
-    (message "Narrowed editing region to %s lines"
-             (count-lines (region-beginning) (region-end)))))
+(declare-function emacsvox--restriction-around "emacsvox-advice")
 
-(push '(lispy-narrow :after emacsvox--advice-lispy-narrow-after)
+(defun emacsvox--advice-lispy-narrow-around (original &rest args)
+  "Describe the bounds left by ORIGINAL with ARGS, even with no mark."
+  (let ((emacsvox-aural-module 'lispy))
+    (emacsvox--restriction-around 'lispy-narrow original args)))
+
+(push '(lispy-narrow :around emacsvox--advice-lispy-narrow-around)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-widen-after (&rest _)
-  "Announce yourself."
-  (when (ems-interactive-p 'lispy-widen)
-    (emacsvox-icon 'open-object)
-    (message "You can now edit the entire buffer ")))
+(defun emacsvox--advice-lispy-widen-around (original &rest args)
+  "Describe the bounds after ORIGINAL with ARGS, including a partial widening."
+  (if (not (ems-interactive-p 'lispy-widen))
+      (apply original args)
+    (let ((emacsvox-aural-module 'lispy) (ems--interactive-fn-name 'widen))
+      (emacsvox--restriction-around 'widen original args))))
 
-(push '(lispy-widen :after emacsvox--advice-lispy-widen-after)
+(push '(lispy-widen :around emacsvox--advice-lispy-widen-around)
       emacsvox-lispy--advice)
 
 (defun emacsvox-lispy--outline-feedback ()
@@ -511,9 +749,18 @@ are in deletion order, so collect the parts in the opposite order."
   (let ((emacsvox-show-point t))
     (emacsvox-speak-line)))
 
-(emacsvox-lispy--register-after-group
- '(lispy-outline-next lispy-outline-prev lispy-shifttab)
- #'emacsvox-lispy--outline-feedback)
+(defun emacsvox-lispy--heading (target original &rest args)
+  "Read a heading when TARGET moves there with ARGS."
+  (let ((start (point)))
+    (prog1 (apply original args)
+      (when (and (ems-interactive-p target) (/= (point) start))
+        (emacsvox-lispy--outline-feedback)))))
+
+(dolist (target '(lispy-outline-next lispy-outline-prev))
+  (push (list target :around (apply-partially #'emacsvox-lispy--heading target))
+        emacsvox-lispy--advice))
+
+(emacsvox-lispy--register-after-group '(lispy-shifttab) #'emacsvox-lispy--outline-feedback)
 
 (defun emacsvox-lispy--install-advice ()
   "Install native advice after Lispy loads."

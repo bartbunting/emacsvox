@@ -202,6 +202,20 @@ the original properties and lower overlays before allowing explicit review."
         (get-text-property pos emacsvox-aural-source-invisible-property))
     'visible)))
 
+(defun emacsvox--kill-string-protection (string masked pos)
+  "Read the protection at POS in STRING before filtering the copy.
+The record copy MASKED uses the same stars for visible private text and
+an actual password.  Only the latter must stay concealed in live review."
+  (let ((kind (get-text-property pos 'emacsvox-aural--password-source string)))
+    (cond
+     ((memq kind '(concealed concealed-text)) kind)
+     ((equal (plist-get (get-text-property pos 'eww-form string) :type) "password")
+      'concealed)
+     ((get-text-property pos 'emacsvox-aural--masked-password masked))
+     (t (pcase (get-text-property pos emacsvox-aural-source-invisible-property masked)
+          ('org-fold 'org-fold)
+          ('t 'folded))))))
+
 (defun emacsvox--filter-kill (start limit filter &optional string)
   "Call FILTER once, keeping speech protection from START to LIMIT.
 The first filter extracts the region.  A later filter can change the
@@ -219,18 +233,17 @@ text from a previous cut.  Capture ranges before either filter runs."
       (pcase-dolist (`(,from . ,to) (emacsvox-aural--selective-ranges pos stop))
         (push (list (- from start) (- to start) 'folded) ranges)))
     (while (< pos stop)
-      (let ((next (if source (next-property-change pos source stop)
+      (let ((next (if source
+                      (min (next-property-change pos source stop)
+                           (next-property-change pos string stop))
                     (next-char-property-change pos stop)))
             (kind (if source
-                      (or (get-text-property pos 'emacsvox-aural--masked-password source)
-                          (pcase (get-text-property
-                                  pos emacsvox-aural-source-invisible-property source)
-                            ('org-fold 'org-fold)
-                            ('t 'folded)))
+                      (emacsvox--kill-string-protection string source pos)
                     (emacsvox--kill-protection-at pos))))
         (when kind
           (unless (eq kind 'visible)
-            (when (or (not fallback) (eq fallback 'folded))
+            (when (or (not fallback) (eq fallback 'folded)
+                      (memq kind '(concealed concealed-text)))
               ;; A transformed copy cannot safely identify an Org fold.
               (setq fallback (if (eq kind 'org-fold) 'folded kind))))
           (push (list (- pos start) (- next start) kind) ranges))
@@ -285,6 +298,19 @@ text from a previous cut.  Capture ranges before either filter runs."
             (emacsvox--overlay-nonsticky from to '(personality) copy)))))
     copy))
 
+(defun emacsvox--protect-choice-text (text start end)
+  "Keep marks from START to END on matching TEXT in a separate view.
+The choice has its own visibility.  Keep an explicit mute on either copy."
+  (if (not (equal text (buffer-substring-no-properties start end)))
+      text
+    (let ((copy (emacsvox--protect-typed-text text start end)))
+      (if (eq copy text) text
+        (pcase-dolist (`(,from ,to ,props) (object-intervals text))
+          (when-let* ((voice (plist-get props 'personality))
+                      ((emacsvox-aural-voice-inaudible-p voice)))
+            (put-text-property from to 'personality voice copy)))
+        (emacsvox--text-for-insertion copy)))))
+
 (defun emacsvox--plain-yank-choice (text)
   "Make a plain choice from TEXT with its explicit masks and voices.
 The chooser displays the words in its own buffer.  Leave behind source
@@ -300,6 +326,20 @@ folds, transient highlights and properties that can change the paste."
         (emacsvox--overlay-nonsticky pos next '(personality) copy)
         (setq pos next)))
     copy))
+
+(defun emacsvox--quoted-choice (value)
+  "Quote a string VALUE for a selector without printing its properties.
+Keep the marks and voice of each escaped character on its backslash too."
+  (if (not (and (stringp value) (object-intervals value))) (prin1-to-string value)
+    (let ((text (emacsvox--plain-yank-choice (emacsvox-aural--describe-passwords value t))))
+      (concat "\""
+              (replace-regexp-in-string
+               "[\"\\\\]" (lambda (s)
+                           (let ((escape (copy-sequence s)))
+                             (aset escape 0 ?\\)
+                             (concat escape s)))
+               text t t)
+              "\""))))
 
 ;;; Completion defaults and choices
 

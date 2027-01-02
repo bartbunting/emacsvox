@@ -26,13 +26,13 @@
     (which-key-abort
      :around emacsvox--advice-which-key-abort-around)
     (which-key-undo-key
-     :after emacsvox--advice-which-key-undo-key-after)
+     :around emacsvox--advice-which-key-undo-key-around)
     (which-key-show-next-page-no-cycle
      :around emacsvox--advice-which-key-show-next-page-no-cycle-around)
     (which-key-show-previous-page-no-cycle
      :around emacsvox--advice-which-key-show-previous-page-no-cycle-around)
     (which-key-show-standard-help
-     :before emacsvox--advice-which-key-show-standard-help-before))
+     :around emacsvox--advice-which-key-show-standard-help-around))
   "Current Which-Key commands and their direct advice.")
 
 (ert-deftest emacsvox-which-key-advice-is-directly-registered ()
@@ -389,6 +389,75 @@
         (should-not (which-key--popup-showing-p))
         (should-not (string-search "/scroll." (cadr end)))
         (should-not (string-search "backward-word" (cadr end)))))))
+
+(defun emacsvox-test--which-key-prefix ()
+  "Display a nested prefix whose parent has an identifiable sibling."
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-c p a") #'forward-word)
+    (define-key map (kbd "C-c n") #'backward-word)
+    (use-local-map map))
+  (which-key--create-buffer-and-show (kbd "C-c p")))
+
+(ert-deftest emacsvox-which-key-undo-keeps-the-parent-bindings ()
+  "A direct Undo and C-h u should not cut off the page just displayed."
+  (skip-unless (display-graphic-p))
+  (dolist (command '(which-key-undo-key which-key-undo which-key-C-h-dispatch))
+    (dolist (auto '(t nil))
+      (emacsvox-test--with-which-key
+        (let ((emacsvox-which-key--auto-speak auto)
+              (which-key--prior-show-keymap-args nil))
+          (emacsvox-test--which-key-prefix)
+          (when (eq command 'which-key-C-h-dispatch)
+            (setq unread-command-events (list ?u)))
+          (let* ((wire (cadr (emacsvox-test--which-key-output command)))
+                 (cue (string-search "/item." wire))
+                 (undo (string-search "undo" wire)))
+            (should (equal (which-key--current-key-string) "C-c"))
+            (should (and cue undo (< cue undo)))
+            (should-not (string-search "/open-object." wire))
+            (should-not (string-search "s\n" wire cue))
+            (if auto
+                (should (string-search "backward-word" wire undo))
+              (should-not (string-search "backward-word" wire))))
+          (let ((review (cadr (emacsvox-test--which-key-output 'emacsvox-which-key-speak))))
+            (should (string-search "backward-word" review))
+            (should-not (string-search "undo" review))))))))
+
+(ert-deftest emacsvox-which-key-help-follows-the-displayed-page ()
+  "C-h h reports the new bindings page and a missing Help command stays quiet."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-which-key
+    (let ((saved (get-buffer "*Help*")) (help-window-select nil)
+          (which-key--prefix-help-cmd-backup 'describe-prefix-bindings)
+          (source (selected-window)))
+      (when saved (with-current-buffer saved (rename-buffer " *saved Help*" t)))
+      (unwind-protect
+          (progn
+            (emacsvox-test--which-key-prefix)
+            (setq unread-command-events (list ?h))
+            (let ((wire (cadr (emacsvox-test--which-key-output 'which-key-C-h-dispatch))))
+              (should (string-search "/help." wire))
+              (should (get-buffer-window "*Help*"))
+              (should (eq source (selected-window))))
+            (let ((which-key--prefix-help-cmd-backup nil))
+              (should-not
+               (string-search "/help." (cadr (emacsvox-test--which-key-output
+                                              'which-key-show-standard-help))))))
+        (when (get-buffer "*Help*") (kill-buffer "*Help*"))
+        (when saved (with-current-buffer saved (rename-buffer "*Help*")))))))
+
+(ert-deftest emacsvox-which-key-auto-speech-keeps-the-toggle-cue ()
+  "Message speech must not cancel the on or off sound."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-which-key
+    (let ((emacsvox-speak-messages t) (inhibit-message nil) (emacsvox-last-message nil))
+      (dolist (step '(("/off." "disabled") ("/on." "enabled")))
+        (let* ((wire (cadr (emacsvox-test--which-key-output
+                            'emacsvox-which-key-toggle-auto-speak)))
+               (cue (string-search (car step) wire)))
+          (should cue)
+          (should-not (string-search "s\n" wire cue))
+          (should (string-search (cadr step) wire cue)))))))
 
 (provide 'emacsvox-which-key-tests)
 ;;; emacsvox-which-key-tests.el ends here

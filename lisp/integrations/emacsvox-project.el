@@ -36,7 +36,11 @@
 (require 'emacsvox-preamble)
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
+(declare-function emacsvox-buff-menu--open "emacsvox-buff-menu")
+(declare-function emacsvox-ibuffer--present-row "emacsvox-ibuffer")
 (defvar emacsvox-aural-submission-module)
+(defvar project-buffers-viewer)
 
 ;;;  Interactive Commands:
 
@@ -54,6 +58,24 @@
            (emacsvox-speak--destination 'open-object 'all))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
+
+(defun emacsvox-project--list-buffers (result)
+  "Read the project list using the viewer's RESULT and preserve focus."
+  (when (ems-interactive-p 'project-list-buffers)
+    (pcase project-buffers-viewer
+      ('project-list-buffers-buffer-menu
+       ;; Buffer Menu displays a window without selecting it.
+       (if (and (window-live-p result) (fboundp 'emacsvox-buff-menu--open))
+           (with-selected-window result (emacsvox-buff-menu--open))
+         (emacsvox--present-displayed-window result 'project)))
+      ('project-list-buffers-ibuffer
+       (with-current-buffer (window-buffer)
+         (when (and (derived-mode-p 'ibuffer-mode) (fboundp 'emacsvox-ibuffer--present-row))
+           (emacsvox-ibuffer--present-row 'open-object))))))
+  result)
+
+(advice-add 'project-list-buffers :filter-return #'emacsvox-project--list-buffers
+            '((name . emacsvox)))
 
 (provide 'emacsvox-project)
 

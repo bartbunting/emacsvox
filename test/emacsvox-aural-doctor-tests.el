@@ -310,5 +310,31 @@
       (should (string-match-p "/unread/private.log" (car kill-ring)))
       (should (string-match-p "does not read or copy" (car kill-ring))))))
 
+(ert-deftest emacsvox-aural-doctor-reports-the-copy-after-filtering ()
+  "Never confirm a report rejected or replaced by the copy filter."
+  (let ((kill-ring (list "Older")) (kill-ring-yank-pointer nil)
+        (interprogram-cut-function nil) (interprogram-paste-function nil)
+        (kill-do-not-save-duplicates t) heard)
+    (with-temp-buffer
+      (emacsvox-aural-doctor-mode)
+      (setq emacsvox-aural-doctor-findings
+            (list (emacsvox-aural-doctor--finding 'report 'ok "Example" "Good" "Test result")))
+      (cl-letf (((symbol-function 'emacsvox-aural-ui-speak) (lambda (text) (setq heard text))))
+        (let ((kill-transform-function #'ignore))
+          (call-interactively (key-binding (kbd "y")))
+          (should (equal kill-ring '("Older")))
+          (should (equal heard "Nothing copied")))
+        (let ((kill-transform-function (lambda (_) "Blue")))
+          (call-interactively (key-binding (kbd "y")))
+          (should (equal (car kill-ring) "Blue"))
+          (should (equal heard "Copied 4 characters")))
+        (let ((kill-transform-function nil))
+          (dotimes (_ 2)
+            (setq heard nil)
+            (call-interactively (key-binding (kbd "y")))
+            (should (string-prefix-p "Diagnostic report copied" heard)))
+          (should (string-search "Test result" (car kill-ring)))
+          (should (= 3 (length kill-ring))))))))
+
 (provide 'emacsvox-aural-doctor-tests)
 ;;; emacsvox-aural-doctor-tests.el ends here

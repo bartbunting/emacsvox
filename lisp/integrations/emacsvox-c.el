@@ -79,67 +79,32 @@
 
 ;;;   Moving across logical chunks
 
-;; CPP directives:
+(defun emacsvox-c--advise-movement (targets icon &optional phase)
+  "Keep ICON and its PHASE with the destination of TARGETS."
+  (dolist (target targets)
+    (advice-add target :around
+                (apply-partially #'emacsvox--code-movement-around 'c target icon phase)
+                '((name . emacsvox)))))
 
-(cl-loop
- for target in
- '(c-up-conditional c-forward-conditional c-backward-conditional)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive preprocessor movement."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'large-movement)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
-;; Statements
-
-(cl-loop
- for target in '(c-beginning-of-statement c-end-of-statement)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive statement movement."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'item)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(emacsvox-c--advise-movement
+ '(c-up-conditional c-forward-conditional c-backward-conditional) 'large-movement)
+(emacsvox-c--advise-movement
+ '(c-up-conditional-with-else c-down-conditional-with-else c-down-conditional)
+ 'large-movement 'after)
+(emacsvox-c--advise-movement '(c-beginning-of-statement c-end-of-statement) 'item)
+(emacsvox-c--advise-movement '(c-beginning-of-defun c-end-of-defun) 'paragraph)
+(with-eval-after-load 'cc-awk
+  (emacsvox-c--advise-movement '(c-awk-beginning-of-defun c-awk-end-of-defun) 'large-movement))
 
 (defun emacsvox--advice-c-mark-function-after (&rest _)
   "Provide spoken and auditory feedback."
   (when (ems-interactive-p 'c-mark-function)
-    (emacsvox-icon 'mark-object) (emacsvox-speak-line)))
+    (emacsvox--present-code-line 'c 'mark-object)))
 
 (advice-add
  'c-mark-function :after
  #'emacsvox--advice-c-mark-function-after
  '((name . emacsvox)))
-
-;;;  advice program navigation
-
-(cl-loop
- for target in '(c-beginning-of-defun c-end-of-defun)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive function movement."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'paragraph)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
 
 ;;;   extensions  provided by c++ mode
 
@@ -155,66 +120,41 @@
 
 ;;;   Some more navigation functions I define:
 
+(defun emacsvox-c--statement (count)
+  "Move by COUNT statements and present the destination or the boundary."
+  (unless (zerop count)
+    (let* ((start (point))
+           (forward (> count 0))
+           (direction (if forward 1 -1))
+           (syntax (c-guess-basic-syntax)))
+      ;; Cross a comment as a block before counting further statements.
+      (when (or (assq 'c syntax) (assq 'comment-intro syntax))
+        (while (and (or (assq 'c syntax) (assq 'comment-intro syntax))
+                    (zerop (forward-line direction)))
+          (setq syntax (c-guess-basic-syntax)))
+        (if forward (skip-syntax-forward " ") (skip-syntax-backward " "))
+        (setq count (- count direction)))
+      (unless (zerop count)
+        (when forward (c-end-of-statement (1+ count)))
+        (c-beginning-of-statement (if forward 1 (- count)))
+        (when (eq (char-after) ?{) (skip-syntax-backward " ")))
+      (if (if forward (> (point) start) (< (point) start))
+          (emacsvox--present-code-line 'c 'item)
+        (goto-char start)
+        (tts-speak
+         (concat (if forward "Cannot move to next statement at this level. "
+                   "Cannot move to previous statement at this level. ")
+                 (emacsvox-c--semantics)))))))
+
 (defun c-previous-statement (count)
   "Move to the previous  C statement. "
   (interactive "P")
-  (emacsvox-icon 'item)
-  (let  ((opoint (point))
-         (semantics (c-guess-basic-syntax)))
-    ;; skip across a comment
-    (cond
-     ((or (assq 'c semantics)
-          (assq 'comment-intro semantics))
-      (while
-          (and (or (assq 'c semantics)
-                   (assq 'comment-intro semantics))
-               (not (eobp))
-               (= 0 (forward-line -1)))
-        (setq semantics (c-guess-basic-syntax)))
-      (skip-syntax-backward " ")
-      (emacsvox-speak-line))
-     (t (setq count (or count 1))
-        (c-beginning-of-statement   count)
-        (and (save-match-data (looking-at "{"))
-             (skip-syntax-backward " "))
-        (if (>= (point) opoint)
-            (progn (tts-speak "Cannot move to previous  statement at
-this level")
-                   (goto-char opoint)
-                   (and (sit-for 2)
-                        (emacsvox-c-speak-semantics)))
-          (emacsvox-speak-line))))))
+  (emacsvox-c--statement (- (prefix-numeric-value count))))
 
 (defun c-next-statement (count)
   "Move to the next C statement. "
   (interactive "P")
-  (emacsvox-icon 'item)
-  (let  ((opoint (point))
-         (semantics (c-guess-basic-syntax)))
-    ;; skip across a comment
-    (cond
-     ((or (assq 'c semantics)
-          (assq 'comment-intro semantics))
-      (while
-          (and (or (assq 'c semantics)
-                   (assq 'comment-intro semantics))
-               (not (eobp))
-               (= 0 (forward-line 1)))
-        (setq semantics (c-guess-basic-syntax)))
-      (skip-syntax-forward " ")
-      (emacsvox-speak-line))
-     (t (setq count (or count 1))
-        (c-end-of-statement(1+  count))
-        (c-beginning-of-statement  1)
-        (and (save-match-data (looking-at "{"))
-             (skip-syntax-backward " "))
-        (if (<= (point) opoint)
-            (progn (tts-speak "Cannot move to next statement at this
-level")
-                   (goto-char opoint)
-                   (and (sit-for 2)
-                        (emacsvox-c-speak-semantics)))
-          (emacsvox-speak-line))))))
+  (emacsvox-c--statement (prefix-numeric-value count)))
 
 ;;;   C semantics
 
@@ -297,43 +237,34 @@ and their meanings. ")
 (defun emacsvox-c-speak-semantics ()
   "Speak the C semantics of this line. "
   (interactive)
-  
-  (let  ((semantics (mapcar 'car (c-guess-basic-syntax)))
-         (description ""))
-    (setq description
-          (mapconcat
-           #'(lambda (sem)
-               (cdr (assq  sem emacsvox-c-syntactic-table)))
-           semantics
-           " "))
-    (condition-case nil
-        (cond
-         ((or (memq 'block-close semantics)
-              (memq 'defun-close semantics)
-              (memq 'class-close semantics)
-              (memq 'inline-close semantics)
-              (memq 'brace-list-close semantics))
-          ;; append the line
-          (setq description
-                (concat description
-                        ;; that begins this block
-                        (let ((start nil))
-                          (save-excursion
-                            (forward-line 0)
-                            (search-forward "}" nil t)
-                            (forward-char 1)
-                            (backward-sexp 1)
-                            (setq start (point))
-                            (forward-line 0)
-                            (skip-syntax-forward " ")
-                            (and (= start (point))
-                                 (forward-line -1)
-                                 (forward-line 0))
-                            (setq start (point))
-                            (end-of-line)
-                            (buffer-substring start (point))))))))
-      (error nil))
+  (let ((description (emacsvox-c--semantics)))
     (tts-speak description)
+    description))
+
+(defun emacsvox-c--semantics ()
+  "Describe the current C line for explicit reading or a blocked move."
+  (let* ((syntax (mapcar #'car (c-guess-basic-syntax)))
+         (description
+          (mapconcat (lambda (key) (cdr (assq key emacsvox-c-syntactic-table))) syntax " ")))
+    (when (cl-intersection syntax '(block-close defun-close class-close
+                                    inline-close brace-list-close))
+      (save-excursion
+        (beginning-of-line)
+        ;; Search already leaves point just past the closing brace, even
+        ;; when it is the last character in the buffer.
+        (when (save-match-data (search-forward "}" (pos-eol) t))
+          (condition-case nil
+              (progn
+                (backward-sexp)
+                (let ((brace (point)))
+                  (back-to-indentation)
+                  (when (= brace (point))
+                    (forward-line -1)
+                    (back-to-indentation)))
+                (setq description
+                      (concat description ". "
+                              (emacsvox-aural-source-substring (point) (pos-eol)))))
+            (scan-error nil)))))
     description))
 
 ;;;   indenting commands
@@ -357,39 +288,6 @@ and their meanings. ")
  'c-indent-command :after
  #'emacsvox--advice-c-indent-command-after
  '((name . emacsvox)))
-
-;;;  Additional Interactive Commands:
-
-(cl-loop
- for target in '(c-previous-statement c-next-statement)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive statement navigation."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'large-movement)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
-(with-eval-after-load 'cc-awk
-  (cl-loop
-   for target in '(c-awk-beginning-of-defun c-awk-end-of-defun)
-   for function =
-   (intern (format "emacsvox--advice-%s-after" target))
-   do
-   (eval
-    `(progn
-       (defun ,function (&rest _)
-         "Cue and speak after interactive AWK function movement."
-         (when (ems-interactive-p ',target)
-           (emacsvox-icon 'large-movement)
-           (emacsvox-speak-line)))
-       (advice-add
-        ',target :after #',function '((name . emacsvox)))))))
 
 (defun emacsvox--advice-c-backslash-region-after (&rest _)
   "Cue and speak the region after interactive backslash insertion."
@@ -417,21 +315,6 @@ and their meanings. ")
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(cl-loop
- for target in
- '(c-up-conditional-with-else c-down-conditional-with-else c-down-conditional)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak and cue after interactive conditional movement."
-       (when (ems-interactive-p ',target)
-         (emacsvox-speak-line)
-         (emacsvox-icon 'large-movement)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
 (cl-loop
  for target in
  '(

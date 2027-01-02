@@ -47,6 +47,13 @@
 (declare-function magit-section-hidden "magit-section" (section))
 (declare-function magit-region-values "magit-section" (&optional condition multiple))
 (declare-function magit-diff-scope "magit-diff" (&optional section strict))
+(declare-function magit-diff--file-section "magit-diff" ())
+(declare-function magit-diff--hunk-section "magit-diff" ())
+(declare-function magit-diff-on-removed-line-p "magit-diff" ())
+(declare-function emacsvox-speak--remember-visited-path "emacsvox-speak-status" (source))
+(declare-function emacsvox-speak--protect-path "emacsvox-speak-status" (path &optional basename))
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status" (source))
+(declare-function emacsvox-speak--copy-path-masks "emacsvox-speak-status" (target source offset))
 
 (defvar emacsvox--message-presenter)
 (defvar emacsvox-speak-messages)
@@ -56,6 +63,7 @@
 (defvar magit-buffer-diff-range)
 (defvar magit-buffer-locked-p)
 (defvar magit-buffer-revision)
+(defvar magit-buffer-revision-oid)
 (defvar magit-blob-mode)
 (defvar magit-diff-fontify-hunk)
 (defvar magit-diff-refine-hunk)
@@ -347,7 +355,7 @@ ICON-PHASE defaults to `before'."
 (defun emacsvox-magit--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
   (concat
-   (propertize (buffer-name) 'personality 'voice-lighten-medium)
+   (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
    ", "
    (propertize
     (downcase
@@ -570,8 +578,9 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
           (emacsvox-magit-section-facts
            target section event visibility))
          (content
-          (emacsvox-magit--line-content
-           (and (eq occasion 'navigation) (plist-get facts :visibility))))
+          (if (eq occasion 'navigation)
+              (emacsvox-magit--destination-line nil (plist-get facts :visibility))
+            (emacsvox-magit--line-content)))
          (condition (emacsvox-speak--line-condition content)))
     (if (and (eq occasion 'navigation)
              (memq condition '(empty whitespace-only)))
@@ -609,15 +618,21 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
     magit-jump-to-assume-unchanged)
   "Current Magit section jumpers that bypass the movement hook.")
 
+(defun emacsvox-magit--navigation-position ()
+  "Identify the selected row and any shift selection at its start."
+  (list (selected-window) (current-buffer) (point) (and mark-active (mark t))))
+
+(defvar emacsvox-magit--navigation-origin nil
+  "Position before a section command runs its movement hook.")
+
 (defun emacsvox-magit--section-moved (section)
   "Present SECTION after an interactive central section movement."
   (let ((target ems--interactive-fn-name))
-    (when
-        (and
-         (memq target emacsvox-magit--section-movement-targets)
-         (ems-interactive-p target))
-      (emacsvox-magit-present-line
-       'select-object 'navigation target section))))
+    (when (and (memq target emacsvox-magit--section-movement-targets)
+               (ems-interactive-p target)
+               (not (equal emacsvox-magit--navigation-origin
+                           (emacsvox-magit--navigation-position))))
+      (emacsvox-magit-present-line 'select-object 'navigation target section))))
 
 (defconst emacsvox-magit--navigation-targets
   (append
@@ -634,23 +649,38 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
    emacsvox-magit--section-jump-targets)
   "Current Magit navigation commands.")
 
+(defun emacsvox-magit--call-navigation (original target arguments)
+  "Read the destination of TARGET after calling ORIGINAL with ARGUMENTS.
+Leave a failed section jump's diagnostic audible."
+  (if (not (eq target ems--interactive-fn-name))
+      (apply original arguments)
+    (let* ((emacsvox-magit--navigation-origin (emacsvox-magit--navigation-position))
+           (expand (and (car arguments) (memq target emacsvox-magit--section-jump-targets)
+                        (magit-current-section)))
+           (hidden (emacsvox-magit--section-value expand 'hidden)))
+      (prog1 (apply original arguments)
+        ;; Central movement commands report through the section hook.
+        (when (and (not (memq target emacsvox-magit--section-movement-targets))
+                   (ems-interactive-p target))
+          (cond
+           ((not (equal emacsvox-magit--navigation-origin
+                        (emacsvox-magit--navigation-position)))
+            (emacsvox-magit-present-line 'select-object 'navigation target))
+           ((and hidden (not (emacsvox-magit--section-value expand 'hidden)))
+            (emacsvox-magit--present-visibility target expand))))))))
+
 (cl-loop
- for target in emacsvox-magit--navigation-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "speak"
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit-present-line
-        'select-object
-        'navigation
-        ',target)))))
+ for target in (append emacsvox-magit--navigation-targets
+                       emacsvox-magit--section-movement-targets)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do (eval `(defun ,function (original &rest arguments)
+             "Present movement in a Magit view."
+             (emacsvox-magit--call-navigation original ',target arguments))))
 
 ;;;  Section Toggle:
 
-(defun emacsvox-magit--present-visibility (target &optional section)
-  "Present the resulting visibility of SECTION after TARGET."
+(defun emacsvox-magit--present-visibility (target &optional section closing)
+  "Present visibility after TARGET, including CLOSING children of an open SECTION."
   (let* ((section (or section (magit-current-section)))
          (hidden (emacsvox-magit--section-value section 'hidden))
          (children (emacsvox-magit--section-value section 'children))
@@ -659,7 +689,7 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
                         (if-let* ((children
                                    (emacsvox-magit--section-value node 'children)))
                             (mapcan #'leaves children)
-                          (when (emacsvox-magit--section-value node 'content)
+                          (when (magit-section-content-p node)
                             (list node)))))
             (mapcan #'leaves children)))
          (hidden-bodies
@@ -676,10 +706,18 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
       (emacsvox-magit-section-facts
        target section 'visibility-changed (if hidden 'folded 'expanded))
       (list :vcs-operation target))
-     'state-change (if hidden 'close-object 'open-object))))
+     'state-change (if (or hidden closing) 'close-object 'open-object))))
 
-(defconst emacsvox-magit--show-targets
-  '(magit-section-show-children
+(defconst emacsvox-magit--visibility-targets
+  '(magit-section-hide
+    magit-section-show
+    magit-section-hide-children
+    magit-section-toggle-children
+    magit-section-toggle
+    magit-section-cycle
+    magit-section-cycle-global
+    magit-section-cycle-diffs
+    magit-section-show-children
     magit-section-show-headings
     magit-section-show-level-1
     magit-section-show-level-2
@@ -689,50 +727,96 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
     magit-section-show-level-2-all
     magit-section-show-level-3-all
     magit-section-show-level-4-all)
-  "Magit commands that reveal sections.")
+  "Magit commands that change section visibility.")
+
+(declare-function magit-map-sections "ext:magit-section" (function &optional section))
+(declare-function magit-section-content-p "ext:magit-section" (section))
+
+(defun emacsvox-magit--hidden-bodies (section target)
+  "Return the folded bodies affected by TARGET under SECTION.
+Magit can change a heading's hidden flag even when it has no body."
+  (let (folded)
+    (cl-labels ((record (node)
+                  (when (and (magit-section-content-p node)
+                             (magit-section-hidden node))
+                    (push node folded))))
+      (if (memq target '(magit-section-hide magit-section-show magit-section-toggle))
+          (record section)
+        (magit-map-sections #'record section)))
+    folded))
+
+(defun emacsvox-magit--present-fold (target section &optional closing)
+  "Present TARGET's effect on SECTION, including CLOSING child sections."
+  (cond
+   ((eq target 'magit-section-hide)
+    (emacsvox-magit--submit-actions
+     (emacsvox-magit-section-facts target section 'visibility-changed 'folded)
+     'state-change 'close-object))
+   ((eq target 'magit-section-cycle-diffs)
+    (emacsvox-magit--submit-text
+     (emacsvox-magit--line-content)
+     (emacsvox-magit-view-facts 'diff 'visibility-changed)
+     'state-change 'large-movement))
+   ((or (eq target 'magit-section-cycle-global)
+        (and (eq target 'magit-section-cycle)
+             (eq section (bound-and-true-p magit-root-section))))
+    (emacsvox-magit--submit-text
+     "Cycled global section visibility"
+     (emacsvox-magit-section-facts target nil 'visibility-changed)
+     'state-change))
+   ((memq target '(magit-section-toggle magit-section-cycle))
+    (let ((hidden (emacsvox-magit--section-value section 'hidden)))
+      (emacsvox-magit-present-line
+       (if hidden 'close-object 'open-object)
+       'state-change target section 'visibility-changed (if hidden 'folded 'expanded))))
+   (t (emacsvox-magit--present-visibility target section closing))))
+
+(defun emacsvox-magit--call-visibility (original target arguments)
+  "Call ORIGINAL with ARGUMENTS and describe what TARGET changed."
+  (cond
+   ((not (ems-interactive-p target)) (apply original arguments))
+   ;; Magit delegates Control-Tab when the global binding is tab-next.
+   ;; Let the ordinary tab command describe the destination in that case.
+   ((and (eq target 'magit-section-cycle)
+         (equal (this-command-keys) [C-tab])
+         (eq (global-key-binding [C-tab]) 'tab-next))
+    (let ((ems--interactive-fn-name 'tab-bar-switch-to-next-tab))
+      (apply original arguments)))
+   (t
+    ;; Level commands can change siblings and move to a parent.  They
+    ;; take no section argument.  Local commands act on a single tree.
+    (let* ((section (car arguments))
+           (tree (or section (bound-and-true-p magit-root-section)))
+           (buffer (current-buffer))
+           (start (point))
+           (before (and tree (emacsvox-magit--hidden-bodies tree target))))
+      (prog1 (apply original arguments)
+        (when (and tree (eq buffer (current-buffer)))
+          (let ((after (emacsvox-magit--hidden-bodies tree target)))
+            (cond
+             ((not (equal before after))
+              (emacsvox-magit--present-fold
+               target section
+               (and (memq target '(magit-section-hide-children magit-section-toggle-children
+                                   magit-section-show-children magit-section-show-headings))
+                    (> (length after) (length before)))))
+             ((/= start (point))
+              (emacsvox-magit-present-line 'select-object 'navigation target))))))))))
 
 (cl-loop
- for target in emacsvox-magit--show-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit--present-visibility ',target)))))
-
-(defun emacsvox--advice-magit-section-hide-after (&rest _)
-  "Present a hidden Magit section."
-  (when (ems-interactive-p 'magit-section-hide)
-    (emacsvox-magit--submit-actions
-     (emacsvox-magit-section-facts
-      'magit-section-hide nil 'visibility-changed 'folded)
-     'state-change 'close-object)))
+ for target in emacsvox-magit--visibility-targets
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do (eval `(defun ,function (original &rest arguments)
+             "Present an interactive change to Magit section visibility."
+             (emacsvox-magit--call-visibility original ',target arguments))))
 
 (defun emacsvox--advice-magit-show-commit-after (&rest _)
   "Present a commit view opened by an interactive Magit command."
   (when (ems-interactive-p 'magit-show-commit)
     (emacsvox-magit--submit-text
-     (emacsvox-magit--line-content)
+     (emacsvox-magit--destination-line t)
      (emacsvox-magit-view-facts 'commit 'vcs-view-opened)
      'navigation 'open-object)))
-
-(defun emacsvox--advice-magit-section-cycle-diffs-after (&rest _)
-  "Present an interactive aggregate diff-visibility change."
-  (when (ems-interactive-p 'magit-section-cycle-diffs)
-    (emacsvox-magit--submit-text
-     (emacsvox-magit--line-content)
-     (emacsvox-magit-view-facts 'diff 'visibility-changed)
-     'state-change 'large-movement)))
-
-(defun emacsvox--advice-magit-section-cycle-global-after (&rest _)
-  "Present an aggregate section-visibility change."
-  (when (ems-interactive-p 'magit-section-cycle-global)
-    (emacsvox-magit--submit-text
-     "Cycled global section visibility"
-     (emacsvox-magit-section-facts
-      'magit-section-cycle-global nil 'visibility-changed)
-     'state-change)))
 
 (defun emacsvox--advice-magit-mouse-toggle-section-around
     (original event &rest arguments)
@@ -766,21 +850,6 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
          'visibility-changed
          (if hidden-after 'folded 'expanded)))
       result)))
-
-(cl-loop
- for target in '(magit-section-toggle magit-section-cycle)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (section &rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (let* ((hidden (emacsvox-magit--section-value section 'hidden))
-              (visibility (if hidden 'folded 'expanded)))
-         (emacsvox-magit-present-line
-          (if hidden 'close-object 'open-object)
-          'state-change ',target section
-          'visibility-changed visibility))))))
 
 ;;; blob mode:
 
@@ -825,8 +894,8 @@ ICON, OCCASION, TARGET, SECTION, EVENT, and VISIBILITY describe the existing
       (and (boundp 'magit-buffer-revision) magit-buffer-revision)
       "worktree")
      (or
-      (and (boundp 'magit-buffer-file-name) magit-buffer-file-name)
-      (buffer-name)))
+      (emacsvox-magit--blob-path)
+      (emacsvox-aural--spoken-buffer-name)))
     'personality 'voice-annotate)
    (emacsvox-magit--line-content)))
 
@@ -973,19 +1042,33 @@ Present optional MOVEMENT-ICON alongside the chunk."
        facts 'navigation
        (append '(left) (when movement-icon (list movement-icon)))))))
 
+(defconst emacsvox-magit--blame-navigation-targets
+  '(magit-blame-previous-chunk
+    magit-blame-previous-chunk-same-commit
+    magit-blame-next-chunk
+    magit-blame-next-chunk-same-commit)
+  "Magit blame navigation commands.")
+
 (cl-loop
- for target in
- '(magit-blame-previous-chunk
-   magit-blame-previous-chunk-same-commit
-   magit-blame-next-chunk
-   magit-blame-next-chunk-same-commit)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
+ for target in emacsvox-magit--blame-navigation-targets
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
-  `(defun ,advice-function (&rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit-blame-speak 'large-movement)))))
+  `(defun ,advice-function (original &rest arguments)
+     "Speak the destination only when ORIGINAL moves to a Blame chunk."
+     (if (not (ems-interactive-p ',target))
+         (apply original arguments)
+       (let ((start (point)))
+         ;; There is no commit to inspect on the empty line after the file.
+         (when (and (eobp) (memq ',target '(magit-blame-next-chunk-same-commit
+                                            magit-blame-previous-chunk-same-commit)))
+           (user-error "No more chunks"))
+         (prog1 (apply original arguments)
+           ;; A property boundary can be the end of the last chunk.
+           (unless (and (/= start (point)) (get-char-property (point) 'magit-blame-chunk))
+             (goto-char start)
+             (user-error "No more chunks"))
+           (emacsvox-magit-blame-speak 'large-movement)))))))
 
 (defun emacsvox--advice-magit-blame-quit-after (&rest _)
   "Present the buffer selected after leaving blame."
@@ -996,9 +1079,11 @@ Present optional MOVEMENT-ICON alongside the chunk."
      'state-change 'close-object)))
 
 (defun emacsvox--advice-magit-blame-after (&rest _)
-  "Present entry into Magit Blame."
-  (emacsvox-magit--present-blame-entry
-   'magit-blame "Entering Magit Blame"))
+  "Present entry when Magit starts Blame directly."
+  (when (and (bound-and-true-p magit-blame-mode)
+             (not (get 'magit-blame 'transient--prefix)))
+    (emacsvox-magit--present-blame-entry
+     'magit-blame "Entering Magit Blame")))
 
 (defun emacsvox-magit--present-blame-entry (target text)
   "Present entry into a blame view through TARGET using TEXT."
@@ -1012,6 +1097,7 @@ Present optional MOVEMENT-ICON alongside the chunk."
 
 (defconst emacsvox-magit--blame-entry-targets
   '((magit-blame-addition "Blaming line additions")
+    (magit-blame-echo "Entering Magit Blame")
     (magit-blame-removal "Blaming line removals")
     (magit-blame-reverse "Blaming line history in reverse"))
   "Additional blame commands and their spoken entry labels.")
@@ -1036,44 +1122,70 @@ Present optional MOVEMENT-ICON alongside the chunk."
        :events (operation-completed))
      'inspection 'task-done)))
 
+(defvar magit-post-display-buffer-hook)
+(defvar emacsvox-magit--rebase-view-targets)
+
+(defun emacsvox-magit--present-diff-scroll (buffer window position start)
+  "Read the newly visible line if BUFFER moved in WINDOW from POSITION or START."
+  (when (and (window-live-p window) (eq (window-buffer window) buffer))
+    (with-selected-window window
+      (when (or (/= start (window-start)) (/= position (point)))
+        (save-excursion
+          ;; Scrolling back can leave point on the previous page.
+          (when (/= start (window-start)) (goto-char (window-start)))
+          (let* ((content (emacsvox-magit--line-content))
+                 (facts (emacsvox-magit-view-facts 'diff 'vcs-diff-scrolled))
+                 (condition (emacsvox-speak--line-condition content)))
+            (if (memq condition '(empty whitespace-only))
+                (emacsvox-magit--submit-actions
+                 (plist-put facts :line-condition condition) 'navigation)
+              (emacsvox-magit--submit-text content facts 'navigation 'scroll))))))))
+
 (defun emacsvox-magit--call-diff-show-or-scroll
     (original target scroll-function arguments)
-  "Call ORIGINAL for TARGET while observing SCROLL-FUNCTION.
-ARGUMENTS are passed to ORIGINAL unchanged."
+  "Report a display or actual scroll by ORIGINAL for TARGET with ARGUMENTS.
+SCROLL-FUNCTION is nil for a command that only displays a revision."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let ((original-scroll (symbol-function scroll-function))
-          scrolled-buffer
-          scrolled-window
-          result)
-      (cl-letf
-          (((symbol-function scroll-function)
-            (lambda (&rest scroll-arguments)
-              (setq scrolled-buffer (current-buffer))
-              (setq scrolled-window (selected-window))
-              (apply original-scroll scroll-arguments))))
-        (setq result (apply original arguments)))
+    (let* (displayed scrolled
+           (magit-post-display-buffer-hook
+            (cons (lambda ()
+                    (when (derived-mode-p 'magit-revision-mode 'magit-stash-mode)
+                      (setq displayed (current-buffer))))
+                  magit-post-display-buffer-hook))
+           (result
+            (if (not scroll-function)
+                (apply original arguments)
+              (let ((scroll (symbol-function scroll-function)))
+                (cl-letf (((symbol-function scroll-function)
+                           (lambda (&rest args)
+                             (setq scrolled (list (current-buffer) (selected-window)
+                                                  (point) (window-start)))
+                             (apply scroll args))))
+                  (apply original arguments))))))
       (when (ems-interactive-p target)
-        (if scrolled-buffer
-            (let ((content
-                   (if
-                       (and
-                        (window-live-p scrolled-window)
-                        (eq
-                         (window-buffer scrolled-window)
-                         scrolled-buffer))
-                       (with-selected-window scrolled-window
-                         (emacsvox-magit--line-content))
-                     (with-current-buffer scrolled-buffer
-                       (emacsvox-magit--line-content)))))
-              (emacsvox-magit--submit-text
-               content
-               (emacsvox-magit-view-facts 'diff 'vcs-diff-scrolled)
-               'navigation 'scroll))
-          (emacsvox-magit--submit-text
-           "Displayed commit in other window"
-           (emacsvox-magit-view-facts 'commit 'vcs-commit-displayed)
-           'state-change 'open-object)))
+        (cond
+         ((and (buffer-live-p displayed) (get-buffer-window displayed t))
+          (let ((rebase (assq target emacsvox-magit--rebase-view-targets)))
+            (with-current-buffer displayed
+              (cond
+               ((derived-mode-p 'magit-stash-mode)
+                (emacsvox-magit--submit-text
+                 "Displayed stash in other window"
+                 (emacsvox-magit-view-facts 'diff 'vcs-view-opened)
+                 'state-change 'open-object))
+               (rebase
+                (emacsvox-magit--submit-text
+                 "Displayed commit from interactive rebase"
+                 (append (emacsvox-magit-view-facts 'commit 'vcs-commit-displayed)
+                         '(:vcs-operation show-commit))
+                 'navigation 'open-object))
+               (t
+                (emacsvox-magit--submit-text
+                 "Displayed commit in other window"
+                 (emacsvox-magit-view-facts 'commit 'vcs-commit-displayed)
+                 'state-change 'open-object))))))
+         (scrolled (apply #'emacsvox-magit--present-diff-scroll scrolled))))
       result)))
 
 (defun emacsvox--advice-magit-diff-show-or-scroll-up-around
@@ -1136,13 +1248,6 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   '(magit-blob-previous magit-blob-next)
   "Magit blob navigation commands.")
 
-(defconst emacsvox-magit--blame-navigation-targets
-  '(magit-blame-previous-chunk
-    magit-blame-previous-chunk-same-commit
-    magit-blame-next-chunk
-    magit-blame-next-chunk-same-commit)
-  "Magit blame navigation commands.")
-
 (defconst emacsvox-magit--copy-targets
   '(magit-copy-section-value
     magit-copy-buffer-revision
@@ -1163,25 +1268,59 @@ ARGUMENTS are passed to ORIGINAL unchanged."
     magit-add-change-log-entry-other-window)
   "Magit commands that select a non-Magit destination buffer.")
 
-(defun emacsvox-magit--selected-destination-content ()
-  "Return a summary and current line for the selected destination."
+(defun emacsvox-magit--visited-row (worktree)
+  "Read the diff row used for a visit to a blob or the WORKTREE."
+  (when-let* ((hunk (magit-diff--hunk-section))
+              (start (emacsvox-magit--section-value hunk 'content))
+              (end (emacsvox-magit--section-value hunk 'end))
+              ((<= (point-min) start end (point-max)))
+              ((not (emacsvox-magit--section-value hunk 'combined))))
+    (let ((old (and (not worktree) (magit-diff-on-removed-line-p))))
+      (save-excursion
+        ;; A heading leads to the first change.  On the new side,
+        ;; deleted lines don't count toward the destination line.
+        (when (< (point) start)
+          (goto-char start)
+          (re-search-forward "^[-+]" end 'move))
+        (beginning-of-line)
+        (unless old
+          (while (and (< (point) end) (eq (char-after) ?-)) (forward-line)))
+        (when (and (< (point) end) (memq (char-after) '(?+ ?- ?\s)))
+          (forward-char)
+          (emacsvox--protect-choice-text
+           (buffer-substring-no-properties (point) (pos-eol)) (point) (pos-eol)))))))
+
+(defun emacsvox-magit--selected-destination-content (&optional origin)
+  "Read the destination, carrying marks from a matching row at ORIGIN."
   (with-current-buffer (window-buffer (selected-window))
-    (concat
-     (emacsvox-magit--buffer-summary)
-     ". "
-     (emacsvox-magit--line-content))))
+    (let ((line (emacsvox-magit--line-content))
+          (worktree buffer-file-name))
+      (when-let* (((buffer-live-p origin))
+                  (row (with-current-buffer origin
+                         (save-match-data (emacsvox-magit--visited-row worktree))))
+                  ((= (length row) (- (pos-eol) (pos-bol))))
+                  ((string-prefix-p row line)))
+        (setq line (emacsvox-speak--copy-path-masks line row 0))
+        (pcase-dolist (`(,start ,end ,props) (object-intervals row))
+          (when (emacsvox-aural-voice-inaudible-p (plist-get props 'personality))
+            (put-text-property start end 'personality 'inaudible line))))
+      (concat (emacsvox-magit--buffer-summary) ". " line))))
 
 (defun emacsvox-magit--call-destination-command
     (original target arguments)
   "Call destination command ORIGINAL for TARGET with ARGUMENTS."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let ((result (apply original arguments)))
+    (let ((origin (and (derived-mode-p 'magit-mode)
+                       (fboundp 'magit-diff--hunk-section)
+                       (string-prefix-p "magit-diff-visit-" (symbol-name target))
+                       (current-buffer)))
+          (result (apply original arguments)))
       ;; A Magit view selected through `magit-display-buffer' consumes the
       ;; marker and presents its more precise kind at that central boundary.
       (when (ems-interactive-p target)
         (emacsvox-magit--submit-text
-         (emacsvox-magit--selected-destination-content)
+         (emacsvox-magit--selected-destination-content origin)
          (append
           (emacsvox-magit-view-facts 'other 'vcs-view-opened)
           (list :vcs-operation target))
@@ -1203,12 +1342,24 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   '(magit-visit-thing magit-browse-thing)
   "Magit commands that can open a URL from the current view.")
 
+(defun emacsvox-magit--spoken-url ()
+  "Read the link at point with its speech marks and any inferred scheme."
+  (when-let* ((url (thing-at-point 'url t)))
+    (pcase (bounds-of-thing-at-point 'url)
+      (`(,start . ,end)
+       ;; Emacs can add a scheme to the displayed address.  Only that
+       ;; prefix needs to come from the copy without text properties.
+       (concat (when (string-suffix-p (buffer-substring-no-properties start end) url)
+                 (substring url 0 (- (length url) (- end start))))
+               (emacsvox-aural-source-substring start end)))
+      (_ url))))
+
 (defun emacsvox-magit--call-browse-command
     (original target arguments)
   "Call browse command ORIGINAL for TARGET with ARGUMENTS."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let* ((url (thing-at-point 'url t))
+    (let* ((url (emacsvox-magit--spoken-url))
            (result (apply original arguments)))
       (when (and url (ems-interactive-p target))
         (emacsvox-magit--submit-text
@@ -1258,17 +1409,246 @@ Magit still supplies the actual text and runs the normal copy command."
          (replace-regexp-in-string
           (if (< (prefix-numeric-value prefix) 0) "^\\+.*\n?" "^-.*\n?") "" source))))))
 
+(defun emacsvox-magit--section-value-bounds (section)
+  "Find SECTION's value in its own heading, if it is printed there."
+  (when-let* ((value (emacsvox-magit--section-value section 'value))
+              ((stringp value)) ((not (string-empty-p value)))
+              (start (emacsvox-magit--section-value section 'start))
+              ((<= (point-min) start (point-max))))
+    (save-match-data
+      (save-excursion
+        (goto-char start)
+        (let ((case-fold-search nil))
+          ;; A file heading can also show the status and a previous name.
+          ;; The commit or branch name precedes the summary in a log.
+          (when (if (eq (emacsvox-magit--section-value section 'type) 'file)
+                    (progn (goto-char (pos-eol)) (search-backward value start t))
+                  (search-forward value (pos-eol) t))
+            (cons (match-beginning 0) (match-end 0))))))))
+
+(defun emacsvox-magit--heading-value (section)
+  "Read SECTION's value with any marks on the displayed label."
+  (let ((value (emacsvox-magit--section-value section 'value))
+        (bounds (emacsvox-magit--section-value-bounds section)))
+    (if bounds (emacsvox--protect-choice-text value (car bounds) (cdr bounds)) value)))
+
+(defun emacsvox-magit--blob-path ()
+  "Read the path part of the revision buffer name with its marks."
+  (when-let* ((path (bound-and-true-p magit-buffer-file-name)))
+    (let* ((title (emacsvox-aural--source-name nil t))
+           (start (string-search path title)))
+      (if start (substring title start (+ start (length path))) path))))
+
+(defun emacsvox-magit--visit-label (file)
+  "Return the label used to visit FILE from the diff or a previous version."
+  (cond
+   ((and (derived-mode-p 'magit-mode) (fboundp 'magit-diff--file-section))
+    (when-let* ((section (magit-diff--file-section)))
+      (if (equal file (emacsvox-magit--section-value section 'value))
+          (emacsvox-magit--heading-value section)
+        ;; A deletion in a rename can lead to the old path instead.
+        (when-let* (((equal file (emacsvox-magit--section-value section 'source)))
+                    (start (emacsvox-magit--section-value section 'start))
+                    ((<= (point-min) start (point-max))))
+          (save-excursion
+            (goto-char start)
+            (let ((case-fold-search nil))
+              (when (search-forward file (pos-eol) t)
+                (emacsvox--plain-copy-source (match-beginning 0) (point)))))))))
+   (buffer-file-name (emacsvox-speak--protect-path buffer-file-name))
+   (t (emacsvox-magit--blob-path))))
+
+(defun emacsvox-magit--visit-file (original rev file &rest args)
+  "Keep marks on FILE when ORIGINAL visits REV with ARGS."
+  (let* ((label (and (stringp file)
+                     (or (memq ems--interactive-fn-name emacsvox-magit--destination-targets)
+                         (memq ems--interactive-fn-name emacsvox-magit--blob-targets)
+                         (eq ems--interactive-fn-name 'magit-blob-visit-file))
+                     (save-match-data (emacsvox-magit--visit-label file))))
+         (buffer (apply original rev file args)))
+    (when (and (buffer-live-p buffer) (emacsvox-aural--marked-string-p label))
+      (with-current-buffer buffer
+        (when-let* ((path (or buffer-file-name (bound-and-true-p magit-buffer-file-name)))
+                    ((or (equal path label) (string-suffix-p (concat "/" label) path)))
+                    (offset (- (length path) (length label))))
+          (if buffer-file-name
+              (emacsvox-speak--remember-visited-path (concat (substring path 0 offset) label))
+            (let* ((title (emacsvox-aural--source-name nil t))
+                   (start (string-search path title)))
+              (when start
+                (emacsvox-speak--remember-name
+                 (emacsvox-speak--copy-path-masks title label (+ start offset)))))))))
+    buffer))
+
+(declare-function magit-section-ident "ext:magit-section" (section))
+(declare-function magit-get-section "ext:magit-section" (ident &optional root))
+
+(defun emacsvox-magit--marked-rows ()
+  "Return the starts of marked rows in a Magit buffer.
+Skip unmarked text in one step even when the diff has many faces."
+  (save-excursion
+    (let ((end (point-max)) (rows (make-hash-table :test #'eql)))
+      (cl-labels ((remember (start limit)
+                    (goto-char start)
+                    (while (< (point) limit)
+                      (puthash (pos-bol) t rows)
+                      (forward-line 1))))
+        (dolist (property '(secret emacsvox--overlay-secret
+                            emacsvox-aural--password-source personality))
+          (let ((pos (point-min)) from)
+            (while (setq from (text-property-not-all pos end property nil))
+              (setq pos (next-single-property-change from property nil end))
+              (when (or (not (eq property 'personality))
+                        (emacsvox-aural-voice-inaudible-p (get-text-property from property)))
+                (remember from pos)))))
+        (dolist (overlay (overlays-in (point-min) end))
+          (when (overlay-get overlay 'secret)
+            (remember (max (point-min) (overlay-start overlay))
+                      (min end (overlay-end overlay))))))
+      (hash-table-keys rows))))
+
+(defun emacsvox-magit--row-mask (start)
+  "Identify the section and range of marked text on the row at START."
+  (save-excursion
+    (goto-char start)
+    (when-let* ((section (get-text-property start 'magit-section))
+                (heading (emacsvox-magit--section-value section 'start))
+                ((<= (point-min) heading start)))
+      (let* ((id (magit-section-ident section))
+             (file (and (= start heading) (eq (caar id) 'file)
+                        (emacsvox-magit--section-value-bounds section)))
+             (from (or (car file) start)) (to (or (cdr file) (pos-eol))))
+        (list id (unless file (count-lines heading start))
+              (emacsvox--protect-typed-text (buffer-substring-no-properties from to)
+                                            from to))))))
+
+(defun emacsvox-magit--restore-marks (start text)
+  "Restore the protected ranges of matching TEXT at START in the same view."
+  (pcase-dolist (`(,from ,to ,props) (object-intervals text))
+    (when-let* ((mask (plist-get props 'emacsvox-aural--password-source)))
+      ;; A refresh recreates the original field, including its concealment.
+      (emacsvox--protect-yanked-range
+       (+ start from) (+ start to) (if (eq mask 'concealed) 'concealed-text mask) t))
+    (when (emacsvox-aural-voice-inaudible-p (plist-get props 'personality))
+      (with-silent-modifications
+        (put-text-property (+ start from) (+ start to) 'personality 'inaudible)))))
+
+(defun emacsvox-magit--restore-commit-edges (start end text now)
+  "Keep marks on unchanged parts of TEXT now displayed as NOW from START to END.
+A branch can move while the commit and its subject stay the same."
+  (let ((prefix (1- (abs (compare-strings text nil nil now nil nil))))
+        (suffix (1- (abs (compare-strings (reverse text) nil nil (reverse now) nil nil)))))
+    (when (> prefix 0)
+      (emacsvox-magit--restore-marks start (substring text 0 prefix)))
+    (when (> suffix 0)
+      (emacsvox-magit--restore-marks (- end suffix) (substring text (- suffix))))))
+
+(defun emacsvox-magit--restore-row (id line text)
+  "Restore marks on TEXT at LINE in section ID after a refresh.
+A nil LINE means the file name, whose status prefix can change."
+  (let ((section (magit-get-section id)))
+    ;; A file or hunk can have moved from the worktree to the index or back.
+    (when (and (not section) (assq 'file id))
+      (let ((group (cl-find-if (lambda (part) (memq (car part) '(unstaged staged untracked)))
+                               id)))
+        (when group
+          (setq section
+                (cl-loop for next in (if (eq (car group) 'staged)
+                                         '(unstaged untracked) '(staged))
+                         thereis (magit-get-section (cl-subst (list next) group id)))))))
+    (when-let* ((start (emacsvox-magit--section-value section 'start))
+                ((<= (point-min) start (point-max))))
+      (save-excursion
+        (goto-char start)
+        (when-let* ((range (if line
+                              (and (zerop (forward-line line))
+                                   (eq (get-text-property (point) 'magit-section) section)
+                                   (cons (point) (pos-eol)))
+                            (emacsvox-magit--section-value-bounds section)))
+                    (now (buffer-substring-no-properties (car range) (cdr range))))
+          (cond
+           ((equal text now)
+            (emacsvox-magit--restore-marks (car range) text))
+           ((and (eq (caar id) 'commit) (eq line 0))
+            (emacsvox-magit--restore-commit-edges (car range) (cdr range) text now))))))))
+
+(defvar-local emacsvox-magit--untracked-names nil
+  "Marked file names waiting for Magit to draw a collapsed untracked list.")
+
+(defun emacsvox-magit--untracked-pending-p ()
+  "Check whether the untracked list still needs to draw its rows."
+  (emacsvox-magit--section-value (magit-get-section '((untracked) (status))) 'washer))
+
+(defun emacsvox-magit--refresh-rows (original &rest arguments)
+  "Keep marked rows when ORIGINAL rebuilds a Magit view with ARGUMENTS."
+  (if (not (and (derived-mode-p 'magit-status-mode 'magit-log-mode
+                                'magit-diff-mode 'magit-refs-mode)
+                (bound-and-true-p magit-root-section)))
+      (apply original arguments)
+    (let* ((rows (delq nil (mapcar #'emacsvox-magit--row-mask (emacsvox-magit--marked-rows))))
+           (revision (bound-and-true-p magit-buffer-revision-oid))
+           (names (and emacsvox-magit--untracked-names (emacsvox-magit--untracked-pending-p)
+                       emacsvox-magit--untracked-names))
+           (source (current-buffer))
+           (untracked (symbol-function 'magit-list-untracked-files))
+           deferred)
+      (when (derived-mode-p 'magit-status-mode)
+        (dolist (row rows)
+          (when (and (null (cadr row)) (emacsvox-aural--marked-string-p (nth 2 row)))
+            (push (nth 2 row) names))))
+      ;; Magit reads the file list on refresh but can defer inserting its
+      ;; rows until expansion.  Keep only names still present in that list.
+      (prog1
+          (if (not names)
+              (apply original arguments)
+            (cl-letf (((symbol-function 'magit-list-untracked-files)
+                       (lambda (&rest args)
+                         (let ((files (apply untracked args)))
+                           (if (not (eq source (current-buffer))) files
+                             (mapcar (lambda (file)
+                                       (if-let* ((name (car (member file names))))
+                                           (progn (push name deferred) name)
+                                         file))
+                                     files))))))
+              (apply original arguments)))
+        (setq emacsvox-magit--untracked-names
+              (and deferred (emacsvox-magit--untracked-pending-p) deferred))
+        (when (equal revision (bound-and-true-p magit-buffer-revision-oid))
+          (dolist (row rows)
+            (apply #'emacsvox-magit--restore-row row)))))))
+
+(defun emacsvox-magit--section-copy-source (prefix)
+  "Return the protected source of a section copy with PREFIX."
+  (if (use-region-p)
+      (emacsvox-magit--hunk-copy-source prefix)
+    (when-let* ((section (and (bound-and-true-p magit-root-section)
+                              (magit-current-section)))
+                ;; The revision at a branch tip has different text from the name.
+                ((or prefix (not (memq (emacsvox-magit--section-value section 'type)
+                                       '(branch tag)))))
+                (value (emacsvox-magit--heading-value section))
+                ((emacsvox-aural--marked-string-p value)))
+      value)))
+
+(defvar magit-revision-stack)
+
 (defun emacsvox-magit--call-copy-command (original target arguments)
   "Call copy command ORIGINAL for TARGET with ARGUMENTS."
   (if (not (ems-interactive-p target))
       (apply original arguments)
     ;; Magit displays the value before Emacs decides whether to accept it.
-    (pcase-let ((`(,result . ,copied)
-                 (let ((emacsvox-speak-messages nil))
-                   (emacsvox--observe-copy
-                    original arguments
-                    (and (eq target 'magit-copy-section-value)
-                         (emacsvox-magit--hunk-copy-source (car arguments)))))))
+    (pcase-let* ((source (and (eq target 'magit-copy-section-value)
+                              (emacsvox-magit--section-copy-source (car arguments))))
+                 (stack (bound-and-true-p magit-revision-stack))
+                 (`(,result . ,copied)
+                  (let ((emacsvox-speak-messages nil))
+                    (emacsvox--observe-copy original arguments source))))
+      ;; Magit saves commits separately for later insertion in a draft.
+      (when-let* ((entry (and source (car (bound-and-true-p magit-revision-stack))))
+                  ((not (eq stack magit-revision-stack)))
+                  (revision (car entry))
+                  ((string-prefix-p source revision)))
+        (setcar entry (emacsvox--filter-kill 0 (length source) (lambda () revision) source)))
       (emacsvox-magit--submit-text
        (if copied (emacsvox-magit--copied-content copied) "Nothing to copy here")
        (append
@@ -1290,29 +1670,85 @@ Magit still supplies the actual text and runs the normal copy command."
      (emacsvox-magit--call-copy-command
       original ',target arguments))))
 
-(defconst emacsvox-magit--describe-targets
-  '(magit-describe-section magit-describe-section-briefly)
-  "Magit commands that inspect the section at point.")
+(defun emacsvox-magit--description (text section ident)
+  "Keep heading marks on Magit's description TEXT for SECTION.
+With IDENT the printed identity can repeat a label or include a parent."
+  (while section
+    (when-let* ((value (emacsvox-magit--section-value section 'value))
+                ((stringp value))
+                (copy (emacsvox--plain-yank-choice (emacsvox-magit--heading-value section)))
+                ((or (emacsvox-aural--marked-string-p copy)
+                     (text-property-not-all 0 (length copy) 'personality nil copy))))
+      (let ((quoted (concat "\"" copy "\"")))
+        (dolist (printed (delete-dups (list (format "%S" (substring-no-properties value))
+                                            (format "%S" value))))
+          ;; Escaped characters or printed properties shift the offsets.
+          (let ((replacement (if (equal printed quoted) quoted (copy-sequence printed))))
+            (unless (eq replacement quoted)
+              (when (emacsvox-aural--marked-string-p copy)
+                (put-text-property 0 (length replacement) 'emacsvox-aural--password-source
+                                   (emacsvox-aural--printed-mask copy) replacement))
+              (when (seq-some (lambda (entry)
+                                (emacsvox-aural-voice-inaudible-p
+                                 (plist-get (nth 2 entry) 'personality)))
+                              (object-intervals copy))
+                (put-text-property 0 (length replacement) 'personality 'inaudible replacement)))
+            (setq text (string-replace printed replacement text))))))
+    (setq section (and ident (emacsvox-magit--section-value section 'parent))))
+  text)
 
-(cl-loop
- for target in emacsvox-magit--describe-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (section &rest _)
-     "Present the identity of an inspected Magit section."
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit--submit-text
-        (or
-         (ignore-errors
-           (magit-describe-section-briefly section))
-         "Magit section")
-        (append
-         (emacsvox-magit-section-facts
-          ',target section 'operation-completed)
-         '(:vcs-operation ,target))
-        'notification 'help)))))
+(defun emacsvox-magit--present-description (command section text)
+  "Present TEXT for the SECTION actually described by COMMAND."
+  (emacsvox-magit--submit-text
+   text (append (emacsvox-magit-section-facts command section 'operation-completed)
+                (list :vcs-operation command))
+   'notification 'help))
+
+(defun emacsvox-magit--describe-briefly (original &rest arguments)
+  "Present the identity or lineage printed by ORIGINAL with ARGUMENTS once."
+  (if (not (ems-interactive-p 'magit-describe-section-briefly))
+      (apply original arguments)
+    (let ((section (or (car arguments) (magit-current-section)))
+          (show (symbol-function 'message)) description)
+      (cl-letf (((symbol-function 'message)
+                 (lambda (control &rest values)
+                   (if (and (equal control "%s") (stringp (car values))
+                            (string-prefix-p "#<" (car values)))
+                       (let ((emacsvox-speak-messages nil))
+                         (setq description (emacsvox-magit--description
+                                            (car values) section (cadr arguments)))
+                         (funcall show control description))
+                     (apply show control values)))))
+        (prog1 (apply original arguments)
+          (when description
+            (emacsvox-magit--present-description
+             'magit-describe-section-briefly section description)))))))
+
+(defun emacsvox-magit--describe-section (original &rest arguments)
+  "Present the section ORIGINAL describes in Help with ARGUMENTS.
+Magit can describe the parent that inserted a whole group of rows."
+  (if (not (ems-interactive-p 'magit-describe-section))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (brief (symbol-function 'magit-describe-section-briefly))
+           section description
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (and (equal (car args) "%s, inserter unknown")
+                       (eq (cadr args) description))
+                  (and outer (funcall outer args result))))))
+      (cl-letf (((symbol-function 'magit-describe-section-briefly)
+                 (lambda (&rest values)
+                   (let ((text (apply brief values)))
+                     (if (or description (not (car values))) text
+                       (with-current-buffer source
+                         (setq section (car values)
+                               description (emacsvox-magit--description text section nil))))))))
+        (prog1 (apply original arguments)
+          (when description
+            (emacsvox-magit--present-description
+             'magit-describe-section section description)))))))
 
 (defun emacsvox-magit--call-process-kill (original arguments)
   "Call `magit-process-kill' through ORIGINAL with ARGUMENTS."
@@ -1590,14 +2026,7 @@ Only present the invocation that applies the transient's selected values."
 
 (defconst emacsvox-magit--simple-advice-targets
   (append
-   emacsvox-magit--navigation-targets
-   emacsvox-magit--show-targets
-   '(magit-section-hide
-     magit-section-cycle-global
-     magit-section-toggle
-     magit-section-cycle
-     magit-show-commit
-     magit-section-cycle-diffs
+   '(magit-show-commit
      magit-kill-this-buffer
      magit-blob-visit-file)
    emacsvox-magit--blob-targets
@@ -1606,9 +2035,7 @@ Only present the invocation that applies the transient's selected values."
    '(magit-refresh-all
      magit-process-finish)
    '(magit-commit-add-log)
-   emacsvox-magit--describe-targets
    emacsvox-magit--view-setting-targets
-   emacsvox-magit--blame-navigation-targets
    '(magit-blame-quit
      magit-blame
      magit-blame-cycle-style)
@@ -1626,6 +2053,7 @@ Only present the invocation that applies the transient's selected values."
     magit-blob-visit-file
     magit-blame
     magit-blame-addition
+    magit-blame-echo
     magit-blame-removal
     magit-blame-reverse
     magit-diff-show-or-scroll-up
@@ -1671,7 +2099,7 @@ Only present the invocation that applies the transient's selected values."
             (car arguments))
            ((eq scope 'files) (magit-region-values nil t))
            ((eq scope 'file)
-            (list (emacsvox-magit--section-value section 'value)))
+            (list (emacsvox-magit--heading-value section)))
            ((memq target '(magit-file-stage magit-file-unstage))
             (list (or (and (boundp 'magit-buffer-file-name)
                            magit-buffer-file-name)
@@ -1762,7 +2190,7 @@ SECTION and SUBJECT identify the original selection for outcome messages."
 
 (defun emacsvox-magit--operation-label (operation)
   "Return a concise spoken label for OPERATION."
-  (let* ((name (symbol-name operation))
+  (let* ((name (if operation (symbol-name operation) "Magit command"))
          (name
           (replace-regexp-in-string
            "\\`\\(?:magit\\|git\\)-" "" name)))
@@ -1776,8 +2204,8 @@ SECTION and SUBJECT identify the original selection for outcome messages."
   (append
    (list
     :role 'vcs-view
-    :vcs-view-kind (emacsvox-magit-current-view-kind)
-    :vcs-operation operation)
+    :vcs-view-kind (emacsvox-magit-current-view-kind))
+   (when operation (list :vcs-operation operation))
    (when event (list :events (list event)))))
 
 (defun emacsvox-magit--present-operation
@@ -1822,6 +2250,8 @@ When ASYNCHRONOUS is non-nil, use process facts for terminal states."
          (memq operation emacsvox-magit--dedicated-operation-targets)
          (not (ems-interactive-p operation)))
         (apply original arguments)
+      ;; Anonymous bindings have no command name to publish.
+      (unless (symbolp operation) (setq operation nil))
       (emacsvox-magit--present-operation operation 'started)
       (condition-case error-data
           (let* ((result (apply original arguments))
@@ -1870,7 +2300,7 @@ marker needed by the process adapter."
   "Leave completion speech to the Git command that owns PROCESS.
 Preserve other messages, including errors from ORIGINAL handling EVENT."
   (if (not (or (process-get process 'emacsvox-magit-collected)
-               (process-get process 'emacsvox-magit-operation)))
+               (process-get process 'emacsvox-magit-operation-label)))
       (funcall original process event)
     (let* ((done (concat (capitalize (process-name process)) " finished"))
            (outer (bound-and-true-p emacsvox--message-presenter))
@@ -1896,6 +2326,8 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
            (memq operation emacsvox-magit--dedicated-operation-targets)
            (not (ems-interactive-p operation)))
           (apply original program input arguments)
+        ;; Keep the label for the sentinel, never the binding's environment.
+        (unless (symbolp operation) (setq operation nil))
         (condition-case error-data
             (let* ((process (apply original program input arguments))
                    (label (emacsvox-magit--operation-label operation)))
@@ -1930,14 +2362,113 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
               (emacsvox-magit--buffer-summary))))
          (append
           (emacsvox-magit-view-facts kind 'vcs-view-opened)
-          (list :vcs-operation target))
+          (when (symbolp target) (list :vcs-operation target)))
          'navigation 'open-object)))))
+
+(defvar emacsvox-magit--opening-row nil
+  "Commit ID and source row while Magit opens a revision.")
+
+(defvar-local emacsvox-magit--subject-marks nil
+  "Speech ranges for the revisions in this buffer's history.")
+
+;; Magit runs the mode again on every history move, even in the same buffer.
+(put 'emacsvox-magit--subject-marks 'permanent-local t)
+
+(defun emacsvox-magit--commit-row ()
+  "Read the commit row supplying a log or status visit."
+  (when-let* (((derived-mode-p 'magit-log-mode 'magit-status-mode))
+              (section (magit-current-section))
+              ((eq (emacsvox-magit--section-value section 'type) 'commit))
+              (id (emacsvox-magit--section-value section 'value))
+              ((stringp id)))
+    (cons id (emacsvox--protect-choice-text
+              (buffer-substring-no-properties (pos-bol) (pos-eol)) (pos-bol) (pos-eol)))))
+
+(defun emacsvox-magit--subject-start ()
+  "Return the position of the subject in the current revision."
+  (when-let* (((derived-mode-p 'magit-revision-mode))
+              ((bound-and-true-p magit-root-section))
+              (section (magit-get-section '((commit-message) (commitbuf))))
+              (start (emacsvox-magit--section-value section 'start))
+              ((<= (point-min) start (point-max))))
+    start))
+
+(defun emacsvox-magit--restore-subject ()
+  "Apply marks from the matching commit to its subject and later revisits."
+  (when-let* ((id (bound-and-true-p magit-buffer-revision-oid))
+              (start (emacsvox-magit--subject-start)))
+    (save-excursion
+      (goto-char start)
+      (let* ((size (- (pos-eol) start))
+             (row (cdr emacsvox-magit--opening-row))
+             (key (cons id size))
+             (ranges (cdr (assoc key emacsvox-magit--subject-marks))))
+        (when (and row (> size 0) (string-prefix-p (car emacsvox-magit--opening-row) id)
+                   (string-suffix-p (buffer-substring-no-properties start (pos-eol)) row))
+          (pcase-dolist (`(,from ,to ,props) (object-intervals (substring row (- size))))
+            (let ((mask (plist-get props 'emacsvox-aural--password-source))
+                  (mute (emacsvox-aural-voice-inaudible-p (plist-get props 'personality))))
+              (when (or mask mute)
+                (cl-pushnew (list from to mask mute) ranges :test #'equal)))))
+        (when ranges
+          ;; Save only the ranges.  Use the full ID because a branch can
+          ;; change commits.  Limit the list as Magit does for history.
+          (setf (alist-get key emacsvox-magit--subject-marks nil nil #'equal) ranges)
+          (when-let* ((tail (nthcdr 30 emacsvox-magit--subject-marks))) (setcdr tail nil))
+          (pcase-dolist (`(,from ,to ,mask ,mute) ranges)
+            (when mask (emacsvox--protect-yanked-range (+ start from) (+ start to) mask t))
+            (when mute
+              (with-silent-modifications
+                (put-text-property (+ start from) (+ start to) 'personality 'inaudible)))))))))
+
+(defun emacsvox-magit--refresh-revision (original &rest args)
+  "Keep marks when ORIGINAL draws the revision with ARGS."
+  (prog1 (apply original args)
+    (emacsvox-magit--restore-subject)))
+
+(defun emacsvox-magit--destination-line (&optional visit visibility)
+  "Identify a revision on a VISIT or its header, retaining VISIBILITY."
+  (let ((line (emacsvox-magit--line-content visibility)))
+    (if-let* (((derived-mode-p 'magit-revision-mode))
+              ((or visit
+                   (let ((section (magit-current-section)))
+                     (and (eq (emacsvox-magit--section-value section 'type) 'headers)
+                          (= (pos-bol) (emacsvox-magit--section-value section 'start))))))
+              (start (emacsvox-magit--subject-start))
+              ((/= start (pos-bol))))
+        ;; Many headers consist entirely of a hash, muted by default.
+        (save-excursion
+          (goto-char start)
+          (concat (emacsvox-aural-source-substring start (pos-eol)) ". " line))
+      line)))
+
+(defun emacsvox-magit--restore-history (original &rest args)
+  "Let ORIGINAL restore the view with ARGS before speaking its final row.
+Help restores point only after Magit has finished setting up the view."
+  (let ((ems--interactive-fn-name nil))
+    (apply original args)))
+
+(defun emacsvox-magit--history-row (original buffer)
+  "Describe the restored Magit BUFFER or leave other history to ORIGINAL."
+  (let ((target ems--interactive-fn-name))
+    (if-let* (((memq target '(magit-go-backward magit-go-forward push-button)))
+              (window (get-buffer-window buffer 'visible))
+              ((with-current-buffer buffer (derived-mode-p 'magit-mode))))
+        (with-selected-window window
+          (ems-interactive-p target)
+          (emacsvox-magit--submit-text
+           (emacsvox-magit--destination-line t)
+           (emacsvox-magit-view-facts (emacsvox-magit-current-view-kind) 'focus-entered)
+           'navigation 'select-object))
+      (funcall original buffer))))
 
 (defun emacsvox--advice-magit-setup-buffer-internal-around
     (original &rest arguments)
   "Present a fully refreshed Magit view created through the setup boundary."
   (let* ((target ems--interactive-fn-name)
          (emacsvox-magit--setting-up-buffer t)
+         (emacsvox-magit--opening-row
+          (and (eq (car arguments) 'magit-revision-mode) (emacsvox-magit--commit-row)))
          (buffer (apply original arguments)))
     (when
         (and
@@ -1962,6 +2493,19 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
       (emacsvox-magit--present-opened-buffer buffer target))
     result))
 
+(defun emacsvox-magit--add-advice (target where function &optional props)
+  "Advise TARGET at WHERE with FUNCTION and PROPS, keeping Transient help."
+  ;; Transient puts its description on the symbol, outside the function.
+  ;; Advice normally reconstructs help from the function alone.
+  (let ((doc (and (or (get target 'transient--prefix)
+                      (get target 'transient--suffix))
+                  (get target 'function-documentation))))
+    (advice-add target where function props)
+    ;; Keep plain text and lazy references to compiled documentation.
+    (when (or (stringp doc)
+              (and (stringp (car-safe doc)) (integerp (cdr doc))))
+      (put target 'function-documentation doc))))
+
 (defun emacsvox-magit--install-advice ()
   "Install advice for the Magit functions that are currently loaded."
   (dolist (target (append emacsvox-magit--staging-targets
@@ -1972,13 +2516,13 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
         (advice-remove target (intern (format "emacsvox--advice-%s-after" target))))
       (let ((function (intern (format "emacsvox--advice-%s-around" target))))
         (unless (advice-member-p function target)
-          (advice-add target :around function '((name . emacsvox)))))))
+          (emacsvox-magit--add-advice target :around function '((name . emacsvox)))))))
   (dolist (target emacsvox-magit--simple-advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :after function '((name . emacsvox))))))
   (when
       (fboundp 'magit-diff-show-or-scroll-up)
     (dolist
@@ -1989,16 +2533,20 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
             emacsvox--advice-magit-diff-show-or-scroll-down-around)))
       (pcase-let ((`(,target ,function) entry))
         (unless (advice-member-p function target)
-          (advice-add
+          (emacsvox-magit--add-advice
            target :around function '((name . emacsvox)))))))
-  (dolist (target emacsvox-magit--reference-navigation-targets)
+  (dolist (target (append emacsvox-magit--navigation-targets
+                          emacsvox-magit--visibility-targets
+                          emacsvox-magit--blame-navigation-targets
+                          emacsvox-magit--section-movement-targets
+                          emacsvox-magit--reference-navigation-targets))
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
       (when
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :around function '((name . emacsvox))))))
   (dolist (target emacsvox-magit--copy-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
@@ -2006,7 +2554,7 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :around function '((name . emacsvox))))))
   (dolist (target emacsvox-magit--destination-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
@@ -2014,7 +2562,7 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :around function '((name . emacsvox))))))
   (dolist (target emacsvox-magit--browse-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-around" target))))
@@ -2022,10 +2570,17 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function '((name . emacsvox))))))
+        (emacsvox-magit--add-advice target :around function '((name . emacsvox))))))
   (dolist
       (entry
-       '((magit-setup-buffer-internal
+       '((magit-refresh-buffer emacsvox-magit--refresh-rows)
+         (magit-find-file-noselect emacsvox-magit--visit-file)
+         (magit-revision-refresh-buffer emacsvox-magit--refresh-revision)
+         (magit-xref-restore emacsvox-magit--restore-history)
+         (emacsvox--help-history-after emacsvox-magit--history-row)
+         (magit-describe-section-briefly emacsvox-magit--describe-briefly)
+         (magit-describe-section emacsvox-magit--describe-section)
+         (magit-setup-buffer-internal
           emacsvox--advice-magit-setup-buffer-internal-around)
          (magit-display-buffer
           emacsvox--advice-magit-display-buffer-around)
@@ -2060,7 +2615,7 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
           (and
            (fboundp target)
            (not (advice-member-p function target)))
-        (advice-add target :around function)))))
+        (emacsvox-magit--add-advice target :around function)))))
 
 (dolist
     (feature
@@ -2314,19 +2869,14 @@ with Magit navigation about the source text's voices."
       original ',target ',operation ',icon arguments))))
 
 (cl-loop
- for (target icon) in emacsvox-magit--rebase-view-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
+ for (target scroll) in emacsvox-magit--rebase-view-targets
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
-  `(defun ,advice-function (&rest _)
-     "Present a commit displayed from an interactive rebase."
-     (when (ems-interactive-p ',target)
-       (emacsvox-magit--submit-text
-        "Displayed commit from interactive rebase"
-        (append
-         (emacsvox-magit-view-facts 'commit 'vcs-commit-displayed)
-         '(:vcs-operation show-commit))
-        'navigation ',icon)))))
+  `(defun ,advice-function (original &rest arguments)
+     "Present a revision display or scroll from an interactive rebase."
+     (emacsvox-magit--call-diff-show-or-scroll
+      original ',target ',scroll arguments))))
 
 (defun emacsvox-magit-enable-rebase-feedback ()
   "Install buffer-local completion feedback for a rebase editor."
@@ -2339,33 +2889,19 @@ with Magit navigation about the source text's voices."
 
 (defun emacsvox-magit--install-rebase-advice ()
   "Install advice after Git Rebase loads."
-  (dolist (target (mapcar #'car emacsvox-magit--rebase-action-targets))
-    (let ((function
-           (intern (format "emacsvox--advice-%s-around" target))))
-      (when
-          (and
-           (fboundp target)
-           (not (advice-member-p function target)))
+  (dolist (target (append '(git-rebase-backward-line)
+                          (mapcar #'car emacsvox-magit--rebase-action-targets)
+                          (mapcar #'car emacsvox-magit--rebase-view-targets)))
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+      (when (and (fboundp target) (not (advice-member-p function target)))
         (advice-add target :around function '((name . emacsvox))))))
-  (dolist
-      (target
-       (append
-        '(git-rebase-backward-line)
-        (mapcar #'car emacsvox-magit--rebase-view-targets)))
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when
-          (and
-           (fboundp target)
-           (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox))))))
   (unless
       (advice-member-p
-       #'emacsvox--advice-git-rebase-forward-line-after
+       #'emacsvox--advice-git-rebase-forward-line-around
        'forward-line)
     (advice-add
-     'forward-line :after
-     #'emacsvox--advice-git-rebase-forward-line-after
+     'forward-line :around
+     #'emacsvox--advice-git-rebase-forward-line-around
      '((name . emacsvox)))))
 
 (with-eval-after-load 'git-rebase

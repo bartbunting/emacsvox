@@ -44,6 +44,7 @@
 (require 'org-element)
 
 (defvar emacsvox-speak-messages)
+(declare-function emacsvox-org-speak-line-semantically "emacsvox-org-outline")
 
 ;;; Navigation through descriptive links
 
@@ -143,14 +144,113 @@ Call MOVE with the original COUNT even when starting on a bracket."
           (emacsvox-org--cue-link-entry from)))
     (funcall move count)))
 
+(defun emacsvox-org--link-at-point ()
+  "Return the selected link as displayed, including a multiline label."
+  (when (derived-mode-p 'org-mode)
+    (save-match-data
+      (when-let* ((link (org-element-lineage (org-element-context) 'link t))
+                  (start (org-element-property :begin link))
+                  (end (- (org-element-property :end link)
+                          (or (org-element-property :post-blank link) 0)))
+                  ((<= start (point) (1- end))))
+        ;; Point normally lands on hidden markup.  The parsed description
+        ;; is available even when font lock has yet to hide the address.
+        (when (and org-link-descriptive (org-element-property :contents-begin link))
+          (setq start (org-element-property :contents-begin link)
+                end (org-element-property :contents-end link)))
+        (when (and (< start (point-max)) (> end (point-min)))
+          (emacsvox-aural-source-substring (max start (point-min)) (min end (point-max))))))))
+
+(defun emacsvox-org--move-link (target original arguments)
+  "Read the link reached by TARGET via ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((start (point))
+           (emacsvox-speak-messages nil)
+           (result (apply original arguments))
+           (emacsvox-aural-submission-delivery-policy 'replaceable)
+           (emacsvox-aural-submission-interruption-policy 'lane))
+      ;; Org returns t at a link, including after wrapping back to the
+      ;; only link.  A miss returns the message and restores point.
+      (if (not (eq result t))
+          (emacsvox-aural-submit
+           "No further link found" :module 'org :occasion 'navigation
+           :facts '(:role org-link :events (operation-failed)))
+        (emacsvox-org--submit-text
+         (concat (if (or (eq target 'org-previous-link) (car arguments))
+                     (when (>= (point) start) "Wrapped to end. ")
+                   (when (<= (point) start) "Wrapped to beginning. "))
+                 (or (emacsvox-org--link-at-point) (emacsvox-org--line-content)))
+         (emacsvox-org--feedback-facts 'org-link 'focus-entered 'structure-navigation)
+         'navigation 'large-movement))
+      result)))
+
+(defun emacsvox-org--save-mark (target original arguments)
+  "Read the return key after TARGET saves a mark via ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((emacsvox-speak-messages nil)
+           (result (apply original arguments)))
+      (emacsvox-org--submit-text
+       (or result "Position saved to mark ring")
+       (emacsvox-org--feedback-facts 'org-content 'state-changed nil)
+       'state-change 'mark-object)
+      result)))
+
+(defun emacsvox-org--return-to-mark (target original arguments)
+  "Read the saved position TARGET reaches via ORIGINAL and ARGUMENTS."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((count (or (car arguments) 1))
+           (repeated (eq last-command this-command))
+           ;; Org 9.7 and 9.8 only use the prefix on repeat.  Start at
+           ;; the requested entry without rotating the saved ring.
+           (org-mark-ring (if (or repeated (<= count 1)) org-mark-ring
+                            (nthcdr (1- count) org-mark-ring)))
+           (entry (if repeated
+                      (nthcdr count (or org-mark-ring-last-goto org-mark-ring))
+                    org-mark-ring))
+           (mark (car entry)))
+      (unless (marker-buffer mark)
+        ;; Keep Org's ring traversal and error, but avoid displaying an
+        ;; unrelated buffer when the target of the jump would be nil.
+        (setq org-mark-ring-last-goto entry)
+        (error "Marker does not point anywhere"))
+      ;; Jumping to an inaccessible mark silently stops at the nearer
+      ;; boundary.  Check before Org switches buffers or unfolds a heading.
+      (unless (with-current-buffer (marker-buffer mark)
+                (<= (point-min) (marker-position mark) (point-max)))
+        (setq org-mark-ring-last-goto entry)
+        (user-error "Saved Org position is outside the narrowed section"))
+      (prog1 (apply original arguments)
+        (let ((emacsvox-aural-submission-delivery-policy 'replaceable)
+              (emacsvox-aural-submission-interruption-policy 'lane))
+          (if-let* ((link (emacsvox-org--link-at-point)))
+              (emacsvox-org--submit-text
+               link (emacsvox-org--feedback-facts 'org-link 'focus-entered 'structure-navigation)
+               'navigation 'large-movement)
+            (emacsvox-org-speak-line-semantically
+             'navigation 'focus-entered 'structure-navigation 'large-movement)))))))
+
+(defun emacsvox-org--link-display (target)
+  "Announce the link display selected by TARGET without reading a URL."
+  (when (ems-interactive-p target)
+    (let ((emacsvox-aural-submission-delivery-policy 'replaceable)
+          (emacsvox-aural-submission-interruption-policy 'lane))
+      (emacsvox-org--submit-text
+       (if org-link-descriptive "Descriptive links" "Literal links")
+       (emacsvox-org--feedback-facts 'org-content 'state-changed 'display-changed)
+       'state-change 'button))))
+
 ;;; Opening, inserting and storing links
 
 (defun emacsvox--advice-org-open-at-point-around
     (original &rest arguments)
   "Open an Org link with destination content and one transition cue.
 
-When the link changes buffers, the destination integration owns its content
-while Org owns the single `open-object' cue confirming the transition."
+When a link selects another Org buffer, read its destination.
+Other integrations supply their own content.  Org confirms a buffer
+change with one `open-object' cue."
   (if (not (eq ems--interactive-fn-name 'org-open-at-point))
       (apply original arguments)
     (let ((source-buffer (current-buffer))
@@ -163,7 +263,11 @@ while Org owns the single `open-object' cue confirming the transition."
                (emacsvox-org--feedback-facts
                 'org-link 'focus-entered 'link-opened)))
           (if (not (eq source-buffer (current-buffer)))
-              (emacsvox-org--submit-actions
+              (emacsvox-org--submit-text
+               (when (and (derived-mode-p 'org-mode)
+                          (eq (current-buffer) (window-buffer)))
+                 (font-lock-ensure (line-beginning-position) (line-end-position))
+                 (emacsvox-org--line-content))
                facts 'navigation 'open-object)
             (let ((message
                    (emacsvox-org--new-current-message prior-message)))
