@@ -63,6 +63,22 @@
      (interactive)
      (emacsvox-maths-process-filter (emacsvox-maths-client-process emacsvox-maths) reply))))
 
+(defun emacsvox-maths-test--exchange (command)
+  "Return the feedback and requests from running COMMAND."
+  (let (requests)
+    (list
+     (emacsvox-test--command-output
+      (lambda ()
+        (interactive)
+        (let ((send (symbol-function 'process-send-string)))
+          (cl-letf (((symbol-function 'process-send-string)
+                     (lambda (proc text)
+                       (if (eq proc (emacsvox-maths-client-process emacsvox-maths))
+                           (push text requests)
+                         (funcall send proc text)))))
+            (funcall command)))))
+     (nreverse requests))))
+
 (ert-deftest emacsvox-maths-keeps-a-navigation-label-and-value-together ()
   (emacsvox-maths-test--session
     (should-not (cadr (emacsvox-maths-test--receive "(exp (exp \"Numerator\")")))
@@ -142,6 +158,52 @@
       (goto-char (point-max))
       (should (equal "7" (emacsvox-maths-guess-calc)))
       (should (equal kill-ring '("Previous copy"))))))
+
+(ert-deftest emacsvox-maths-keeps-fast-requests-and-their-privacy-in-order ()
+  (emacsvox-maths-test--session
+    (cl-flet ((answer (text)
+                (emacsvox-maths-test--exchange
+                 (lambda () (emacsvox-maths-process-filter process text)))))
+      (let ((start (emacsvox-maths-test--exchange
+                    (lambda ()
+                      (emacsvox-maths-enter "13260157")
+                      (emacsvox-maths-enter (propertize "74531286+4" 'secret t))
+                      (emacsvox-maths-down)
+                      (emacsvox-maths-enter "13260157")))))
+        (should (equal '("enter: 13260157") (cadr start))))
+      (should-not (cadr (answer "(welcome \"Maths\")\n")))
+      (should-not (cadr (answer "(exp (exp ) (exp \"1326")))
+      (let ((first (answer "0157\"))")))
+        (should (string-search "13260157" (nth 2 (car first))))
+        (should (equal '("enter: 74531286+4") (cadr first))))
+      (let ((second (answer "(exp (exp ) (exp \"74531286 plus four\"))")))
+        (emacsvox-test--check-live-only (car second) "74531286")
+        (should (equal '("down:\n") (cadr second))))
+      (let ((third (answer "(exp (exp ) (exp \"74531286\"))")))
+        (emacsvox-test--check-live-only (car third) "74531286")
+        (should (equal '("enter: 13260157") (cadr third))))
+      (let ((last (answer "(exp \"13260157\")")))
+        (should (string-search "13260157" (nth 2 (car last))))
+        (should-not (cadr last)))
+      (with-current-buffer output
+        (goto-char (point-min))
+        (should-not (emacsvox-aural--marked-at-p (point)))
+        (search-forward "74531286")
+        (should (emacsvox-aural--marked-at-p (1- (point))))
+        (search-forward "13260157")
+        (should-not (emacsvox-aural--marked-at-p (1- (point))))))))
+
+(ert-deftest emacsvox-maths-protects-concealed-and-muted-results ()
+  (emacsvox-maths-test--session
+    (let ((voice-lock-mode t))
+      (dolist (props '((emacsvox-aural--password-source concealed) (personality inaudible)))
+        (emacsvox-maths-test--exchange
+         (lambda () (emacsvox-maths-enter (apply #'propertize "2^3" props))))
+        (let ((out (emacsvox-maths-test--receive
+                    "(exp \"two\" (text ((average-pitch . 6)) \"cubed\"))")))
+          (should-not (string-match-p "two\\|cubed" (car out)))
+          (when (eq (car props) 'emacsvox-aural--password-source)
+            (should-not (string-match-p "two\\|cubed" (nth 2 out)))))))))
 
 (provide 'emacsvox-maths-tests)
 ;;; emacsvox-maths-tests.el ends here

@@ -171,6 +171,9 @@ Otherwise, Examine head of sexp, and applies associated handler to the tail."
       (cl-assert (fboundp handler) t "%s is not  a function.")
       (funcall handler (cdr sexp))))))
 
+(defvar emacsvox-maths--reply-marks nil
+  "Speech marks belonging to the reply being rendered.")
+
 (defun emacsvox-maths--part (part)
   "Render one PART of a reply into the current page."
   (if (eq (car-safe part) 'exp)
@@ -186,7 +189,10 @@ Otherwise, Examine head of sexp, and applies associated handler to the tail."
       (setf (emacsvox-maths-pause emacsvox-maths) nil)
       (atomic-change-group
         (mapc #'emacsvox-maths--part contents)
-        (when (> (point) start) (insert "\f")))
+        (when (> (point) start)
+          (when emacsvox-maths--reply-marks
+            (add-text-properties start (point) emacsvox-maths--reply-marks))
+          (insert "\f")))
       (unless (= (point) start)
         (goto-char start)
         (display-buffer (current-buffer))
@@ -282,37 +288,79 @@ incomplete parse, that is expected to be caught by the caller."
    ;;; return first sexp and move point
   (emacsvox-maths-parse (read (current-buffer))))
 
+(defvar-local emacsvox-maths--requests nil
+  "Requests in the client buffer, starting with the one awaiting a reply.")
+
+(defun emacsvox-maths--send-first (process)
+  "Send the next request to PROCESS and retain only its speech marks."
+  (let ((entry (car emacsvox-maths--requests)))
+    (when entry
+      (let ((request (car entry)))
+        (setcar entry nil)
+        (condition-case err
+            (process-send-string process request)
+          (error
+           (setq emacsvox-maths--requests nil)
+           (signal (car err) (cdr err))))))))
+
+(defun emacsvox-maths--send (command)
+  "Send COMMAND in order, keeping the speech marks of its own expression.
+The server reads one request at a time.  Commands sent together can
+arrive as one TeX expression."
+  (let* ((process (emacsvox-maths-client-process emacsvox-maths))
+         (input (emacsvox-maths-input emacsvox-maths))
+         (marks (when (stringp input)
+                  (append
+                   (when (emacsvox-aural--marked-string-p input)
+                     (list 'emacsvox-aural--password-source
+                           (emacsvox-aural--printed-mask input t)))
+                   (when (cl-loop for (_ _ props) in (object-intervals input)
+                                  thereis (emacsvox-aural-voice-inaudible-p
+                                           (plist-get props 'personality)))
+                     '(personality inaudible)))))
+         (entry (list (cons (substring-no-properties command) marks))))
+    (with-current-buffer (process-buffer process)
+      (if emacsvox-maths--requests
+          (setq emacsvox-maths--requests (nconc emacsvox-maths--requests entry))
+        (setq emacsvox-maths--requests entry)
+        (emacsvox-maths--send-first process)))))
+
+(defun emacsvox-maths--receive (process reply)
+  "Consume one complete REPLY from PROCESS before sending the next request."
+  (let* ((entry (and (not (eq (car-safe reply) 'welcome)) (car emacsvox-maths--requests)))
+         (emacsvox-maths--reply-marks (cdr entry)))
+    (unwind-protect
+        (setf (emacsvox-maths-result emacsvox-maths) (emacsvox-maths-parse reply))
+      (when entry
+        (pop emacsvox-maths--requests)
+        (emacsvox-maths--send-first process)))))
+
 (defun emacsvox-maths-process-filter (proc string)
   "Handle process output from Node math-server.
 All complete chunks of output are consumed. Partial output is
 left for next run."
-  
-  (with-current-buffer (process-buffer proc)
-    (let ((moving (= (point) (process-mark proc))))
-      (save-excursion
-        ;; Insert the text, advancing the process marker.
-        (goto-char (process-mark proc))
-        (insert string)
-        (set-marker (process-mark proc) (point)))
-      ;; Consume process output
-      (save-excursion
-        (goto-char (point-min))
-        (flush-lines "^ *$")
-        (goto-char (point-min))
-        (skip-syntax-forward " >")
-        (let((result nil)
-             (start (point)))
-          (condition-case nil
-              (while (not (eobp))
-                ;; Parse one complete chunk
-                (setq result (emacsvox-maths-read-output))
-                ;; Todo: perhaps accumulate instead of just using recent
-                (setf (emacsvox-maths-result emacsvox-maths) result)
-                (skip-syntax-forward " >")
-                (delete-region start (point))
-                (setq start (point)))
-            (error nil))))
-      (if moving (goto-char (process-mark proc))))))
+  (when (and emacsvox-maths (eq proc (emacsvox-maths-client-process emacsvox-maths))
+             (buffer-live-p (process-buffer proc)))
+    (with-current-buffer (process-buffer proc)
+      (let ((moving (= (point) (process-mark proc))))
+        (save-excursion
+          (goto-char (process-mark proc))
+          (insert string)
+          (set-marker (process-mark proc) (point))
+          (goto-char (point-min))
+          (catch 'partial
+            (while (not (eobp))
+              (skip-chars-forward " \t\r\n")
+              (delete-region (point-min) (point))
+              (unless (eobp)
+                (let ((reply (condition-case nil
+                                 (read (current-buffer))
+                               (end-of-file (throw 'partial nil)))))
+                  ;; A rendering error must not replay this value with
+                  ;; the next request's marks.
+                  (delete-region (point-min) (point))
+                  (emacsvox-maths--receive proc reply))))))
+        (when moving (goto-char (process-mark proc)))))))
 
 ;;;  Setup:
 
@@ -490,9 +538,7 @@ Set calc-language to tex to use this feature."
   
   (emacsvox-maths-ensure-server)        
   (emacsvox-maths-guess-input)         ;guess based on context
-  (process-send-string
-   (emacsvox-maths-client-process emacsvox-maths)
-   (format "enter: %s" (emacsvox-maths-input emacsvox-maths))))
+  (emacsvox-maths--send (format "enter: %s" (emacsvox-maths-input emacsvox-maths))))
 
 ;;;###autoload
 (defun emacsvox-maths-enter (latex)
@@ -504,9 +550,7 @@ Set calc-language to tex to use this feature."
   (when (or (null latex) (string= "" latex))
     (setq latex (read-from-minibuffer "Enter expression:")))
   (setf (emacsvox-maths-input emacsvox-maths) latex)
-  (process-send-string
-   (emacsvox-maths-client-process emacsvox-maths)
-   (format "enter: %s"latex)))
+  (emacsvox-maths--send (format "enter: %s" latex)))
 
 (cl-loop
  for move in
@@ -517,9 +561,7 @@ Set calc-language to tex to use this feature."
      ,(format "Move %s in current Math expression. (auto-generated)" move)
      (interactive)
      
-     (process-send-string
-      (emacsvox-maths-client-process emacsvox-maths)
-      ,(format "%s:\n" move)))))
+     (emacsvox-maths--send ,(format "%s:\n" move)))))
 
 ;;;  Output: spoken-math mode:
 
