@@ -19,6 +19,7 @@
          (todo-visited nil)
          (todo-descending-counts nil)
          (todo-categories-buffer (generate-new-buffer-name "*Test Todo Categories*"))
+         (todo-edit-buffer (generate-new-buffer-name "*Test Todo Edit*"))
          (todo-files-function
           (lambda (&optional archived &rest _)
             (if archived (and (file-exists-p archive) (list archive)) (list file))))
@@ -55,7 +56,8 @@
           (goto-char (point-min))
           (funcall function))
       (dolist (visiting (list buffer (get-file-buffer archive)
-                              (get-buffer todo-categories-buffer)))
+                              (get-buffer todo-categories-buffer)
+                              (get-buffer todo-edit-buffer)))
         (when (buffer-live-p visiting)
           (with-current-buffer visiting
             (set-buffer-modified-p nil)
@@ -487,5 +489,50 @@
            (emacsvox-test--check-live-only out "Pears")
            (should-not (string-search "Mute" (car out)))))
        (should-not (search-forward "Pears" nil t))))))
+
+(ert-deftest emacsvox-todo-multiline-editor-keeps-voices-and-masks ()
+  "Preserve explicit mutes while editing and when Todo indents new lines."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Pears Mute" "Pears Mute"))
+   (lambda ()
+     (let ((source (current-buffer)) (voice-lock-mode t))
+       (emacsvox-todo-test--protect-item t)
+       (todo-edit-item--text 'multiline)
+       (should (eq source (buffer-base-buffer)))
+       (goto-char (point-min))
+       (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+         (emacsvox-test--check-live-only out "Pears")
+         (should-not (string-search "Mute" (car out))))
+       (goto-char (point-max))
+       (insert "\ncontinued")
+       (emacsvox-test--command-output #'todo-edit-quit)
+       (should (eq source (current-buffer)))
+       (should (string-search "\n\tcontinued" (buffer-string)))
+       (emacsvox-todo-test--check-items 0)))))
+
+(ert-deftest emacsvox-todo-insert-region-keeps-marks-after-indentation ()
+  "Copy a selection from another buffer and keep the marks on its second line."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Plums"))
+   (lambda ()
+     (let ((dest (current-buffer))
+           (file buffer-file-name)
+           (current-prefix-arg 1)
+           (transient-mark-mode t)
+           (voice-lock-mode t))
+       (with-temp-buffer
+         (switch-to-buffer (current-buffer))
+         (setq-local todo-current-todo-file file)
+         (insert "Fruit\nPears Mute")
+         (goto-char (point-min))
+         (emacsvox-todo-test--protect-item t)
+         (set-mark (point-max))
+         (todo-insert-item--basic nil nil nil nil 'region))
+       (with-current-buffer dest
+         (goto-char (point-min))
+         (search-forward "Fruit\n\tPears")
+         (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+           (emacsvox-test--check-live-only out "Pears")
+           (should-not (string-search "Mute" (car out)))))))))
 
 (provide 'emacsvox-todo-mode-tests)

@@ -117,10 +117,23 @@ Todo builds one string for all marked tasks in their original order."
 (defvar emacsvox-todo--editing nil
   "Non-nil while Todo reads or copies an item for insertion.")
 
+(defun emacsvox-todo--indented-copy (start end)
+  "Keep speech marks on START to END when Todo indents continuation lines."
+  (replace-regexp-in-string
+   "\\(\n\\)[^[:blank:]]" "\n\t"
+   (emacsvox-todo--item-text (buffer-substring-no-properties start end) start)
+   nil nil 1))
+
+(defvar emacsvox-todo--region nil
+  "Selected text as it will appear after the date on a new task.")
+
 (defun emacsvox-todo--edit-text (original &rest args)
   "Preserve speech marks through the initial value and edits by ORIGINAL with ARGS."
   (let ((emacsvox-todo--moving-from (current-buffer))
         (emacsvox-todo--editing t)
+        (emacsvox-todo--region
+         (when (and (eq (nth 4 args) 'region) (use-region-p))
+           (emacsvox-todo--indented-copy (region-beginning) (region-end))))
         (minibuffer-allow-text-properties t))
     (apply original args)))
 
@@ -129,11 +142,50 @@ Todo builds one string for all marked tasks in their original order."
 
 (defun emacsvox-todo--plain-item (args)
   "Keep speech marks in ARGS without importing minibuffer formatting or actions."
-  (if (and emacsvox-todo--editing (stringp (car args)))
-      (cons (emacsvox--plain-yank-choice (car args)) (cdr args))
-    args))
+  (if (not (and emacsvox-todo--editing (stringp (car args))))
+      args
+    (let ((item (car args)))
+      (when (and emacsvox-todo--region (not (string-empty-p emacsvox-todo--region))
+                 (string-suffix-p emacsvox-todo--region item))
+        (setq item (concat (substring item 0 (- (length emacsvox-todo--region)))
+                           emacsvox-todo--region)))
+      (cons (emacsvox--plain-yank-choice item) (cdr args)))))
 
 (advice-add 'todo-insert-with-overlays :filter-args #'emacsvox-todo--plain-item)
+
+(defun emacsvox-todo--indirect-mutes ()
+  "Keep explicit mutes in the indirect task editor, which has its own overlays."
+  (when-let* ((source (buffer-base-buffer))
+              (start (point-min)) (end (point-max)))
+    (dolist (overlay (with-current-buffer source (overlays-in start end)))
+      (when (emacsvox-aural-voice-inaudible-p (overlay-get overlay 'personality))
+        (overlay-put (make-overlay (max start (overlay-start overlay))
+                                   (min end (overlay-end overlay)))
+                     'personality 'inaudible)))))
+
+(add-hook 'todo-edit-mode-hook #'emacsvox-todo--indirect-mutes)
+
+(defun emacsvox-todo--restore-copy (start text)
+  "Reapply marks on an exact copy of TEXT at START."
+  (let ((end (+ start (length text))))
+    (when (and text (<= (point-min) start end (point-max))
+               (equal text (buffer-substring-no-properties start end)))
+      (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords text))
+      (emacsvox--restore-inserted-voices start end text))))
+
+(defun emacsvox-todo--finish-edit (original &rest args)
+  "Preserve marks when ORIGINAL with ARGS rewrites a whole item to indent it."
+  (let* ((source (buffer-base-buffer))
+         (start (point-min))
+         (copy (when (and source (save-excursion
+                                   (goto-char start)
+                                   (re-search-forward "\n[^[:blank:]]" nil t)))
+                 (emacsvox-todo--indented-copy start (point-max)))))
+    (prog1 (apply original args)
+      (when (and copy (eq source (current-buffer)))
+        (emacsvox-todo--restore-copy start copy)))))
+
+(advice-add 'todo-edit-quit :around #'emacsvox-todo--finish-edit)
 
 (defvar emacsvox-todo--archive-source nil
   "Source buffer while Todo archives a complete category's done section.")
@@ -170,10 +222,7 @@ still exist and point is just after the newly inserted section."
     (let* ((text (with-current-buffer emacsvox-todo--archive-source
                    (emacsvox-todo--done-section)))
            (start (- (point) (length text))))
-      (when (and text (>= start (point-min))
-                 (equal text (buffer-substring-no-properties start (point))))
-        (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords text))
-        (emacsvox--restore-inserted-voices start (point) text)))))
+      (emacsvox-todo--restore-copy start text))))
 
 (advice-add 'todo-update-count :before #'emacsvox-todo--archived-section)
 
