@@ -86,6 +86,144 @@ announcing the destination."
 
 (declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
 
+;;; Numeric conversions discard text properties.  A stack entry, saved
+;;; slot or register has a stable identity even if two numbers are equal.
+
+(defvar emacsvox-calculator--entries (make-hash-table :test #'eq :weakness 'key)
+  "Speech marks retained while Calculator holds the matching entry.")
+
+(defun emacsvox-calculator--combine (left right)
+  "Combine protection and mutes from LEFT and RIGHT."
+  (cond
+   ((not left) right)
+   ((not right) left)
+   (t
+    (let* ((property 'emacsvox-aural--password-source)
+           (a (plist-get left property)) (b (plist-get right property))
+           (kind (if (eq a 'concealed-text) a (or b a))))
+      (append (and kind (list property kind))
+              (and (or (plist-get left 'personality) (plist-get right 'personality))
+                   '(personality inaudible)))))))
+
+(defun emacsvox-calculator--marks (text)
+  "Extract only the protection and explicit mute of TEXT."
+  (when text
+    (append
+     (when (emacsvox-aural--marked-string-p text)
+       (list 'emacsvox-aural--password-source (emacsvox-aural--printed-mask text t)))
+     (when (cl-loop for (_ _ props) in (object-intervals text)
+                    for voice = (plist-get props 'personality)
+                    for mirror = (plist-get props 'emacsvox--overlay-personality)
+                    thereis (or (emacsvox-aural-voice-inaudible-p voice)
+                                (and (consp mirror) (equal (car mirror) voice)
+                                     (emacsvox-aural-voice-inaudible-p (cdr mirror)))))
+       '(personality inaudible)))))
+
+(defun emacsvox-calculator--marked (text marks)
+  "Return TEXT with MARKS, leaving the original string alone."
+  (if (not (and text marks)) text
+    (let ((copy (copy-sequence text)))
+      (add-text-properties 0 (length copy) marks copy)
+      (emacsvox--overlay-nonsticky
+       0 (length copy) '(personality emacsvox-aural--password-source) copy)
+      copy)))
+
+(defun emacsvox-calculator--collect (entries &optional until)
+  "Combine marks on ENTRIES up to the shared tail UNTIL."
+  (let (marks)
+    (while (and entries (not (eq entries until)))
+      (setq marks (emacsvox-calculator--combine marks (gethash entries emacsvox-calculator--entries))
+            entries (cdr entries)))
+    marks))
+
+(defun emacsvox-calculator--push (original)
+  "Retain input marks when ORIGINAL converts the typed value to a number."
+  (let ((marks (emacsvox-calculator--marks calculator-curnum)))
+    ;; An overlay added since the last redraw is absent from the number.
+    (when (eq calculator-buffer (current-buffer))
+      (let* ((end (point-max))
+             (start (if calculator-curnum
+                        (max (point-min) (- end (length calculator-curnum) 1))
+                      (point-min)))
+             (display (emacsvox-calculator--marks (emacsvox-aural-source-substring start end))))
+        (cond
+         (calculator-curnum (setq marks (emacsvox-calculator--combine marks display)))
+         ((and display calculator-stack (not (emacsvox-calculator--collect calculator-stack)))
+          (puthash calculator-stack display emacsvox-calculator--entries)))))
+    (prog1 (funcall original)
+      (when (and marks calculator-stack)
+        (puthash calculator-stack marks emacsvox-calculator--entries)))))
+
+(advice-add 'calculator-push-curnum :around #'emacsvox-calculator--push)
+
+(defun emacsvox-calculator--reduce (original precedence)
+  "Protect the value ORIGINAL derives from operands at PRECEDENCE."
+  (let* ((last calculator-last-opXY)
+         (result (funcall original precedence)))
+    (when result
+      (let ((marks (emacsvox-calculator--collect calculator-stack (cdr result))))
+        (pcase (and (consp (car calculator-stack)) (cadar calculator-stack))
+          ((or 'avg 'tot)
+           (setq marks (emacsvox-calculator--combine
+                        marks (emacsvox-calculator--collect calculator-saved-list))))
+          ((or 'repR 'repL)
+           (setq marks (emacsvox-calculator--combine
+                        marks (gethash last emacsvox-calculator--entries)))))
+        (when marks
+          (puthash result marks emacsvox-calculator--entries)
+          (when (and calculator-last-opXY (not (eq last calculator-last-opXY)))
+            (puthash calculator-last-opXY marks emacsvox-calculator--entries)))))
+    result))
+
+(advice-add 'calculator-reduce-stack-once :around #'emacsvox-calculator--reduce)
+
+(defvar emacsvox-calculator--incoming nil
+  "Marks supplied by the current paste or register recall.")
+
+(defun emacsvox-calculator--input (original &rest args)
+  "Capture speech marks when ORIGINAL pastes a single number with ARGS."
+  (let ((emacsvox-calculator--incoming nil)
+        (convert (symbol-function 'calculator-string-to-number)))
+    (cl-letf (((symbol-function 'calculator-string-to-number)
+               (lambda (text)
+                 (setq emacsvox-calculator--incoming (emacsvox-calculator--marks text))
+                 (funcall convert text))))
+      (apply original args))))
+
+(advice-add 'calculator-paste :around #'emacsvox-calculator--input)
+
+(defvar emacsvox-calculator--recalling nil
+  "Non-nil while Calculator selects a saved value.")
+
+(defun emacsvox-calculator--recall (original &rest args)
+  "Distinguish ORIGINAL selecting a saved number from computing an equal number.
+Pass ARGS through unchanged."
+  (let ((emacsvox-calculator--recalling t)) (apply original args)))
+
+(advice-add 'calculator-saved-move :around #'emacsvox-calculator--recall)
+(advice-add 'calculator-clear :around #'emacsvox-calculator--recall)
+
+(defun emacsvox-calculator--display ()
+  "Restore marks before Calculator combines the formatted stack and input."
+  (when calculator-curnum
+    (setq calculator-curnum
+          (emacsvox-calculator--marked
+           calculator-curnum (or emacsvox-calculator--incoming
+                                 (emacsvox-calculator--marks calculator-curnum)))))
+  (when (and calculator-stack calculator-display-fragile
+             (or calculator-add-saved emacsvox-calculator--recalling))
+    (when-let* ((slot (nthcdr calculator-saved-ptr calculator-saved-list))
+                (source (if calculator-add-saved calculator-stack slot))
+                (marks (gethash source emacsvox-calculator--entries)))
+      (puthash (if calculator-add-saved slot calculator-stack)
+               marks emacsvox-calculator--entries)))
+  (when-let* ((marks (and calculator-stack-display
+                          (emacsvox-calculator--collect calculator-stack))))
+    (setcdr calculator-stack-display
+            (emacsvox-calculator--marked (cdr calculator-stack-display) marks))))
+
+(advice-add 'calculator-get-display :before #'emacsvox-calculator--display)
+
 (defun emacsvox-calculator--value ()
   "Read the formatted expression without the prompt and cursor."
   (let ((text (string-trim-right (concat (cdr calculator-stack-display) calculator-curnum))))
@@ -243,7 +381,7 @@ NUMBER is the input that was still being typed."
   (if (not (eq ems--interactive-fn-name 'calculator-copy))
       (apply original arguments)
     (pcase-let ((`(,result . ,saved)
-                 (emacsvox--observe-copy original arguments nil 'declined)))
+                 (emacsvox--observe-copy original arguments t 'declined)))
       (when (and (ems-interactive-p 'calculator-copy) saved)
         (emacsvox--present-copy 'calculator saved))
       result)))
