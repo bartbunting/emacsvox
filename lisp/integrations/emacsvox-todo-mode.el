@@ -114,6 +114,27 @@ Todo builds one string for all marked tasks in their original order."
 (dolist (command '(todo-set-item-priority todo-item-done todo-move-item))
   (advice-add command :around #'emacsvox-todo--relocate))
 
+(defvar emacsvox-todo--editing nil
+  "Non-nil while Todo reads or copies an item for insertion.")
+
+(defun emacsvox-todo--edit-text (original &rest args)
+  "Preserve speech marks through the initial value and edits by ORIGINAL with ARGS."
+  (let ((emacsvox-todo--moving-from (current-buffer))
+        (emacsvox-todo--editing t)
+        (minibuffer-allow-text-properties t))
+    (apply original args)))
+
+(dolist (command '(todo-edit-item--text todo-insert-item--basic))
+  (advice-add command :around #'emacsvox-todo--edit-text))
+
+(defun emacsvox-todo--plain-item (args)
+  "Keep speech marks in ARGS without importing minibuffer formatting or actions."
+  (if (and emacsvox-todo--editing (stringp (car args)))
+      (cons (emacsvox--plain-yank-choice (car args)) (cdr args))
+    args))
+
+(advice-add 'todo-insert-with-overlays :filter-args #'emacsvox-todo--plain-item)
+
 (defvar emacsvox-todo--archive-source nil
   "Source buffer while Todo archives a complete category's done section.")
 

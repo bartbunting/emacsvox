@@ -451,4 +451,41 @@
        (should (string-search "/on.ogg" (car (emacsvox-test--command-output command))))
        (should (string-search "/off.ogg" (car (emacsvox-test--command-output command))))))))
 
+(ert-deftest emacsvox-todo-edit-prompt-keeps-private-and-muted-words ()
+  "Edit a task in both minibuffer forms and read the saved text."
+  (skip-unless (display-graphic-p))
+  (dolist (key '(?e ?h))
+    (emacsvox-todo-test--with-file
+     '(("Orchard" "Pears Mute" "Pears Mute"))
+     (lambda ()
+       (let ((voice-lock-mode t)
+             (inhibit-message nil)
+             (minibuffer-history nil)
+             (unread-command-events (list 13)))
+         (emacsvox-todo-test--protect-item t)
+         (cl-letf (((symbol-function 'read-key) (lambda (&rest _) key)))
+           (let ((out (minibuffer-with-setup-hook
+                          (lambda () (goto-char (point-max)) (insert " ripe"))
+                        (emacsvox-test--command-output #'todo-edit-item))))
+             (emacsvox-test--check-live-only out "Pears")
+             (should-not (string-search "Mute" (car out)))))
+         (should (string-search "Pears Mute ripe" (buffer-string)))
+         (emacsvox-todo-test--check-items 0))))))
+
+(ert-deftest emacsvox-todo-copy-item-keeps-marks-on-both-copies ()
+  "Check speech in the original item and in the inserted copy."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Pears Mute" "Plums"))
+   (lambda ()
+     (let ((voice-lock-mode t) (current-prefix-arg 2))
+       (emacsvox-todo-test--protect-item t)
+       (todo-insert-item--basic nil nil nil nil 'copy)
+       (goto-char (point-min))
+       (dotimes (_ 2)
+         (search-forward "Pears")
+         (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+           (emacsvox-test--check-live-only out "Pears")
+           (should-not (string-search "Mute" (car out)))))
+       (should-not (search-forward "Pears" nil t))))))
+
 (provide 'emacsvox-todo-mode-tests)
