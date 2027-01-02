@@ -7203,12 +7203,14 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                                  (concat "sh source block, 1 line. "
                                          (plist-get location :body)))))))
             (goto-char (plist-get (car locations) :position))
-            (emacsvox-agent-shell-test--capture-events
-              (emacsvox-agent-shell-next-source-block))
-            (should (= (point) (plist-get (cadr locations) :position)))
-            (emacsvox-agent-shell-test--capture-events
-              (emacsvox-agent-shell-previous-source-block))
-            (should (= (point) (plist-get (car locations) :position)))))))))
+            ;; Direct calls bypass the command loop that clears repeat keys.
+            (cl-letf (((symbol-function 'set-transient-map) #'ignore))
+              (emacsvox-agent-shell-test--capture-events
+                (emacsvox-agent-shell-next-source-block))
+              (should (= (point) (plist-get (cadr locations) :position)))
+              (emacsvox-agent-shell-test--capture-events
+                (emacsvox-agent-shell-previous-source-block))
+              (should (= (point) (plist-get (car locations) :position))))))))))
 
 (ert-deftest emacsvox-agent-shell-yank-dwim-speaks-interactive-text-once ()
   "Agent Shell text paste should inherit yank speech and prefix handling."
