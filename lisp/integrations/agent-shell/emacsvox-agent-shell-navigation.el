@@ -306,11 +306,17 @@ PREDICATE receives TEXT and the start position of each property run."
          (tables
           (emacsvox-agent-shell--string-property-run-count
            answer 'agent-shell-markdown-table-source))
+         (diagrams
+          (emacsvox-agent-shell--string-run-count
+           answer (lambda (text start)
+                    (eql 0 (plist-get (get-text-property start 'emacsvox-text-tree-diagram text)
+                                      :index)))))
          (parts
           (list (format "%d %s" lines (if (= lines 1) "line" "lines")))))
     (dolist (entry `((,headings . "heading")
                      (,source-blocks . "code block")
-                     (,tables . "table")))
+                     (,tables . "table")
+                     (,diagrams . "diagram")))
       (when (> (car entry) 0)
         (setq parts
               (append
@@ -321,7 +327,9 @@ PREDICATE receives TEXT and the start position of each property run."
                         (if (= (car entry) 1) "" "s")))))))
     (format "Last completed response: %s. Begins: %s"
             (string-join parts ", ")
-            (emacsvox-agent-shell--response-overview-preview answer))))
+            (emacsvox-agent-shell--response-overview-preview
+             (if (zerop diagrams) answer
+               (emacsvox-agent-shell--remove-visual-chrome-for-speech answer))))))
 
 (defun emacsvox-agent-shell-speak-last-response ()
   "Speak the latest completed agent answer in full without moving point."
@@ -385,7 +393,7 @@ PREDICATE receives TEXT and the start position of each property run."
           plain)))))
 
 (defun emacsvox-agent-shell--plain-text-with-facts (text)
-  "Copy TEXT retaining only explicit presentation facts.
+  "Copy TEXT with explicit facts and their structural cue boundaries.
 Discard renderer metadata so prepared tree speech is not described twice."
   (let ((plain (substring-no-properties text)) (offset 0))
     (while (< offset (length text))
@@ -393,7 +401,10 @@ Discard renderer metadata so prepared tree speech is not described twice."
                    offset 'emacsvox-aural-facts text (length text)))
             (facts (get-text-property offset 'emacsvox-aural-facts text)))
         (when facts
-          (put-text-property offset next 'emacsvox-aural-facts facts plain))
+          (put-text-property offset next 'emacsvox-aural-facts facts plain)
+          (when (eq (plist-get facts :role) 'tree-indicator)
+            (put-text-property offset next 'emacsvox-aural-object
+                               (get-text-property offset 'emacsvox-aural-object text) plain)))
         (setq offset next)))
     plain))
 
@@ -1368,7 +1379,13 @@ the legacy fallback when its local boundary metadata is incomplete."
     'face 'agent-shell-markdown-source-block-language)
    " "
    (propertize
-    (or (plist-get location :body) "")
+    ;; Agent Shell's copy API returns an unmarked string.  Keep the
+    ;; renderer's annotations when reading an enclosing diagram panel.
+    (let ((range (emacsvox-agent-shell--property-range-at-position
+                  'agent-shell-markdown-source-block-body (plist-get location :position))))
+      (if (and range (text-property-not-all (car range) (cdr range) 'emacsvox-text-tree-id nil))
+          (concat (emacsvox-aural-source-substring (car range) (cdr range)) "\n")
+        (or (plist-get location :body) "")))
     'face 'agent-shell-markdown-source-block)))
 
 (defun emacsvox-agent-shell--activity-group-speech-label (label)
@@ -1636,8 +1653,8 @@ RECURSIVE selects the enclosing group when the command toggles its children."
 
 (defun emacsvox-agent-shell--source-block-at-point ()
   "Return the semantic source block containing point, or signal an error."
-  (let ((location (emacsvox-agent-shell--block-location-at-point)))
-    (unless (eq (plist-get location :type) 'source-block)
+  (let ((location (emacsvox-agent-shell--source-block-location-at-position (point))))
+    (unless location
       (user-error "Not in a rendered source block"))
     location))
 
@@ -1780,19 +1797,20 @@ When invoked by `[' at an editable prompt, insert that character instead."
   (emacsvox-agent-shell--navigate-block-at-point 'backward))
 
 (defun emacsvox-agent-shell-next-tree ()
-  "Move to the next recognized text tree and speak its root.
+  "Move to the next recognised tree or diagram and speak its first item.
 Use the existing bracket repeat map for further tree movement."
   (interactive)
   (emacsvox-agent-shell--navigate-block-at-point 'forward 'tree))
 
 (defun emacsvox-agent-shell-previous-tree ()
-  "Move to the previous recognized text tree and speak its root.
+  "Go to the previous recognised tree or diagram and read its first item.
 Use the existing bracket repeat map for further tree movement."
   (interactive)
   (emacsvox-agent-shell--navigate-block-at-point 'backward 'tree))
 
 (defun emacsvox-agent-shell-tree-parent ()
-  "Move to the parent of the current recognized text-tree node and read it."
+  "Read the parent of the current tree item or the preceding diagram stage.
+Move point there so you can follow the path back to its start."
   (interactive)
   (let* ((line (line-beginning-position))
          (input (emacsvox-agent-shell--live-input-bounds))
@@ -1814,6 +1832,166 @@ Use the existing bracket repeat map for further tree movement."
       (goto-char parent)
       (tts-stop)
       (emacsvox-agent-shell--speak-tree-node tree))))
+
+;;; Diagram exploration
+
+(defvar-local emacsvox-agent-shell--diagram-nodes nil
+  "Vector of nodes in reading order in this diagram snapshot.")
+(defvar-local emacsvox-agent-shell--diagram-source nil
+  "Original transcript for resolving buffer-local feedback.")
+
+(defun emacsvox-agent-shell--diagram-say (text)
+  "Speak TEXT with the transcript's feedback preferences when available."
+  (with-current-buffer (if (buffer-live-p emacsvox-agent-shell--diagram-source)
+                           emacsvox-agent-shell--diagram-source
+                         (current-buffer))
+    (tts-stop)
+    (emacsvox-agent-shell--submit-text-feedback
+     text (emacsvox-agent-shell--block-facts 'tree 'focus-entered)
+     'navigation)))
+
+(defun emacsvox-agent-shell--diagram-summary ()
+  "Describe the length and structure of this snapshot."
+  (let* ((nodes emacsvox-agent-shell--diagram-nodes)
+         (root (aref nodes 0))
+         (count (length nodes)))
+    (if (eq (plist-get root :kind) 'pipeline)
+        (format "Pipeline, %d stages. From %s to %s." count
+                (plist-get root :label) (plist-get (aref nodes (1- count)) :label))
+      (let ((forks (cl-count-if
+                    (lambda (node)
+                      (and (eql (plist-get node :number) 1)
+                           (> (plist-get (plist-get node :group) :size) 1)))
+                    nodes)))
+        (format "Diagram, %d items. %d branch %s. Starts at %s."
+                count forks (if (= forks 1) "point" "points") (plist-get root :label))))))
+
+(defun emacsvox-agent-shell--diagram-path (node)
+  "Return the path from the root to NODE in the current snapshot."
+  (let (labels)
+    (while node
+      (push (plist-get node :label) labels)
+      (setq node (when-let* ((parent (plist-get node :parent)))
+                   (aref emacsvox-agent-shell--diagram-nodes parent))))
+    (string-join labels ", ")))
+
+(defconst emacsvox-agent-shell--diagram-help
+  (concat "Up and Down read in order. Left goes to the parent. "
+          "Right follows the first connection. Brackets move between siblings. "
+          "Home goes to the start. Space repeats. p reads the path. "
+          "s summarises. q returns.")
+  "Spoken help for the diagram snapshot.")
+
+(defun emacsvox-agent-shell--diagram-action (action)
+  "Perform ACTION in a read-only diagram.  Never move the transcript point."
+  (let* ((nodes emacsvox-agent-shell--diagram-nodes)
+         (index (or (get-text-property (pos-bol) 'emacsvox-diagram-index)
+                    (user-error "No diagram item here")))
+         (node (aref nodes index))
+         (parent (plist-get node :parent))
+         (next (1+ index)))
+    (emacsvox-agent-shell--diagram-say
+     (pcase action
+       ('summary (emacsvox-agent-shell--diagram-summary))
+       ('path (emacsvox-agent-shell--diagram-path node))
+       ('help emacsvox-agent-shell--diagram-help)
+       ('repeat (plist-get node :label))
+       (_
+        (let* ((target
+                (pcase action
+                  ('next (if (< next (length nodes)) next (user-error "Last item")))
+                  ('previous (if (> index 0) (1- index) (user-error "First item")))
+                  ('root 0)
+                  ('parent (or parent (user-error "At the start")))
+                  ('child (if (and (< next (length nodes))
+                                   (eql index (plist-get (aref nodes next) :parent)))
+                              next (user-error "No outgoing connection")))
+                  ('next-sibling
+                   (or (cl-position parent nodes :start next
+                                    :key (lambda (item) (plist-get item :parent)))
+                       (user-error "No next sibling")))
+                  ('previous-sibling
+                   (or (cl-position parent nodes :end index :from-end t
+                                    :key (lambda (item) (plist-get item :parent)))
+                       (user-error "No previous sibling")))))
+               (destination (aref nodes target)))
+          (goto-char (plist-get destination :position))
+          (concat (emacsvox-text-tree--diagram-step destination node)
+                  (plist-get destination :label))))))))
+
+(defvar emacsvox-agent-shell-diagram-mode-map
+  (let ((map (make-sparse-keymap)))
+    (set-keymap-parent map special-mode-map)
+    (dolist (entry '(("<down>" . next) ("C-n" . next) ("<up>" . previous) ("C-p" . previous)
+                     ("<left>" . parent) ("<right>" . child) ("<home>" . root)
+                     ("[" . previous-sibling) ("]" . next-sibling)
+                     ("SPC" . repeat) ("p" . path) ("s" . summary) ("?" . help)))
+      (let ((action (cdr entry)))
+        (keymap-set map (car entry)
+                    (lambda () (interactive) (emacsvox-agent-shell--diagram-action action)))))
+    (keymap-set map "q" (lambda () (interactive) (tts-stop) (quit-window t)))
+    map)
+  "Keys active only in the separate diagram buffer.")
+
+(define-derived-mode emacsvox-agent-shell-diagram-mode special-mode "Agent diagram"
+  "Explore a snapshot of an Agent Shell diagram.  Press ? for help."
+  :interactive nil
+  (setq-local truncate-lines t))
+
+(defun emacsvox-agent-shell-explore-diagram ()
+  "Explore the pipeline or branching diagram at point in a read-only buffer.
+Up and Down read in order.  Left visits the parent and Right follows the
+first connection.  Press p for the path, s for a summary and q to return."
+  (interactive)
+  (let* ((source (current-buffer))
+         (input (emacsvox-agent-shell--live-input-bounds))
+         (range (and (derived-mode-p 'agent-shell-mode 'agent-shell-viewport-view-mode)
+                     (not (and input (>= (point) (car input))))
+                     (emacsvox-agent-shell--property-range-at-position
+                      'emacsvox-text-tree-id (point))))
+         (origin (point)) (count 0) selected items)
+    (unless (and range (get-text-property (car range) 'emacsvox-text-tree-diagram))
+      (user-error "No recognised diagram here"))
+    ;; Collect only labels and connection data.  Source keymaps, display
+    ;; properties and streaming edits must not reach the explorer.
+    (save-excursion
+      (goto-char (car range))
+      (while (< (point) (cdr range))
+        (when-let* ((node (get-text-property (point) 'emacsvox-text-tree-diagram)))
+          (let ((pos (point)) (end (pos-eol)))
+            (while (< pos end)
+              (when (or (invisible-p pos) (get-char-property pos 'secret)
+                        (get-char-property pos 'emacsvox-aural--password-source))
+                (user-error "Diagram contains hidden text"))
+              (setq pos (next-char-property-change pos end))))
+          (unless (eql (plist-get node :index) count)
+            (user-error "Incomplete diagram"))
+          (when (and (not selected) (<= origin (pos-eol)))
+            (setq selected (plist-get node :index)))
+          (cl-incf count)
+          (let ((label (emacsvox-text-tree--speech-text
+                        (buffer-substring (point) (pos-eol)))))
+            (push (append (list :position nil :label (substring-no-properties label))
+                          node)
+                  items)))
+        (forward-line 1)))
+    (let* ((nodes (vconcat (nreverse items)))
+           (current (aref nodes (or selected 0))))
+      (unless (= (length nodes) (plist-get current :count))
+        (user-error "Incomplete diagram"))
+      (pop-to-buffer (generate-new-buffer "*Agent Shell diagram*"))
+      (emacsvox-agent-shell-diagram-mode)
+      (setq emacsvox-agent-shell--diagram-source source
+            emacsvox-agent-shell--diagram-nodes nodes)
+      (let ((inhibit-read-only t))
+        (cl-loop for node across nodes for i from 0 do
+                 (unless (zerop i) (insert "\n"))
+                 (plist-put node :position (point))
+                 (insert (propertize (plist-get node :label) 'emacsvox-diagram-index i))))
+      (goto-char (plist-get current :position))
+      (emacsvox-agent-shell--diagram-say
+       (concat (emacsvox-text-tree--diagram-step current nil)
+               (plist-get current :label) ". Press question mark for help.")))))
 
 (defun emacsvox-agent-shell-next-table ()
   "Move to the next rendered Markdown table and announce it.

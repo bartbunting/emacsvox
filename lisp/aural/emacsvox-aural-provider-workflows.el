@@ -38,23 +38,35 @@
 
 (defconst emacsvox-aural-workflow-semantics
   '((tree
-     :kind role :summary "A recognized text tree" :owner core
+     :kind role :summary "A recognized text tree or diagram" :owner core
      :occasions (navigation continuous inspection) :phases (before content after))
     (tree-indicator
-     :kind role :summary "A tree boundary or depth indication, separate from its item label"
-     :owner core :occasions (navigation continuous inspection)
+     :kind role :summary "A tree boundary, depth or diagram connection cue separate from the label"
+     :owner core :occasions (navigation continuous inspection notification)
      :phases (before content after))
     (tree-entered
-     :kind event :summary "Reading entered a recognized text tree"
-     :owner core :occasions (navigation continuous inspection)
+     :kind event :summary "Reading entered a recognized text tree or diagram"
+     :owner core :occasions (navigation continuous inspection notification)
      :phases (before content after))
     (tree-exited
-     :kind event :summary "Reading left a recognized text tree"
-     :owner core :occasions (navigation continuous inspection)
+     :kind event :summary "Reading left a recognized text tree or diagram"
+     :owner core :occasions (navigation continuous inspection notification)
      :phases (before content after))
     (tree-level-changed
      :kind event :summary "Reading moved to a different tree depth"
      :owner core :occasions (navigation continuous inspection)
+     :phases (before content after))
+    (diagram-flow
+     :kind event :summary "Reading follows an arrow to the next stage"
+     :owner core :occasions (navigation continuous inspection notification)
+     :phases (before content after))
+    (diagram-branch
+     :kind event :summary "Reading reaches a branch in a diagram"
+     :owner core :occasions (navigation continuous inspection notification)
+     :phases (before content after))
+    (diagram-returned
+     :kind event :summary "Reading returns to an earlier stage or branch point"
+     :owner core :occasions (navigation continuous inspection notification)
      :phases (before content after))
     (tree-depth
      :kind attribute :summary "Tree depth, with zero for the root"

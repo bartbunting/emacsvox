@@ -57,6 +57,57 @@
      (should (equal (list unrelated) emacsvox-aural-user-rules))
      (should (equal '((tree-entered . earcon)) (plist-get (emacsvox-tree-settings--draft) :pending))))))
 
+(ert-deftest emacsvox-tree-settings-diagram-presets ()
+  "Resolve distinct cues without muting labels or other tree feedback."
+  (emacsvox-test--with-capitalization
+   (dolist (choice '(speech earcon both none))
+     (setf (plist-get (emacsvox-tree-settings--draft) :pending)
+           (mapcar (lambda (event) (cons event choice))
+                   '(diagram-flow diagram-branch diagram-returned)))
+     (emacsvox-tree-settings--apply)
+     (should (eq 'speech (emacsvox-tree-settings--effective 'tree-entered)))
+     (dolist (pair '((diagram-flow . right) (diagram-branch . select-object)
+                     (diagram-returned . left)))
+       (let* ((text (concat (emacsvox-text-tree--indicator (car pair) "Connection. ") "Label"))
+              (runs (emacsvox-tree-settings--prepared-runs
+                     (emacsvox-aural-prepare-text
+                      text nil (emacsvox-aural-capture-context 'agent-shell 'navigation))))
+              (cue (car (emacsvox-aural-concrete-plan-before (caar runs)))))
+         (should (equal choice (emacsvox-tree-settings--effective (car pair))))
+         (should (eq (and cue (emacsvox-aural-concrete-action-cue cue))
+                     (and (memq choice '(earcon both)) (cdr pair))))
+         (should (equal "Label" (cadr (cadr runs))))
+         (should (emacsvox-aural-concrete-content-speak
+                  (emacsvox-aural-concrete-plan-content (car (cadr runs))))))))))
+
+(ert-deftest emacsvox-tree-settings-graphical-diagram-preview ()
+  "Hear the draft on real nodes, including both cues on the return row."
+  (emacsvox-test--with-settings
+   (execute-kbd-macro (kbd "s Y f 2 b 3 r 3 d"))
+   (should (derived-mode-p 'emacsvox-tree-settings-preview-mode))
+   (let (runs)
+     (cl-letf (((symbol-function 'emacsvox-aural-preview-play-runs)
+                (lambda (value &rest _) (setq runs value))))
+       (execute-kbd-macro (kbd "<down> <down>"))
+       (should (equal "Flows to Engine" (mapconcat #'cadr runs "")))
+       (should-not (emacsvox-aural-concrete-content-speak
+                    (emacsvox-aural-concrete-plan-content (caar runs))))
+       (execute-kbd-macro (kbd "<down> <down> <down>"))
+       (should (equal "Returning to Engine. Branch 2 of 2. Fallback voice" (mapconcat #'cadr runs "")))
+       (let ((original runs))
+         (setq runs nil)
+         (execute-kbd-macro (kbd "SPC"))
+         (should (equal (mapcar #'cadr original) (mapcar #'cadr runs))))
+       (should (equal '(left select-object)
+                      (cl-loop for (plan _) in runs
+                               append (mapcar #'emacsvox-aural-concrete-action-cue
+                                              (emacsvox-aural-concrete-plan-before plan)))))
+       (execute-kbd-macro (kbd "q"))))
+   (should (eq 'speech (emacsvox-tree-settings--effective 'diagram-flow)))
+   (execute-kbd-macro (kbd "A"))
+   (should (eq 'earcon (emacsvox-tree-settings--effective 'diagram-flow)))
+   (should (eq 'both (emacsvox-tree-settings--effective 'diagram-returned)))))
+
 (ert-deftest emacsvox-tree-settings-graphical-menu-and-choices ()
   "The actual menu opens, arrows only browse, and selection restores focus."
   (emacsvox-test--with-settings
@@ -91,7 +142,11 @@
   (emacsvox-test--with-settings
    (dolist (entry '(("Tree entry feedback speech earcon or tone" . "e")
                     ("Tree exit feedback" . "x")
-                    ("Tree level change feedback" . "l")))
+                    ("Tree level change feedback" . "l")
+                    ("Diagram flow and pipeline arrows" . "f")
+                    ("Diagram branch feedback" . "b")
+                    ("Diagram return feedback" . "r")
+                    ("Diagram sample with pending feedback" . "d")))
      (execute-kbd-macro (vconcat (kbd "/") (car entry) (kbd "RET")))
      (should (eq (oref transient--prefix command) 'emacsvox-tree-settings))
      (with-selected-window transient--window

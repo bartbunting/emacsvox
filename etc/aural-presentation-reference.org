@@ -240,6 +240,9 @@ Operational semantic contract version: =1=.
 | =completion-session-closed= | =event= | =core= | - | =candidate= | - | - | - | =state-change= | =before=, =content=, =after= | - | An interactive completion session was dismissed |
 | =confirmation-request= | =role= | =core= | - | - | - | - | - | =notification= | =before=, =content=, =after= | - | A prompt asking the user to confirm an action |
 | =deletion-flagged= | =state= | =dired= | - | - | - | - | - | =navigation=, =state-change=, =inspection= | =before=, =content=, =after= | - | A filesystem entry is flagged for deletion |
+| =diagram-branch= | =event= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection=, =notification= | =before=, =content=, =after= | - | Reading reaches a branch in a diagram |
+| =diagram-flow= | =event= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection=, =notification= | =before=, =content=, =after= | - | Reading follows an arrow to the next stage |
+| =diagram-returned= | =event= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection=, =notification= | =before=, =content=, =after= | - | Reading returns to an earlier stage or branch point |
 | =edit-operation= | =attribute= | =core= | =deletion=, =line-created=, =uppercase=, =lowercase=, =capitalize= | - | - | - | - | =edit= | - | - | The text-editing operation being presented |
 | =empty= | =state= | =core= | - | =field= | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | A structured field contains no text |
 | =entry-deletion-flagged= | =event= | =dired= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | A filesystem entry was flagged for deletion |
@@ -403,11 +406,11 @@ Operational semantic contract version: =1=.
 | =staged= | =state= | =magit= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A version-control change is staged for commit |
 | =state-changed= | =event= | =core= | - | - | - | - | - | - | - | - | A registered state changed |
 | =syntax-role= | =attribute= | =core= | =symbol= | - | - | - | - | - | - | - | The language-defined structural role of source code |
-| =tree= | =role= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | A recognized text tree |
+| =tree= | =role= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | A recognized text tree or diagram |
 | =tree-depth= | =attribute= | =core= | =integer= | - | - | - | - | - | - | - | Tree depth, with zero for the root |
-| =tree-entered= | =event= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | Reading entered a recognized text tree |
-| =tree-exited= | =event= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | Reading left a recognized text tree |
-| =tree-indicator= | =role= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | A tree boundary or depth indication, separate from its item label |
+| =tree-entered= | =event= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection=, =notification= | =before=, =content=, =after= | - | Reading entered a recognized text tree or diagram |
+| =tree-exited= | =event= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection=, =notification= | =before=, =content=, =after= | - | Reading left a recognized text tree or diagram |
+| =tree-indicator= | =role= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection=, =notification= | =before=, =content=, =after= | - | A tree boundary, depth or diagram connection cue separate from the label |
 | =tree-level-changed= | =event= | =core= | - | - | - | - | - | =navigation=, =continuous=, =inspection= | =before=, =content=, =after= | - | Reading moved to a different tree depth |
 | =tree-tone-pitch= | =attribute= | =core= | =number= | =tree-indicator= | - | - | - | - | - | - | Depth tone pitch in Hz, rising with tree depth |
 | =unchecked= | =state= | =markdown= | - | =markdown-task= | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection= | =before=, =content=, =after= | - | A checkable item is incomplete |

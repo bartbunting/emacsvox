@@ -116,7 +116,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1838 commands and 290 options.
+This chapter documents a total of 1839 commands and 290 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -1678,6 +1678,17 @@ Copy the rendered Markdown source block at point using agent-shell.
 @end format
 @end deffn
 
+@subsubsection emacsvox-agent-shell-explore-diagram
+@deffn {Command} emacsvox-agent-shell-explore-diagram
+@findex emacsvox-agent-shell-explore-diagram
+
+@format
+Explore the pipeline or branching diagram at point in a read-only buffer.
+Up and Down read in order.  Left visits the parent and Right follows the
+first connection.  Press p for the path, s for a summary and q to return.
+@end format
+@end deffn
+
 @subsubsection emacsvox-agent-shell-next-block-at-point
 @deffn {Command} emacsvox-agent-shell-next-block-at-point
 @findex emacsvox-agent-shell-next-block-at-point
@@ -1763,7 +1774,7 @@ At an editable prompt, a directly bound character key inserts itself instead.
 @findex emacsvox-agent-shell-next-tree
 
 @format
-Move to the next recognized text tree and speak its root.
+Move to the next recognised tree or diagram and speak its first item.
 Use the existing bracket repeat map for further tree movement.
 @end format
 @end deffn
@@ -1862,7 +1873,7 @@ At an editable prompt, a directly bound character key inserts itself instead.
 @findex emacsvox-agent-shell-previous-tree
 
 @format
-Move to the previous recognized text tree and speak its root.
+Go to the previous recognised tree or diagram and read its first item.
 Use the existing bracket repeat map for further tree movement.
 @end format
 @end deffn
@@ -1927,7 +1938,8 @@ Read the complete rendered Markdown source block at point.
 @findex emacsvox-agent-shell-tree-parent
 
 @format
-Move to the parent of the current recognized text-tree node and read it.
+Read the parent of the current tree item or the preceding diagram stage.
+Move point there so you can follow the path back to its start.
 @end format
 @end deffn
 
@@ -27060,7 +27072,7 @@ The shared tree parser and integrations do not depend on this interface.
 @findex emacsvox-tree-settings
 
 @format
-Browse and preview shared tree feedback for a captured source buffer.
+Preview tree and diagram feedback for the captured source buffer.
 Apply to that buffer or this session, or save personal rules explicitly.
 @end format
 @end deffn
@@ -27070,8 +27082,9 @@ Apply to that buffer or this session, or save personal rules explicitly.
 @findex emacsvox-tree-settings-preview-mode
 
 @format
-Browse draft tree feedback with Up and Down; Space repeats and q returns.
-The sample uses captured source settings. It changes no source or preferences.
+Use Up and Down to hear sample feedback for a tree or diagram.
+Space repeats the last cue and label.  Press q to return to the menu.
+The sample uses pending choices and leaves live settings unchanged.
 
 In addition to any hooks its parent mode ‘special-mode’ might have
 run, this mode runs the hook

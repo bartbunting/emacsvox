@@ -5191,7 +5191,7 @@ interface.
 
  -- Command: emacsvox-tree-settings
 
-     Browse and preview shared tree feedback for a captured source buffer.
+     Preview tree and diagram feedback for the captured source buffer.
      Apply to that buffer or this session, or save personal rules explicitly.
 
 2.457.1.2 emacsvox-tree-settings-preview-mode
@@ -5199,8 +5199,9 @@ interface.
 
  -- Command: emacsvox-tree-settings-preview-mode
 
-     Browse draft tree feedback with Up and Down; Space repeats and q returns.
-     The sample uses captured source settings. It changes no source or preferences.
+     Use Up and Down to hear sample feedback for a tree or diagram.
+     Space repeats the last cue and label.  Press q to return to the menu.
+     The sample uses pending choices and leaves live settings unchanged.
 
      In addition to any hooks its parent mode ‘special-mode’ might have
      run, this mode runs the hook

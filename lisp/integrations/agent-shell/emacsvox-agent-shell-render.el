@@ -300,7 +300,7 @@ to a semantic thought fragment so ordinary faced text is never suppressed."
       (if (and (consp id) (equal (car id) fragment)) (cadr id) 0))))
 
 (defun emacsvox-agent-shell--mark-text-trees (&rest _)
-  "Mark complete plain-text tree panels in the accessible rendered region.
+  "Mark complete trees and diagrams in rendered plain-text panels.
 The renderer supplies complete source-block bodies and their original fences.
 Open fences, programming-language blocks and ambiguous bodies remain literal."
   (save-match-data

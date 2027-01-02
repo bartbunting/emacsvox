@@ -4057,9 +4057,10 @@ depend on the effective speech level.
 
    ‘T’ opens the shared Tables settings page described in *note Reading
 Markdown and Org tables: Reading Markdown And Org Tables.  It has
-separate buffer Apply, common Save and mode Save actions.  ‘Y’ opens
-Trees for entry, exit and level feedback, described under *note Read and
-customise text trees: agent-shell-text-trees.
+separate buffer Apply, common Save and mode Save actions.  ‘Y’ opens the
+shared settings for *note text trees: agent-shell-text-trees. and *note
+diagram connections: agent-shell-diagrams.  You can try either sample
+before applying a change.
 
    The ‘a’, ‘n’ and ‘k’ controls set automatic-content, line-navigation
 and block-navigation character limits.  ‘<RET>’ accepts an exact
@@ -4164,8 +4165,8 @@ without leaving your draft.  Both commands work even at ‘notify’ or
      before reading the previous answer.  The automatic speech limit
      does not apply to ‘emacsvox-agent-shell-speak-last-response’.
 ‘C-c R’
-     Hear the line count and the number of headings, source blocks and
-     tables present.  Then you hear the opening sentence or a short
+     Hear the line count and the number of headings, source blocks,
+     tables and diagrams.  Then you hear the opening sentence or a short
      phrase of up to 120 characters.  The command is
      ‘emacsvox-agent-shell-speak-response-overview’.
 
@@ -4193,7 +4194,7 @@ change this limit, use ‘k’ in the *note Agent Shell settings menu: Agent
 Shell Speech And Privacy.
 
    You can also jump between prompts, thoughts, activities, tool calls,
-plans, permissions, errors, source blocks, tables and recognised trees.
+plans, permissions, errors, source blocks, tables, trees and diagrams.
 You hear the type of block, its visibility and a preview where
 available.
 
@@ -4316,13 +4317,13 @@ applies.
 11.7.1 Read and customise text trees
 ------------------------------------
 
-Navigation diagrams can use drawing characters to show parents and
-children.  Emacsvox recognises complete trees in unlabelled, ‘text’ and
-‘plaintext’ fenced blocks.  Each tree needs a root and at least two
-branch lines with consistent indentation.  Separate prose paragraphs do
-not prevent recognition; unfinished fences, programming-language blocks
-and ambiguous layouts remain literal.  Recognition happens when the
-block is rendered, and navigation uses its stored structure.
+Emacsvox recognises trees and *note diagrams with downward arrows:
+agent-shell-diagrams. in complete fenced blocks with no language label
+or with the label ‘text’ or ‘plaintext’.  A tree needs a root and at
+least two branch lines with consistent indentation.  Separate prose
+paragraphs can share the block.  Unfinished fences, programming examples
+marked with a language and ambiguous layouts remain literal.  Emacsvox
+recognises the structure when Agent Shell renders the block.
 
    Ordinary line reading omits recognised drawing prefixes and retains
 item labels and annotations.  By default, entering says “Tree”, changing
@@ -4333,19 +4334,20 @@ entry feedback again.  Copying and character inspection retain the
 original drawing characters.
 
    Use ‘C-c ]’ or ‘C-c [’ and choose _Tree_ to move between trees and
-hear the destination root.  ‘]’  and ‘[’ repeat these jumps and infer
-tree movement when point is within a recognised tree.  You can also
-invoke ‘M-x emacsvox-agent-shell-next-tree’ and ‘M-x
-emacsvox-agent-shell-previous-tree’.  Up and Down read the nodes in
+diagrams and hear the first item.  ‘]’  and ‘[’ repeat these jumps.
+Inside a tree or diagram, the brackets infer the type from your
+position.  You can also invoke ‘M-x emacsvox-agent-shell-next-tree’ and
+‘M-x emacsvox-agent-shell-previous-tree’.  Up and Down read the nodes in
 order.  To hear which branch contains the current node, use ‘M-x
 emacsvox-agent-shell-tree-parent’.  For example, if two branches contain
 an _Overview_ node, the command moves to and reads the parent of the one
 you are on.  Repeat it to reach the root.
 
    Open ‘C-e S Y’ from Agent Shell, or ‘C-e H s Y’ from Speech settings,
-for the shared Trees page.  ‘e’ chooses entry feedback and ‘x’ chooses
-exit feedback: speech, an earcon, both, a fixed tone, no indication, or
-existing rules.  ‘l’ opens level feedback, where ‘s’ toggles spoken
+for the shared Trees page.  Use ‘e’ for entry and ‘x’ for exit.  Each
+applies to trees and diagrams.  Choose speech, an earcon, both, a fixed
+tone, no indication or existing rules.  Tree depth has separate
+controls.  Press ‘l’ to open level feedback, where ‘s’ toggles spoken
 levels, ‘v’ chooses their voice, ‘t’ toggles a tone whose pitch follows
 depth, and ‘e’ chooses an earcon.  You can combine these level
 components.  They affect the indication rather than the item label.
@@ -4384,7 +4386,52 @@ override at the chosen scope and leaves other rules intact.  ‘D’
 discards pending choices; closing the page also discards unapplied
 choices.  Already applied or saved preferences remain in effect.
 
-11.7.2 Review proposed changes
+11.7.2 Follow a pipeline or branching diagram
+---------------------------------------------
+
+When a response shows a sequence of stages connected by downward arrows,
+you hear “Pipeline” and the number of stages at the start.  Down skips
+the drawing and reads the next label with “Flows to”.  Up takes you back
+a stage.  Leaving the diagram announces its end.  If a search takes you
+to a drawing line, ‘C-e l’ identifies the connector.  You can still
+inspect the original characters or copy the whole drawing with ‘C-c
+C-y’.
+
+   A diagram can also have branches.  To try one without starting an
+agent, press ‘C-e H s Y d’.  From Agent Shell you can use ‘C-e S Y d’.
+Press Down to enter the sample at _Text_, then Down again to follow the
+arrow to _Engine_.  Press Down twice more for _Primary voice_ and then
+_Audio_.  Press Down once more to hear “Returning to Engine.  Branch 2
+of 2.  Fallback voice.” This tells you where the two paths split.  Press
+‘<SPC>’ to replay the cues and label.  Up takes you back to _Audio_ and
+names the branch you are rejoining.  Press ‘q’ to return to the menu.
+
+   Choose ‘f’ for forward steps, ‘b’ for branches or ‘r’ for returns.
+Each defaults to speech.  For example, press ‘f 3’ for speech and an
+earcon, then ‘d’ to try the sample again.  The preset sounds are ‘right’
+for a forward step, ‘select-object’ for a branch and ‘left’ for a
+return.  With earcons alone you still hear each label, but you need
+speech on the indication to hear branch numbers or the name of the
+branch point.  Enable auditory icons to hear the sounds.  Use the same
+Apply and Save controls as for *note trees: agent-shell-text-trees. or
+press ‘D’ to discard pending choices.
+
+   To explore a longer diagram in the shell or viewport, move to an item
+and run ‘M-x emacsvox-agent-shell-explore-diagram <RET>’.  A read-only
+snapshot opens at that item.  It keeps your place in the transcript
+while the agent continues working.
+
+   • Use Up and Down to read in order.  Press ‘<SPC>’ to repeat the
+     label.
+   • Right follows the first outgoing connection.  Left goes to the
+     parent or preceding stage.  Use ‘]’ and ‘[’ to move between items
+     with the same parent, skipping their descendants.
+   • Press ‘p’ to hear the path from the start to the current item.  ‘s’
+     summarises the diagram and Home returns to its first item.
+   • Press ‘?’ to hear the keys or ‘q’ to close the snapshot.  Reopen it
+     to include later changes to the response.
+
+11.7.3 Review proposed changes
 ------------------------------
 
 In an expanded editing tool, file headings speak as “File:” followed by
@@ -5523,67 +5570,3 @@ in Customize to return.
 you opened it with ‘C-e S’, ‘q’ closes the menu and announces the
 restored buffer and mode with a close cue.  ‘C-q’ closes all open
 settings menus.
-
-
-File: emacsvox.info,  Node: Terminal Privacy,  Next: Terminal Multiplexers,  Prev: EAT Feedback Preferences,  Up: Terminal Speech
-
-12.5 Protect sensitive terminal text
-====================================
-
-For a password, check where your input will go before you type.  In Term
-character mode use ‘C-c M-x term-send-invisible <RET>’.  Enter the
-password at the hidden prompt.  Press ‘<RET>’ to send it with a newline.
-For the other terminals, use *note EAT's password command: (emacsvox)EAT
-Passwords And Privacy. or *note Ghostel's protected prompt:
-(emacsvox)Ghostel Privacy.
-
-   When Emacsvox recognises protected input, it closes the draft's
-completion menu, clears recent command results and closes both kinds of
-review buffer.  If a delayed echo wraps, Term can leave the text in its
-buffer.  Emacsvox masks that echo in speech, frozen review and numbered
-regions.  A program can still print a secret later.  It can then appear
-in speech and scrollback.
-
-   Ordinary command output can contain sensitive information.  Even with
-automatic speech off, you can encounter it in *note command output
-review: (emacsvox)Terminal Command Output.  If *note speech text
-logging: (emacsvox)Reporting Speech Problems. is on, the log can include
-text you read.  Spoken prompts can reveal host names, paths and database
-names at any verbosity.  Verbose feedback can also announce the terminal
-title and directory.  Background monitoring never reads content or
-terminal identity.
-
-   The *note tmux paste buffer chooser: (emacsvox)tmux Controls. on ‘C-b
-=’ has its own list.  Moving between entries can read a line of private
-text.
-
-12.5.1 Check what happens after a paste
----------------------------------------
-
-In Term character mode, ‘S-<insert>’ sends the latest kill directly to
-the program.  Check it first.  A newline can run a command immediately.
-See also *note pasting in EAT: (emacsvox)EAT Passwords And Privacy. and
-*note sending input in Ghostel: (emacsvox)Ghostel Input Modes.
-
-   On the main screen, Emacsvox keeps a matching multiline paste out of
-automatic output speech, even if the program pauses halfway through a
-word or you switch buffers and return.  A tab in the pasted text matches
-the spaces Bash displays up to the next eight-column tab stop.
-
-   If you paste again while the first paste is still appearing, Emacsvox
-follows both echoes.  Keys still reach the program.  Pressing ‘<TAB>’
-during a paste can complete a path silently because the unfinished input
-can look like a list of completions.
-
-   While the output could still be an echo, Emacsvox waits for more
-text.  A short reply that starts like the paste can stay silent.  If it
-is safe to read the cursor row aloud, press ‘C-e q l’ to check for a
-reply.  If a program changes the pasted text or prints it again, you can
-still hear some or all of it.
-
-   When EAT or Ghostel sends a bracketed paste to Bash with that feature
-enabled, the commands stay ready to edit.  A final newline puts the
-cursor on an empty row.  Try pasting ‘echo first’ and ‘echo last’ on
-separate lines with a blank line between them.  Press ‘<RET>’ to run
-both commands.  With automatic output speech on, listen for “first”
-followed by “last”.

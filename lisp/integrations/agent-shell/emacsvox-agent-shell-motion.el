@@ -712,7 +712,7 @@ icon's text properties so its status voice remains available to Emacsvox."
       text)))
 
 (defvar-local emacsvox-agent-shell--tree-speech-context nil
-  "Last tree identity and depth spoken during line navigation.")
+  "Last tree depth or diagram node spoken during line navigation.")
 
 (defun emacsvox-agent-shell--prepare-speech-text (text)
   "Prepare TEXT for speech in agent-shell, leaving other modes unchanged."
@@ -724,7 +724,20 @@ icon's text properties so its status voice remains available to Emacsvox."
                     text (and navigation emacsvox-agent-shell--tree-speech-context))))
         (when navigation
           (setq emacsvox-agent-shell--tree-speech-context (cdr tree)))
-        (setq text (car tree))
+        (setq text
+              (cond
+               ;; Search or character motion can land on a drawing row.
+               ;; An explicit line review still needs a nonempty submission.
+               ((and (string-empty-p (car tree)) (> (length text) 0)
+                     (eq (get-text-property 0 'emacsvox-text-tree-prefix text) 'connector))
+                (if (string-match-p "[▼↓⬇v]" text) "Down arrow." "Vertical connector."))
+               ;; Completed replies lose their trailing whitespace. Close the
+               ;; final diagram here if no following paragraph did so.
+               ((and (not navigation) (consp (cddr tree))
+                     (= (1+ (plist-get (cddr tree) :index)) (plist-get (cddr tree) :count))
+                     (string-search "\n" text))
+                (concat (car tree) "\n" (emacsvox-text-tree--exit (cdr tree))))
+               (t (car tree))))
         (emacsvox-agent-shell--add-chat-label-for-speech
          (emacsvox-agent-shell--replace-status-icons-for-speech
           (emacsvox-agent-shell--remove-visual-chrome-for-speech
@@ -943,7 +956,8 @@ a positive argument to the advised command."
                (/= count 0)
                (or (derived-mode-p 'agent-shell-mode)
                    (and (derived-mode-p 'agent-shell-viewport-view-mode)
-                        (emacsvox-agent-shell--displayed-divider-source-bounds)))))
+                        (or (get-text-property (point) 'emacsvox-text-tree-id)
+                            (emacsvox-agent-shell--displayed-divider-source-bounds))))))
          (direction
           (if (< count 0)
               (if (eq nominal-direction 'forward) 'backward 'forward)
@@ -1004,7 +1018,7 @@ a positive argument to the advised command."
                      (setq padding
                            (emacsvox-agent-shell--chat-padding-source-bounds))
                      (emacsvox-agent-shell--end-of-prompt-marker-line-p)
-                     (emacsvox-agent-shell--diff-border-line-p)
+                     (emacsvox-agent-shell--decorative-line-p)
                      (and
                       origin-source-bounds
                       (or
@@ -1024,7 +1038,7 @@ a positive argument to the advised command."
             (emacsvox-agent-shell--move-beyond-visual-source-row
              direction padding))
            ((or (emacsvox-agent-shell--end-of-prompt-marker-line-p)
-                (emacsvox-agent-shell--diff-border-line-p))
+                (emacsvox-agent-shell--decorative-line-p))
             (emacsvox-agent-shell--move-through-prompt-marker direction))
            (t
             (emacsvox-agent-shell--move-beyond-visual-source-row
@@ -1036,13 +1050,14 @@ a positive argument to the advised command."
       (emacsvox-agent-shell--present-current-navigation-line))
     result))
 
-(defun emacsvox-agent-shell--diff-border-line-p ()
-  "Return non-nil on a purely decorative generated diff-heading line."
+(defun emacsvox-agent-shell--decorative-line-p ()
+  "Return non-nil for a marked diagram connector or generated diff border."
   (let ((start (line-beginning-position))
         (end (line-end-position)))
     (and (< start end)
-         (not (text-property-not-all
-               start end 'emacsvox-agent-shell-diff-heading 'border)))))
+         (or (eq (get-text-property start 'emacsvox-text-tree-prefix) 'connector)
+             (not (text-property-not-all
+                   start end 'emacsvox-agent-shell-diff-heading 'border))))))
 
 (defun emacsvox-agent-shell--next-line-around
     (original-function &rest arguments)
@@ -1066,12 +1081,9 @@ and therefore do not pass through the text transformation hook."
                (lambda (&rest options)
                  (if (and emacsvox-agent-shell--tree-speech-context
                           (not (get-text-property (point) 'emacsvox-text-tree-id)))
-                     (progn
+                     (let ((exit (emacsvox-text-tree--exit emacsvox-agent-shell--tree-speech-context)))
                        (setq emacsvox-agent-shell--tree-speech-context nil)
-                       (apply #'emacsvox-aural-submit
-                              (emacsvox-text-tree--indicator
-                               'tree-exited "End of tree. ")
-                              options))
+                       (apply #'emacsvox-aural-submit exit options))
                    (apply submit-actions options)))))
       (prog1
           (unless (emacsvox-agent-shell--enter-table-on-line-motion)
@@ -1090,10 +1102,9 @@ and therefore do not pass through the text transformation hook."
         (when (and (not tts-quiet)
                    emacsvox-agent-shell--tree-speech-context
                    (not (get-text-property (point) 'emacsvox-text-tree-id)))
-          (setq emacsvox-agent-shell--tree-speech-context nil)
-          (emacsvox-aural-submit
-           (emacsvox-text-tree--indicator 'tree-exited "End of tree. ")
-           :module 'agent-shell :occasion 'navigation))))))
+          (let ((exit (emacsvox-text-tree--exit emacsvox-agent-shell--tree-speech-context)))
+            (setq emacsvox-agent-shell--tree-speech-context nil)
+            (emacsvox-aural-submit exit :module 'agent-shell :occasion 'navigation)))))))
 
 (defun emacsvox-agent-shell--restore-message-filter ()
   "Restore the message filter saved before navigation feedback."

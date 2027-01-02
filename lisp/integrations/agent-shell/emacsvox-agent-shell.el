@@ -363,14 +363,19 @@ assigned by Emacsvox.  Cleanup restores only assignments that remain intact.")
 (defun emacsvox-agent-shell--activate-buffer-values ()
   "Apply and record speech values owned by this Agent Shell activation."
   (unless emacsvox-agent-shell--buffer-activation-active-p
-    (let* ((variables
-            (if (local-variable-p 'emacsvox-comint-autospeak)
-                emacsvox-agent-shell--buffer-activation-variables
-              (cons 'emacsvox-comint-autospeak
-                    emacsvox-agent-shell--buffer-activation-variables)))
+    (let* ((view (derived-mode-p 'agent-shell-viewport-view-mode))
+           (variables
+            (cond
+             (view '(emacsvox-aural-source-transform-function))
+             ((local-variable-p 'emacsvox-comint-autospeak)
+              emacsvox-agent-shell--buffer-activation-variables)
+             (t (cons 'emacsvox-comint-autospeak
+                      emacsvox-agent-shell--buffer-activation-variables))))
            (previous
             (mapcar #'emacsvox-agent-shell--local-value-state variables)))
-      (emacsvox-agent-shell-speech-setup)
+      (if view
+          (emacsvox-agent-shell--mark-text-trees)
+        (emacsvox-agent-shell-speech-setup))
       (setq-local
        emacsvox-aural-source-transform-function
        #'emacsvox-agent-shell--prepare-speech-text)
@@ -1333,6 +1338,7 @@ Return non-nil when point represents one of those semantic items."
     (remove-text-properties (point-min) (point-max)
                             '(emacsvox-agent-shell-diff-heading nil
                               emacsvox-text-tree-prefix nil
+                              emacsvox-text-tree-diagram nil
                               emacsvox-text-tree-depth nil
                               emacsvox-text-tree-id nil)))
   (setq emacsvox-agent-shell--tree-speech-context nil)

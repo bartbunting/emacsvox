@@ -403,8 +403,8 @@ speech level.
 
 ~T~ opens the shared Tables settings page described in
 [[*Reading Markdown and Org tables][Reading Markdown and Org tables]]. It has separate buffer Apply, common Save
-and mode Save actions. ~Y~ opens Trees for entry, exit and level feedback,
-described under [[agent-shell-text-trees][Read and customise text trees]].
+and mode Save actions. ~Y~ opens the shared settings for [[agent-shell-text-trees][text trees]]
+and [[agent-shell-diagrams][diagram connections]]. You can try either sample before applying a change.
 
 The ~a~, ~n~ and ~k~ controls set automatic-content, line-navigation and
 block-navigation character limits. ~RET~ accepts an exact positive integer or
@@ -513,9 +513,9 @@ without leaving your draft. Both commands work even at =notify= or
   =emacsvox-agent-shell-speak-last-response=.
 - C-c R ::
 
-  Hear the line count and the number of headings, source blocks and
-  tables present. Then you hear the opening sentence or a short phrase
-  of up to 120 characters. The command is
+  Hear the line count and the number of headings, source blocks, tables
+  and diagrams. Then you hear the opening sentence or a short phrase of
+  up to 120 characters. The command is
   =emacsvox-agent-shell-speak-response-overview=.
 
 When you restore a session, both commands use the most recent answer
@@ -542,7 +542,7 @@ and tell you how many more they skipped. To change this limit, use
 ~k~ in the [[*Choose automatic speech and privacy][Agent Shell settings menu]].
 
 You can also jump between prompts, thoughts, activities, tool calls,
-plans, permissions, errors, source blocks, tables and recognised trees.
+plans, permissions, errors, source blocks, tables, trees and diagrams.
 You hear the type of block, its visibility and a preview where available.
 
 Up and Down play the ellipses cue when you enter a collapsed heading, such as
@@ -681,13 +681,12 @@ the code a line at a time, the separate line reading limit still applies.
 #+cindex: text trees, Agent Shell
 #+cindex: tree feedback
 
-Navigation diagrams can use drawing characters to show parents and children.
-Emacsvox recognises complete trees in unlabelled, =text= and =plaintext=
-fenced blocks. Each tree needs a root and at least two branch lines with
-consistent indentation. Separate prose paragraphs do not prevent recognition;
-unfinished fences, programming-language blocks and ambiguous layouts remain
-literal. Recognition happens when the block is rendered, and navigation uses
-its stored structure.
+Emacsvox recognises trees and [[agent-shell-diagrams][diagrams with downward arrows]] in complete
+fenced blocks with no language label or with the label =text= or =plaintext=.
+A tree needs a root and at least two branch lines with consistent indentation.
+Separate prose paragraphs can share the block. Unfinished fences, programming
+examples marked with a language and ambiguous layouts remain literal.
+Emacsvox recognises the structure when Agent Shell renders the block.
 
 Ordinary line reading omits recognised drawing prefixes and retains item
 labels and annotations. By default, entering says “Tree”, changing depth says
@@ -696,9 +695,9 @@ do not repeat the level. Leaving says “End of tree”, including when the next
 line is blank. Independent reading begins with entry feedback again. Copying
 and character inspection retain the original drawing characters.
 
-Use ~C-c ]~ or ~C-c [~ and choose /Tree/ to move between trees and hear the
-destination root. ~]~ and ~[~ repeat these jumps and infer tree movement when
-point is within a recognised tree. You can also invoke
+Use ~C-c ]~ or ~C-c [~ and choose /Tree/ to move between trees and diagrams
+and hear the first item. ~]~ and ~[~ repeat these jumps. Inside a tree or
+diagram, the brackets infer the type from your position. You can also invoke
 ~M-x emacsvox-agent-shell-next-tree~ and
 ~M-x emacsvox-agent-shell-previous-tree~. Up and Down read the nodes in order.
 To hear which branch contains the current node, use
@@ -707,9 +706,10 @@ an /Overview/ node, the command moves to and reads the parent of the one you
 are on. Repeat it to reach the root.
 
 Open ~C-e S Y~ from Agent Shell, or ~C-e H s Y~ from Speech settings, for the
-shared Trees page. ~e~ chooses entry feedback and ~x~ chooses exit feedback:
-speech, an earcon, both, a fixed tone, no indication, or existing rules.
-~l~ opens level feedback, where ~s~ toggles spoken levels, ~v~ chooses their
+shared Trees page. Use ~e~ for entry and ~x~ for exit. Each applies to
+trees and diagrams. Choose speech, an earcon, both, a fixed tone, no
+indication or existing rules. Tree depth has separate controls. Press
+~l~ to open level feedback, where ~s~ toggles spoken levels, ~v~ chooses their
 voice, ~t~ toggles a tone whose pitch follows depth, and ~e~ chooses an earcon.
 You can combine these level components. They affect the indication rather
 than the item label. Earcons require auditory icons to be enabled.
@@ -743,6 +743,56 @@ override saved settings, including a buffer trial followed by Save. /Use
 existing rules/ removes this page's override at the chosen scope and leaves
 other rules intact. ~D~ discards pending choices; closing the page also discards
 unapplied choices. Already applied or saved preferences remain in effect.
+
+*** Follow a pipeline or branching diagram
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+<<agent-shell-diagrams>>
+
+#+cindex: pipelines, Agent Shell
+#+cindex: diagrams, Agent Shell
+#+findex: emacsvox-agent-shell-explore-diagram
+
+When a response shows a sequence of stages connected by downward arrows,
+you hear “Pipeline” and the number of stages at the start. Down skips the
+drawing and reads the next label with “Flows to”. Up takes you back a
+stage. Leaving the diagram announces its end. If a search takes you to
+a drawing line, ~C-e l~ identifies the connector. You can still inspect
+the original characters or copy the whole drawing with ~C-c C-y~.
+
+A diagram can also have branches. To try one without starting an agent,
+press ~C-e H s Y d~. From Agent Shell you can use ~C-e S Y d~. Press Down
+to enter the sample at /Text/, then Down again to follow the arrow to
+/Engine/. Press Down twice more for /Primary voice/ and then /Audio/.
+Press Down once more to hear “Returning to Engine. Branch 2 of 2.
+Fallback voice.” This tells you where the two paths split. Press ~SPC~
+to replay the cues and label. Up takes you back to /Audio/ and names
+the branch you are rejoining. Press ~q~ to return to the menu.
+
+Choose ~f~ for forward steps, ~b~ for branches or ~r~ for returns. Each
+defaults to speech. For example, press ~f 3~ for speech and an earcon,
+then ~d~ to try the sample again. The preset sounds are =right= for a
+forward step, =select-object= for a branch and =left= for a return.
+With earcons alone you still hear each label, but you need speech on the
+indication to hear branch numbers or the name of the branch point.
+Enable auditory icons to hear the sounds. Use the same Apply and Save
+controls as for [[agent-shell-text-trees][trees]] or press ~D~ to discard pending choices.
+
+To explore a longer diagram in the shell or viewport, move to an item and
+run ~M-x emacsvox-agent-shell-explore-diagram RET~. A read-only snapshot
+opens at that item. It keeps your place in the transcript while the agent
+continues working.
+
+- Use Up and Down to read in order. Press ~SPC~ to repeat the label.
+- Right follows the first outgoing connection. Left goes to the parent
+  or preceding stage. Use ~]~ and ~[~ to move between items with the
+  same parent, skipping their descendants.
+- Press ~p~ to hear the path from the start to the current item.
+  ~s~ summarises the diagram and Home returns to its first item.
+- Press ~?~ to hear the keys or ~q~ to close the snapshot. Reopen it
+  to include later changes to the response.
 
 *** Review proposed changes
 :PROPERTIES:

@@ -14,6 +14,70 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Terminal Privacy,  Next: Terminal Multiplexers,  Prev: EAT Feedback Preferences,  Up: Terminal Speech
+
+12.5 Protect sensitive terminal text
+====================================
+
+For a password, check where your input will go before you type.  In Term
+character mode use ‘C-c M-x term-send-invisible <RET>’.  Enter the
+password at the hidden prompt.  Press ‘<RET>’ to send it with a newline.
+For the other terminals, use *note EAT's password command: (emacsvox)EAT
+Passwords And Privacy. or *note Ghostel's protected prompt:
+(emacsvox)Ghostel Privacy.
+
+   When Emacsvox recognises protected input, it closes the draft's
+completion menu, clears recent command results and closes both kinds of
+review buffer.  If a delayed echo wraps, Term can leave the text in its
+buffer.  Emacsvox masks that echo in speech, frozen review and numbered
+regions.  A program can still print a secret later.  It can then appear
+in speech and scrollback.
+
+   Ordinary command output can contain sensitive information.  Even with
+automatic speech off, you can encounter it in *note command output
+review: (emacsvox)Terminal Command Output.  If *note speech text
+logging: (emacsvox)Reporting Speech Problems. is on, the log can include
+text you read.  Spoken prompts can reveal host names, paths and database
+names at any verbosity.  Verbose feedback can also announce the terminal
+title and directory.  Background monitoring never reads content or
+terminal identity.
+
+   The *note tmux paste buffer chooser: (emacsvox)tmux Controls. on ‘C-b
+=’ has its own list.  Moving between entries can read a line of private
+text.
+
+12.5.1 Check what happens after a paste
+---------------------------------------
+
+In Term character mode, ‘S-<insert>’ sends the latest kill directly to
+the program.  Check it first.  A newline can run a command immediately.
+See also *note pasting in EAT: (emacsvox)EAT Passwords And Privacy. and
+*note sending input in Ghostel: (emacsvox)Ghostel Input Modes.
+
+   On the main screen, Emacsvox keeps a matching multiline paste out of
+automatic output speech, even if the program pauses halfway through a
+word or you switch buffers and return.  A tab in the pasted text matches
+the spaces Bash displays up to the next eight-column tab stop.
+
+   If you paste again while the first paste is still appearing, Emacsvox
+follows both echoes.  Keys still reach the program.  Pressing ‘<TAB>’
+during a paste can complete a path silently because the unfinished input
+can look like a list of completions.
+
+   While the output could still be an echo, Emacsvox waits for more
+text.  A short reply that starts like the paste can stay silent.  If it
+is safe to read the cursor row aloud, press ‘C-e q l’ to check for a
+reply.  If a program changes the pasted text or prints it again, you can
+still hear some or all of it.
+
+   When EAT or Ghostel sends a bracketed paste to Bash with that feature
+enabled, the commands stay ready to edit.  A final newline puts the
+cursor on an empty row.  Try pasting ‘echo first’ and ‘echo last’ on
+separate lines with a blank line between them.  Press ‘<RET>’ to run
+both commands.  With automatic output speech on, listen for “first”
+followed by “last”.
+
+
 File: emacsvox.info,  Node: Terminal Multiplexers,  Next: EAT Full-screen Applications,  Prev: Terminal Privacy,  Up: Terminal Speech
 
 12.6 Hear a shell inside tmux or GNU Screen

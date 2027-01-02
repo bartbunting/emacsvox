@@ -177,6 +177,13 @@ assign it explicitly and revisit the saved choice. Check Stop and return.
 Review the recorded camel-case and spelling-sample observations before
 scheduling further tone listening; accepted tree audio remains complete.
 
+** Agent Shell diagram listening
+
+Use the [[file:manual/chapters/agent-shell.org::agent-shell-diagrams][diagram sample]] with speech, earcons and both at your reading rate.
+Check whether you can identify the branch point on return and distinguish
+both cues before the fallback label. Compare the same transitions in a
+completed response and during arrow navigation.
+
 ** Agent Shell upgrade interactions
 
 The [[https://github.com/bartbunting/emacsvox/blob/975d382d90f9309f97e61a4c52354b4f5ba49677/docs/ui-settings-plan.org#L23][0.94.1 compatibility refresh]] records implementation and automated checks
@@ -224,8 +231,9 @@ Other deferred choices need a concrete use case before implementation:
 - Review dictionary draft/Apply behaviour,
   cross-store Changed settings reconciliation and Muggle context rules as
   separate designs. None is authorised merely by appearing in this plan.
-- Parent and sibling tree navigation remain proposals; the existing tree
-  reading and settings work does not imply those commands are implemented.
+- Decide whether ordinary text trees also need sibling navigation.
+  Agent Shell has a parent command and the [[file:manual/chapters/agent-shell.org::agent-shell-diagrams][diagram explorer]] can skip
+  between siblings in a diagram.
 
 * Keeping this plan useful
 
