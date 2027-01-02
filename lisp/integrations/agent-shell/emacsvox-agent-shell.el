@@ -1541,6 +1541,7 @@ Return non-nil when point represents one of those semantic items."
                (version<= "1.0.4" agent-shell--version))
     (user-error "Emacsvox requires Agent Shell 1.0.4 or newer"))
   (emacsvox-agent-shell--upgrade-response-monitoring)
+  (emacsvox-agent-shell--annotations-enable)
   (when (featurep 'agent-shell-buffer-list)
     (require 'emacsvox-tabulated-list))
   (emacsvox-agent-shell--install-advice)
@@ -1577,6 +1578,7 @@ Return non-nil when point represents one of those semantic items."
   "Disable Emacsvox support for agent-shell."
   (interactive)
   (emacsvox-agent-shell--remove-advice)
+  (emacsvox-agent-shell--annotations-enable t)
   (remove-hook 'agent-shell-mode-hook #'emacsvox-agent-shell-speech-setup)
   (remove-hook 'agent-shell-mode-hook #'emacsvox-agent-shell--buffer-setup)
   (remove-hook 'agent-shell-viewport-view-mode-hook

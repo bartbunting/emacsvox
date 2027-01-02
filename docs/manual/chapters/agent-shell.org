@@ -21,7 +21,7 @@ see [[info:emacsvox-reference#emacsvox-agent-shell][emacsvox-agent-shell]] in th
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Starting An Agent Shell Session
 :ALT_TITLE: Start and control a session
-:DESCRIPTION: Write prompts, follow responses, steer work, and manage queued input.
+:DESCRIPTION: Write prompts, review source annotations, follow responses and manage queued input.
 :END:
 
 With Emacsvox running, start a session with ~M-x agent-shell RET~.
@@ -126,6 +126,58 @@ editor or ~C-j~ in an editable inline prompt. You hear the new
 bullet or number and its indentation. Use ~TAB~ and ~S-TAB~ to change
 the indentation. Continuing an empty item ends the list. When you
 browse a protected draft, ~TAB~ and ~S-TAB~ still navigate.
+
+*** Review source annotations
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+<<agent-shell-annotations>>
+
+#+cindex: annotations, Agent Shell
+#+findex: emacsvox-agent-shell-list-annotations
+
+With Agent Shell 1.1.22 or newer, you can leave comments on a file
+or a diff, including a Magit diff, before opening a shell. Select a
+region or move to a line and run ~M-x agent-shell-annotate RET~.
+Type your comment and press ~RET~. You hear “Annotation added”.
+The comment stays in the buffer without changing the file.
+
+Move away and use Up or Down to return. As you enter the annotated
+lines, you hear the mark sound if auditory icons are on, then
+“Annotation” in the annotation voice. The source keeps its usual
+voices. The cue plays once even if the comment spans several lines.
+Press ~C-e M-l~ anywhere on those lines to hear the line number or
+range and the full comment. “Stale annotation” means the text has
+changed or Agent Shell is unsure where the comment belongs.
+
+In the source buffer, ~C-c ]~ jumps to the next comment and ~C-c [~
+to the previous one. You hear its position, line and comment.
+Use ~]~ and ~[~ to repeat until you press another key. If the mode
+already uses either binding, as Org does, it keeps that binding.
+You can still run ~M-x agent-shell-annotation-next RET~ and
+~M-x agent-shell-annotation-previous RET~.
+
+To review outstanding comments in open buffers in the project, run
+~M-x emacsvox-agent-shell-list-annotations RET~. Each row gives the
+source, location and comment. Use Up and Down or ~[~ and ~]~ to move.
+Press ~SPC~ to repeat, ~RET~ to visit the source, ~g~ to refresh,
+~?~ for help or ~q~ to close the list. If the original text is gone,
+you can still read the comment in the list.
+
+To edit a comment in the source, run ~M-x agent-shell-annotate RET~
+on its line with no active region. Use ~M-x agent-shell-annotation-delete RET~
+to remove it or ~M-x agent-shell-annotation-clear-all RET~ to remove
+every comment in that buffer.
+
+By default, ~M-x agent-shell RET~ from the source offers to include
+that buffer’s comments and the original text in your prompt. This
+depends on =annotations= in =agent-shell-context-sources=. To submit
+just that buffer’s comments and their source, run
+~M-x agent-shell-annotation-submit-all RET~. Agent Shell asks before
+sending stale comments. If the idle shell has a draft, the comments
+join it and the prompt stays unsent. During a turn, you hear whether
+Agent Shell queued the comments or sent them as steering.
 
 *** Follow a response and steer a running turn
 :PROPERTIES:
@@ -646,6 +698,11 @@ After a successful typed jump, ~]~ and ~[~ repeat in that direction.
 At an editable live prompt or viewport editor, bare brackets and navigation
 letters insert themselves instead of taking over prompt editing. With Explicit
 input activation, the inline prompt remains navigable until you activate editing.
+
+To review [[agent-shell-annotations][source annotations]] from a transcript or viewport, choose
+/Annotations/ with ~C-c ]~ to open the first comment or ~C-c [~ to
+open the last. The list opens separately and keeps your previous
+transcript block type for the next jump.
 
 ** Read and copy source blocks
 :PROPERTIES:

@@ -186,6 +186,10 @@ completed response and during arrow navigation.
 
 ** Agent Shell upgrade interactions
 
+Listen to [[file:manual/chapters/agent-shell.org::agent-shell-annotations][source annotations]]. Check that you can distinguish the mark
+sound and annotation voice on entry from either direction, hear the
+source clearly and recognise stale comments in the project list.
+
 The [[https://github.com/bartbunting/emacsvox/blob/975d382d90f9309f97e61a4c52354b4f5ba49677/docs/ui-settings-plan.org#L23][0.94.1 compatibility refresh]] records implementation and automated checks
 for queued-prompt rerouting and recursive folds, with listening still open.
 Next: confirm those two changed interactions. Concise active-question speech

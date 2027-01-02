@@ -166,6 +166,7 @@ without aborting other registrations or automatically retrying partial loads."
     ("ace-window" emacsvox-ace-window)
     ("add-log" emacsvox-add-log)
     ("agent-shell" emacsvox-agent-shell)
+    ("agent-shell-annotation" emacsvox-agent-shell-annotations)
     ("annotate" emacsvox-annotate)
     ("arc-mode" emacsvox-arc)
     ("avy" emacsvox-avy)

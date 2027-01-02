@@ -1095,6 +1095,7 @@ share the =emacsvox-agent-shell-= prefix. Follow the action you are tracing.
 | =events= | Collect answers, handle lifecycle and permission events and manage pending speech. |
 | =interaction= | Handle questions, steering, queues, session settings and commands that change the speech level. |
 | =navigation= | Locate and move between transcript blocks. |
+| =annotations= | Read source comments, handle navigation and report submission. Load when Agent Shell's annotation commands become available, even before a shell opens. |
 | =tables= | Map rendered cells to logical values and manage entry, contextual keys and pauses across redraws. |
 | =motion= | Handle prompt editing, line movement and speech for the text at point. |
 

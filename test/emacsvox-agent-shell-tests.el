@@ -28,6 +28,7 @@
   ;; Other dependencies retain the runner's policy.
   (dolist (entry '(("emacsvox-agent-shell-render" . emacsvox-agent-shell--semantic-block-type)
                    ("emacsvox-agent-shell-tables" . emacsvox-agent-shell--table-snapshot)
+                   ("emacsvox-agent-shell-annotations" . emacsvox-agent-shell-list-annotations)
                    ("emacsvox-agent-shell-navigation" . emacsvox-agent-shell-next-block-at-point)
                    ("emacsvox-agent-shell-presentation" . emacsvox-agent-shell--effective-speech-level)
                    ("emacsvox-agent-shell-events" . emacsvox-agent-shell--handle-lifecycle-event)
@@ -6768,6 +6769,257 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (speak "second"))))
       (should (= (point) second-start)))))
 
+;;; Comments on source lines
+
+(defvar agent-shell-annotation-mode)
+(defvar agent-shell-annotation--items)
+
+(defun emacsvox-agent-shell-test--annotate (comment)
+  "Attach COMMENT through the installed Agent Shell command without prompting."
+  (cl-letf (((symbol-function 'read-string) (lambda (&rest _) comment)))
+    (emacsvox-agent-shell-test--capture-events
+      (call-interactively #'agent-shell-annotate))))
+
+(defun emacsvox-agent-shell-test--annotated-lines (test)
+  "Run TEST in a buffer whose second and third lines share a comment.
+With an older pin supply only the range and stale queries needed by line
+reading.  Exercise the installed commands whenever they are available."
+  (require 'emacsvox-advice)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacs-lisp-mode)
+      (insert ";; A substantially longer opening line\n(foo)\n(bar)\n;; Another long line\n")
+      (goto-char (point-min))
+      (forward-line 1)
+      (let ((beg (point)) (end (line-end-position 2)))
+        (if (featurep 'agent-shell-annotation)
+            (unwind-protect
+                (progn
+                  (push-mark end t t)
+                  (let ((transient-mark-mode t))
+                    (emacsvox-agent-shell-test--annotate "Check both calls"))
+                  (funcall test (map-elt (car agent-shell-annotation--items) :overlay)))
+              (agent-shell-annotation-mode -1))
+          (let* ((overlay (make-overlay beg end))
+                 (agent-shell-annotation-mode t)
+                 (agent-shell-annotation--items (list (list (cons :overlay overlay))))
+                 (advice #'emacsvox-agent-shell--annotation-motion))
+            (overlay-put overlay 'after-string "\n\nMe  Check both calls\n\n")
+            (cl-letf (((symbol-function 'agent-shell-annotation--item-at-point)
+                       (lambda () (and (<= beg (point) end) (car agent-shell-annotation--items))))
+                      ((symbol-function 'agent-shell-annotation--stale-p) #'ignore))
+              (unwind-protect
+                  (progn
+                    (dolist (command '(next-line previous-line))
+                      (advice-add command :around advice '((depth . -20))))
+                    (funcall test overlay))
+                (dolist (command '(next-line previous-line))
+                  (advice-remove command advice))))))))))
+
+(ert-deftest emacsvox-agent-shell-annotation-entry-is-one-transaction ()
+  "Both directions cue entry once.  Keep the source voice and restore cards."
+  (emacsvox-agent-shell-test--annotated-lines
+   (lambda (overlay)
+     (let ((card (overlay-get overlay 'after-string))
+           (line-move-visual nil))
+       (goto-char (point-min))
+       (dolist (step '((next-line "Annotation. (foo)" t)
+                       (next-line "(bar)" nil)
+                       (next-line ";; Another long line" nil)
+                       (previous-line "Annotation. (bar)" t)
+                       (previous-line "(foo)" nil)))
+         (let* ((events (emacsvox-agent-shell-test--capture-events
+                          (funcall-interactively (car step) 1 t)))
+                (text (cadr (assq 'speak events))))
+           (should (equal (seq-filter (lambda (e) (eq 'speak (car e))) events)
+                          (list (list 'speak (nth 1 step)))))
+           (should (eq (and (nth 2 step) 'voice-annotate)
+                       (get-text-property 0 'personality text)))
+           (should-not (eq 'voice-annotate (get-text-property (1- (length text)) 'personality text)))
+           (should (equal (and (nth 2 step) '((icon mark-object)))
+                          (seq-filter (lambda (e) (eq (car e) 'icon)) events)))
+           (should (equal-including-properties card (overlay-get overlay 'after-string)))))
+       (goto-char (point-min))
+       (should-error (funcall-interactively #'previous-line 1) :type 'beginning-of-buffer)
+       (should (equal-including-properties card (overlay-get overlay 'after-string)))))))
+
+(ert-deftest emacsvox-agent-shell-annotation-graphical-motion ()
+  "Visual arrows cross the card with no silent stop, even at the last column."
+  (skip-unless (display-graphic-p))
+  (emacsvox-agent-shell-test--annotated-lines
+   (lambda (overlay)
+     (let ((line-move-visual t) (card (overlay-get overlay 'after-string)))
+       (goto-char (point-min))
+       (move-to-column 16)
+       (dolist (step '(("<down>" 2 "Annotation. (foo)") ("<down>" 3 "(bar)")
+                       ("<down>" 4 ";; Another long line") ("<up>" 3 "Annotation. (bar)")
+                       ("<up>" 2 "(foo)") ("<up>" 1 ";; A substantially longer opening line")))
+         (redisplay t)
+         (let ((events (emacsvox-agent-shell-test--capture-events
+                         (execute-kbd-macro (kbd (car step))))))
+           (should (= (line-number-at-pos) (nth 1 step)))
+           (should (equal (mapcar #'cadr (seq-filter (lambda (e) (eq 'speak (car e))) events))
+                          (list (nth 2 step))))
+           ;; Agent Shell changes the card's face as point enters and leaves.
+           (should (equal card (overlay-get overlay 'after-string)))
+           (when (featurep 'agent-shell-annotation)
+             (should (eq (overlay-get overlay 'face)
+                         (and (memq (line-number-at-pos) '(2 3))
+                              'agent-shell-annotation-selected-text))))))))))
+
+(ert-deftest emacsvox-agent-shell-annotation-brackets-respect-source-keys ()
+  "Use only free keys and leave editable text and existing prefixes alone."
+  (dolist (mode '(emacs-lisp-mode diff-mode org-mode))
+    (with-temp-buffer
+      (funcall mode)
+      (let* ((emacsvox-agent-shell--annotations-active t)
+             (agent-shell-annotation-mode t)
+             (keys '("[" "]" "C-c [" "C-c ]"))
+             (bindings (lambda () (mapcar (lambda (k) (key-binding (kbd k))) keys)))
+             (before (funcall bindings)))
+        (emacsvox-agent-shell--annotation-keys)
+        (should (equal (funcall bindings)
+                       (append (seq-take before 2)
+                               (if (eq mode 'org-mode) (nthcdr 2 before)
+                                 '(agent-shell-annotation-previous agent-shell-annotation-next)))))
+        (setq agent-shell-annotation-mode nil)
+        (emacsvox-agent-shell--annotation-keys)
+        (should (equal before (funcall bindings))))))
+  (with-temp-buffer
+    (use-local-map (make-sparse-keymap))
+    (local-set-key (kbd "C-c") #'ignore)
+    (let ((emacsvox-agent-shell--annotations-active t)
+          (agent-shell-annotation-mode t))
+      (emacsvox-agent-shell--annotation-keys)
+      (should (eq 'ignore (key-binding (kbd "C-c")))))))
+
+(ert-deftest emacsvox-agent-shell-annotation-selector-keeps-transcript-repeat ()
+  "Offer the review list only with annotation support and keep the last block type."
+  (let ((emacsvox-agent-shell--block-navigation-type 'heading)
+        direction)
+    (should (eq (featurep 'agent-shell-annotation) emacsvox-agent-shell--annotations-active))
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (_ candidates &rest _args)
+                 (if emacsvox-agent-shell--annotations-active
+                     (progn (should (member "Annotations" candidates)) "Annotations")
+                   (should-not (member "Annotations" candidates))
+                   "Heading")))
+              ((symbol-function 'emacsvox-agent-shell-list-annotations)
+               (lambda (&optional backward) (setq direction (if backward 'back 'forward)))))
+      (let ((emacsvox-agent-shell--annotations-active nil))
+        (should (eq (emacsvox-agent-shell--read-block-type) 'heading)))
+      (let ((emacsvox-agent-shell--annotations-active t))
+        (emacsvox-agent-shell-next-block-of-type)
+        (should (eq direction 'forward))
+        (emacsvox-agent-shell-previous-block-of-type)
+        (should (eq direction 'back))
+        (should (eq emacsvox-agent-shell--block-navigation-type 'heading))))))
+
+;; These commands first appeared after the integration pin.  Exercise their
+;; real overlays, prompt handling and keymaps when testing a current install.
+(when (featurep 'agent-shell-annotation)
+  (ert-deftest emacsvox-agent-shell-annotation-edit-inspect-and-repeat ()
+    "Editing leaves the buffer intact.  Jump, repeat and inspect from end of line."
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacs-lisp-mode)
+        (let ((original "start\nfirst\nbetween\nsecond\nend\n")
+              (read (lambda (key)
+                      (cadr (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                           (execute-kbd-macro (kbd key))))))))
+          (insert original)
+          (goto-char (point-min))
+          (unwind-protect
+              (progn
+                (forward-line)
+                (should (equal (cadr (assq 'speak (emacsvox-agent-shell-test--annotate "First")))
+                               "Annotation added."))
+                (should (equal (cadr (assq 'speak (emacsvox-agent-shell-test--annotate "Edited")))
+                               "Annotation updated."))
+                (should (equal (cadr (assq 'speak (emacsvox-agent-shell-test--annotate "Edited")))
+                               "Annotation unchanged."))
+                (forward-line 2)
+                (emacsvox-agent-shell-test--annotate "Second")
+                (goto-char (point-min))
+                (should (equal (funcall read "C-c ]") "Annotation 1 of 2. Line 2. Edited"))
+                (with-temp-buffer
+                  (should (eq (key-binding (kbd "]")) 'self-insert-command)))
+                (should (equal (funcall read "]") "Annotation 2 of 2. Line 4. Second"))
+                (should (equal (funcall read "[") "Annotation 1 of 2. Line 2. Edited"))
+                (should-error (funcall read "[") :type 'user-error)
+                (should (eq (key-binding (kbd "[")) 'self-insert-command))
+                (end-of-line)
+                (let ((speech (funcall read "C-e M-l")))
+                  (should (equal speech "Annotation. Line 2. Edited"))
+                  (should (eq (get-text-property 0 'personality speech) 'voice-annotate)))
+                (should (equal (buffer-string) original))
+                (should (eq (key-binding (kbd "[")) 'self-insert-command))
+                (insert " updated")
+                (should (equal (funcall read "C-e M-l") "Stale annotation. Line 2. Edited"))
+                (cl-letf (((symbol-function 'y-or-n-p) #'ignore))
+                  (should-not (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                             (call-interactively #'agent-shell-annotation-delete)))))
+                (cl-letf (((symbol-function 'y-or-n-p) #'always))
+                  (should (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                         (call-interactively #'agent-shell-annotation-delete))))
+                  (should (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                         (call-interactively #'agent-shell-annotation-clear-all)))))
+                (should-not (key-binding (kbd "C-c ]")))
+                (should-not (key-binding (kbd "C-c ["))))
+            (agent-shell-annotation-mode -1))))))
+
+  (ert-deftest emacsvox-agent-shell-annotation-review-scopes-and-rechecks-items ()
+    "Review the project, retain detached notes and follow a relocated source."
+    (save-window-excursion
+      (let* ((root (file-name-as-directory (make-temp-name
+                                            (expand-file-name "source" temporary-file-directory))))
+             (agent-shell-cwd-function (lambda () root))
+             (source (generate-new-buffer " *annotated source*"))
+             (other (generate-new-buffer " *other source*"))
+             review)
+        (unwind-protect
+            (progn
+              (dolist (buffer (list source other))
+                (with-current-buffer buffer
+                  (setq default-directory
+                        (if (eq source buffer) (concat root "sub/")
+                          (concat (directory-file-name root) "-elsewhere/")))
+                  (insert "one\ntwo\nthree\n")
+                  (goto-char (point-min))
+                  (emacsvox-agent-shell-test--annotate
+                   (if (eq buffer source) "Inspect this" "Outside project"))))
+              (with-current-buffer source
+                (forward-line)
+                (emacsvox-agent-shell-test--annotate "Lost text")
+                (delete-region (line-beginning-position) (line-beginning-position 2)))
+              (emacsvox-agent-shell-test--capture-events
+                (emacsvox-agent-shell-list-annotations t))
+              (setq review (current-buffer))
+              (should (derived-mode-p 'emacsvox-agent-shell-annotation-list-mode))
+              (should (equal 2 (line-number-at-pos)))
+              (should (string-match-p "Stale annotation.*Lost text" (buffer-string)))
+              (should-not (string-match-p "Outside project" (buffer-string)))
+              (let* ((events (emacsvox-agent-shell-test--capture-events
+                               (execute-kbd-macro (kbd "SPC"))))
+                     (text (cadr (assq 'speak events))))
+                (should (string-match-p "2 of 2. Stale annotation.*Lost text" text))
+                (should (eq (get-text-property 0 'personality text) 'voice-annotate)))
+              (should-error (call-interactively (key-binding (kbd "RET"))) :type 'user-error)
+              (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "[")))
+              (should (= 1 (line-number-at-pos)))
+              (with-current-buffer source (goto-char (point-min)) (insert "inserted\n"))
+              (emacsvox-agent-shell-test--capture-events (execute-kbd-macro (kbd "RET")))
+              (should (eq source (current-buffer)))
+              (should (= (point) (line-beginning-position)))
+              (should (looking-at "one"))
+              (should-not (buffer-live-p review)))
+          (when (buffer-live-p review) (kill-buffer review))
+          (dolist (buffer (list source other))
+            (with-current-buffer buffer (agent-shell-annotation-mode -1))
+            (kill-buffer buffer)))))))
+
 (ert-deftest emacsvox-agent-shell-block-navigation-selects-and-repeats ()
   "Interactive navigation should remember completion and enable repeat keys."
   (let ((emacsvox-agent-shell--block-navigation-type 'agent-response)
@@ -8896,6 +9148,9 @@ Return speech events plus the target character.  DIRECTION is `forward' or
                    #'facep
                    (mapcar #'car emacsvox-agent-shell--chat-face-voice-map))
                   emacsvox-agent-shell--ui-unvoiced-faces
+                  (when (featurep 'agent-shell-annotation)
+                    (append (mapcar #'car emacsvox-agent-shell--annotation-face-voice-map)
+                            emacsvox-agent-shell--annotation-unvoiced-faces))
                   nil)
           (lambda (a b) (string< (symbol-name a) (symbol-name b)))))
         (current
@@ -10521,10 +10776,14 @@ Return speech events plus the target character.  DIRECTION is `forward' or
 
 (ert-deftest emacsvox-agent-shell-ui-face-voices-are-explicit ()
   "Configured faces should resolve to their declared voice personalities."
-  (dolist (entry emacsvox-agent-shell--ui-face-voice-map)
+  (dolist (entry (append emacsvox-agent-shell--ui-face-voice-map
+                         (when (featurep 'agent-shell-annotation)
+                           emacsvox-agent-shell--annotation-face-voice-map)))
     (should
      (eq (voice-setup-get-voice-for-face (car entry)) (cadr entry))))
-  (dolist (face emacsvox-agent-shell--ui-unvoiced-faces)
+  (dolist (face (append emacsvox-agent-shell--ui-unvoiced-faces
+                        (when (featurep 'agent-shell-annotation)
+                          emacsvox-agent-shell--annotation-unvoiced-faces)))
     (should-not (voice-setup-get-voice-for-face face))))
 
 (ert-deftest emacsvox-agent-shell-status-faces-have-semantic-contrast ()
@@ -13221,6 +13480,8 @@ win-hybrid-ss.exe
                          agent-shell-ui-fragment-map
                          agent-shell-list-edit-mode-map
                          agent-shell-elicitation-map)
+                       (when (boundp 'agent-shell-annotation-mode-map)
+                         '(agent-shell-annotation-mode-map))
                        (when (version<= "1.0.6" agent-shell--version)
                          '(agent-shell-markdown--source-block-map
                            agent-shell-markdown--table-cell-map))))
@@ -13440,6 +13701,81 @@ win-hybrid-ss.exe
                                         (emacsvox-agent-shell--prepare-speech-text input))))
               (should-not (map-elt agent-shell--state :pending-prompts)))))
       (delete-directory directory t))))
+
+(when (featurep 'agent-shell-annotation)
+  (ert-deftest emacsvox-agent-shell-annotation-submit-respects-drafts ()
+    "Do not submit an unsent draft or announce a declined stale comment."
+    (save-window-excursion
+      (emacsvox-agent-shell-test--with-current-session
+        (let* ((shell (current-buffer))
+               (agent-shell-prefer-viewport-interaction nil)
+               sent
+               (submit (lambda (&rest _) (setq sent t))))
+          (insert "Keep this draft")
+          (with-temp-buffer
+            (let ((source (current-buffer)))
+              (switch-to-buffer source)
+              (insert "text")
+              (unwind-protect
+                  (cl-letf (((symbol-function 'agent-shell--shell-buffer) (lambda (&rest _) shell)))
+                    (advice-add 'shell-maker-submit :override submit '((depth . 50)))
+                    (emacsvox-agent-shell-test--annotate "Check this")
+                    (let ((events (emacsvox-agent-shell-test--capture-events
+                                    (call-interactively #'agent-shell-annotation-submit-all))))
+                      (should (string-match-p "unsent prompt" (cadr (assq 'message events))))
+                      (should-not (assq 'speak events)))
+                    (with-current-buffer shell
+                      (should-not sent)
+                      (should (string-match-p "Keep this draft" (buffer-string)))
+                      (should (string-match-p "Check this" (buffer-string)))
+                      (delete-region (cdr comint-last-prompt) (point-max)))
+                    (switch-to-buffer source)
+                    (emacsvox-agent-shell-test--annotate "Check again")
+                    (insert "changed")
+                    (let ((accept nil))
+                      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) accept)))
+                        (should-not (assq 'speak (emacsvox-agent-shell-test--capture-events
+                                                   (call-interactively #'agent-shell-annotation-submit-all))))
+                        (should agent-shell-annotation--items)
+                        (setq accept t)
+                        (let ((events (emacsvox-agent-shell-test--capture-events
+                                        (call-interactively #'agent-shell-annotation-submit-all))))
+                          (should (equal (cadr (assq 'speak events)) "1 annotation submitted."))
+                          (should sent)))))
+                (advice-remove 'shell-maker-submit submit)
+                (with-current-buffer source (agent-shell-annotation-mode -1)))))))))
+
+  (ert-deftest emacsvox-agent-shell-annotation-busy-submit-reports-actual-route ()
+    "A request to steer may fall back to the queue.  Announce only the outcome."
+    (save-window-excursion
+      (emacsvox-agent-shell-test--with-current-session
+        (setq-local shell-maker--busy t)
+        (let ((shell (current-buffer))
+              (agent-shell-busy-submit-default-function #'agent-shell-busy-submit-steer)
+              request)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "text")
+            (unwind-protect
+                (dolist (supported '(nil t))
+                  (cl-letf (((symbol-function 'agent-shell--shell-buffer) (lambda (&rest _) shell))
+                            ((symbol-function 'agent-shell-steering-supported-p) (lambda () supported))
+                            ((symbol-function 'agent-shell--send-request)
+                             (lambda (&rest args) (setq request (plist-get args :request)))))
+                    (emacsvox-agent-shell-test--annotate "Please check")
+                    (let ((events (emacsvox-agent-shell-test--capture-events
+                                    (call-interactively #'agent-shell-annotation-submit-all))))
+                      (should (equal (seq-filter (lambda (e) (eq (car e) 'speak)) events)
+                                     (if supported '((speak "1 annotation sent as steering."))
+                                       '((speak "1 annotation queued.")))))
+                      (should-not agent-shell-annotation--items)
+                      (if supported
+                          (should request)
+                        (should-not request)
+                        (with-current-buffer shell
+                          (should (string-match-p "Please check"
+                                                  (car (map-elt agent-shell--state :pending-prompts)))))))))
+              (agent-shell-annotation-mode -1))))))))
 
 (ert-deftest emacsvox-agent-shell-viewport-submit-reports-actual-busy-route ()
   "Normal, override and custom busy routes report queueing or steering once."

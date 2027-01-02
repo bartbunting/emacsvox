@@ -40,6 +40,7 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-agent-shell-render)
 (require 'emacsvox-agent-shell-tables)
+(require 'emacsvox-agent-shell-annotations)
 
 (declare-function emacsvox-agent-shell--presentation-facts
                   "emacsvox-agent-shell-presentation" (role &optional event states attributes))
@@ -173,6 +174,9 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
   (let* ((default
           (emacsvox-agent-shell--block-type-label
            emacsvox-agent-shell--block-navigation-type))
+         (choices (if emacsvox-agent-shell--annotations-active
+                      (cons '("Annotations" . annotations) emacsvox-agent-shell--block-type-choices)
+                    emacsvox-agent-shell--block-type-choices))
          (selection
           (minibuffer-with-setup-hook
               (lambda ()
@@ -181,12 +185,12 @@ When ACCEPT-KEY is non-nil, let it accept the default on empty input."
             (let ((completion-ignore-case t))
               (completing-read
                (format-prompt "Block type" default)
-               (mapcar #'car emacsvox-agent-shell--block-type-choices)
-               nil t nil nil default)))))
-    (setq emacsvox-agent-shell--block-navigation-type
-          (cdr
-           (assoc-string
-            selection emacsvox-agent-shell--block-type-choices t)))))
+               (mapcar #'car choices)
+               nil t nil nil default))))
+         (type (cdr (assoc-string selection choices t))))
+    ;; Opening a separate review list leaves transcript repetition alone.
+    (if (eq type 'annotations) type
+      (setq emacsvox-agent-shell--block-navigation-type type))))
 
 (defun emacsvox-agent-shell--rendered-latest-agent-answer ()
   "Return the latest rendered answer from the current Agent Shell buffer."
@@ -1770,9 +1774,11 @@ Use semantic TYPE when supplied, otherwise infer it from the block at point."
     (direction &optional accept-key)
   "Select a block type and move in DIRECTION.
 When ACCEPT-KEY is non-nil, let it accept the selector's default."
-  (when (emacsvox-agent-shell--jump-block-of-type
-         (emacsvox-agent-shell--read-block-type accept-key) direction)
-    (emacsvox-agent-shell--activate-block-repeat-map)))
+  (let ((type (emacsvox-agent-shell--read-block-type accept-key)))
+    (if (eq type 'annotations)
+        (emacsvox-agent-shell-list-annotations (eq direction 'backward))
+      (when (emacsvox-agent-shell--jump-block-of-type type direction)
+        (emacsvox-agent-shell--activate-block-repeat-map)))))
 
 (defun emacsvox-agent-shell-next-block-of-type ()
   "Select a semantic block type and move to its next occurrence."

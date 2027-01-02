@@ -6090,6 +6090,10 @@ and filters redundant cursor hints.
                             settings and commands that change the speech
                             level.
      ‘navigation’           Locate and move between transcript blocks.
+     ‘annotations’          Read source comments, handle navigation and
+                            report submission.  Load when Agent Shell's
+                            annotation commands become available, even
+                            before a shell opens.
      ‘tables’               Map rendered cells to logical values and manage
                             entry, contextual keys and pauses across
                             redraws.

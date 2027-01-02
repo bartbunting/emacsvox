@@ -9456,7 +9456,7 @@ Follow the @uref{https://github.com/xenodium/agent-shell, Agent Shell documentat
 see @ref{emacsvox-agent-shell,emacsvox-agent-shell,,emacsvox-reference,} in the @emph{Emacsvox Reference Manual}.
 
 @menu
-* Start and control a session: Starting An Agent Shell Session.  Write prompts, follow responses, steer work, and manage queued input.
+* Start and control a session: Starting An Agent Shell Session.  Write prompts, review source annotations, follow responses and manage queued input.
 * Answer an agent's question: Answering Agent Questions.  Review and complete an optional structured question form.
 * Choose automatic speech and privacy: Agent Shell Speech And Privacy.  Choose session feedback, background disclosure, and automatic limits.
 * Respond to urgent permissions: Agent Shell Permissions.  Find and decide a permission request without confusing routine speech.
@@ -9575,6 +9575,55 @@ editor or @kbd{C-j} in an editable inline prompt. You hear the new
 bullet or number and its indentation. Use @kbd{@key{TAB}} and @kbd{S-@key{TAB}} to change
 the indentation. Continuing an empty item ends the list. When you
 browse a protected draft@comma{} @kbd{@key{TAB}} and @kbd{S-@key{TAB}} still navigate.
+
+@subsection Review source annotations
+
+@anchor{agent-shell-annotations}
+
+@cindex annotations, Agent Shell
+@findex emacsvox-agent-shell-list-annotations
+
+With Agent Shell 1.1.22 or newer@comma{} you can leave comments on a file
+or a diff@comma{} including a Magit diff@comma{} before opening a shell. Select a
+region or move to a line and run @kbd{M-x agent-shell-annotate @key{RET}}.
+Type your comment and press @kbd{@key{RET}}. You hear “Annotation added”.
+The comment stays in the buffer without changing the file.
+
+Move away and use Up or Down to return. As you enter the annotated
+lines@comma{} you hear the mark sound if auditory icons are on@comma{} then
+“Annotation” in the annotation voice. The source keeps its usual
+voices. The cue plays once even if the comment spans several lines.
+Press @kbd{C-e M-l} anywhere on those lines to hear the line number or
+range and the full comment. “Stale annotation” means the text has
+changed or Agent Shell is unsure where the comment belongs.
+
+In the source buffer@comma{} @kbd{C-c ]} jumps to the next comment and @kbd{C-c [}
+to the previous one. You hear its position@comma{} line and comment.
+Use @kbd{]} and @kbd{[} to repeat until you press another key. If the mode
+already uses either binding@comma{} as Org does@comma{} it keeps that binding.
+You can still run @kbd{M-x agent-shell-annotation-next @key{RET}} and
+@kbd{M-x agent-shell-annotation-previous @key{RET}}.
+
+To review outstanding comments in open buffers in the project@comma{} run
+@kbd{M-x emacsvox-agent-shell-list-annotations @key{RET}}. Each row gives the
+source@comma{} location and comment. Use Up and Down or @kbd{[} and @kbd{]} to move.
+Press @kbd{@key{SPC}} to repeat@comma{} @kbd{@key{RET}} to visit the source@comma{} @kbd{g} to refresh@comma{}
+@kbd{?} for help or @kbd{q} to close the list. If the original text is gone@comma{}
+you can still read the comment in the list.
+
+To edit a comment in the source@comma{} run @kbd{M-x agent-shell-annotate @key{RET}}
+on its line with no active region. Use @kbd{M-x agent-shell-annotation-delete @key{RET}}
+to remove it or @kbd{M-x agent-shell-annotation-clear-all @key{RET}} to remove
+every comment in that buffer.
+
+By default@comma{} @kbd{M-x agent-shell @key{RET}} from the source offers to include
+that buffer’s comments and the original text in your prompt. This
+depends on @code{annotations} in @code{agent-shell-context-sources}. To submit
+just that buffer’s comments and their source@comma{} run
+@kbd{M-x agent-shell-annotation-submit-all @key{RET}}. Agent Shell asks before
+sending stale comments. If the idle shell has a draft@comma{} the comments
+join it and the prompt stays unsent. During a turn@comma{} you hear whether
+Agent Shell queued the comments or sent them as steering.
 
 @subsection Follow a response and steer a running turn
 
@@ -10043,6 +10092,11 @@ After a successful typed jump@comma{} @kbd{]} and @kbd{[} repeat in that directi
 At an editable live prompt or viewport editor@comma{} bare brackets and navigation
 letters insert themselves instead of taking over prompt editing. With Explicit
 input activation@comma{} the inline prompt remains navigable until you activate editing.
+
+To review @ref{agent-shell-annotations, , source annotations} from a transcript or viewport@comma{} choose
+@emph{Annotations} with @kbd{C-c ]} to open the first comment or @kbd{C-c [} to
+open the last. The list opens separately and keeps your previous
+transcript block type for the next jump.
 
 @node Agent Shell Source Blocks
 @section Read and copy source blocks
@@ -17559,6 +17613,8 @@ share the @code{emacsvox-agent-shell-} prefix. Follow the action you are tracing
 @tab Handle questions@comma{} steering@comma{} queues@comma{} session settings and commands that change the speech level.
 @item @code{navigation}
 @tab Locate and move between transcript blocks.
+@item @code{annotations}
+@tab Read source comments@comma{} handle navigation and report submission. Load when Agent Shell's annotation commands become available@comma{} even before a shell opens.
 @item @code{tables}
 @tab Map rendered cells to logical values and manage entry@comma{} contextual keys and pauses across redraws.
 @item @code{motion}

@@ -240,6 +240,7 @@ integrations/emacsvox-ace-window.elc \
 integrations/emacsvox-add-log.elc \
 integrations/emacsvox-amark.elc \
 integrations/agent-shell/emacsvox-agent-shell-render.elc \
+integrations/agent-shell/emacsvox-agent-shell-annotations.elc \
 integrations/agent-shell/emacsvox-agent-shell-presentation.elc \
 integrations/agent-shell/emacsvox-agent-shell-tables.elc \
 integrations/agent-shell/emacsvox-agent-shell-navigation.elc \
@@ -663,7 +664,9 @@ integrations/notmuch/emacsvox-notmuch-show.elc: core/tables/emacsvox-table-reade
 integrations/agent-shell/emacsvox-agent-shell-render.elc: core/emacsvox-text-tree.elc
 
 integrations/agent-shell/emacsvox-agent-shell-tables.elc: integrations/agent-shell/emacsvox-agent-shell-render.elc core/tables/emacsvox-table-reader.elc
-integrations/agent-shell/emacsvox-agent-shell-navigation.elc: integrations/agent-shell/emacsvox-agent-shell-tables.elc integrations/agent-shell/emacsvox-agent-shell-render.elc
+integrations/agent-shell/emacsvox-agent-shell-annotations.elc: emacsvox-preamble.elc aural/emacsvox-aural-submission.elc
+integrations/agent-shell/emacsvox-agent-shell-navigation.elc: integrations/agent-shell/emacsvox-agent-shell-annotations.elc \
+integrations/agent-shell/emacsvox-agent-shell-tables.elc integrations/agent-shell/emacsvox-agent-shell-render.elc
 integrations/agent-shell/emacsvox-agent-shell-presentation.elc: emacsvox-preamble.elc
 integrations/agent-shell/emacsvox-agent-shell-events.elc: integrations/agent-shell/emacsvox-agent-shell-navigation.elc \
 integrations/agent-shell/emacsvox-agent-shell-presentation.elc
