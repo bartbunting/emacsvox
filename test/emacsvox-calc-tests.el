@@ -19,8 +19,7 @@
          (calc-call-last-kbd-macro
           :around emacsvox--advice-calc-call-last-kbd-macro-around)
          (calc-do :around emacsvox--advice-calc-do-around)
-         (calc-trail-here
-          :after emacsvox--advice-calc-trail-here-after)))
+         (calc-trail-here :around emacsvox-calc--trail)))
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp target))
       (should (advice-member-p function target)))))
@@ -258,5 +257,58 @@
       (forward-line 1)
       (emacsvox-test--check-live-only
        (emacsvox-test--command-output #'emacsvox-speak-line) "985372"))))
+
+(ert-deftest emacsvox-calc-trail-reads-the-selected-line-and-stack-once ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(775621))
+    (calc-renumber-stack)
+    (calc-record 891123 "log")
+    (calc-record 599112 "log")
+    (calc-trail-display t)
+    (with-current-buffer calc-trail-buffer
+      (overlay-put (make-overlay 6 12) 'secret t)
+      (goto-char (point-max))
+      (calc-trail-here))
+    (should-not (cadr (emacsvox-test--command-output #'calc-trail-next)))
+    (let ((out (emacsvox-test--command-output #'calc-trail-previous)))
+      (should (= 1 (length (cadr out))))
+      (emacsvox-test--check-live-only out "891123"))
+    (should-not (cadr (emacsvox-test--command-output #'calc-trail-previous)))
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-trail-in) "891123")
+    (should (eq (current-buffer) calc-trail-buffer))
+    (let ((out (emacsvox-test--command-output #'calc-trail-out)))
+      (should (eq (current-buffer) stack))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "775621" (car out))))))
+
+(ert-deftest emacsvox-calc-trail-window-and-delete-require-a-change ()
+  (emacsvox-calc-test--with-stack
+    (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil))
+      (calc-record 32791 "log")
+      (let ((out (emacsvox-test--command-output #'calc-trail-display 1)))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "open-object" (car out))))
+      (should-not (cadr (emacsvox-test--command-output #'calc-trail-display 1)))
+      (let ((out (emacsvox-test--command-output #'calc-trail-kill)))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "delete-object" (car out)))
+        (should (string-search "32791" (car kill-ring))))
+      (should-not (cadr (emacsvox-test--command-output #'calc-trail-kill)))
+      (let ((out (emacsvox-test--command-output #'calc-trail-display 0)))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "close-object" (car out)))))))
+
+(ert-deftest emacsvox-calc-trail-recording-is-quiet ()
+  (emacsvox-calc-test--with-stack
+    (calc-trail-display t)
+    (let ((out (emacsvox-test--command-output
+                (lambda ()
+                  (interactive)
+                  (calc-record 41703 "log")
+                  (with-current-buffer calc-trail-buffer
+                    (calc-trail-here))))))
+      (should-not (cadr out)))))
 
 (provide 'emacsvox-calc-tests)

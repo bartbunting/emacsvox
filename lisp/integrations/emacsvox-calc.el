@@ -339,14 +339,73 @@ Last Arguments removes Calc's insertion row from macro records."
 (with-eval-after-load 'calc-trail
   (advice-add 'calc-trail-yank :around #'emacsvox-calc--trail-yank))
 
-(defun emacsvox--advice-calc-trail-here-after (&rest _)
-  "Announce a trail selection outside a calculation."
-  (unless emacsvox-calc--running
-    (emacsvox-speak-line)
-    (emacsvox-icon 'select-object)))
+;;; Trail commands
 
-(advice-add 'calc-trail-here :after
-            #'emacsvox--advice-calc-trail-here-after)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defconst emacsvox-calc--trail-commands
+  '(calc-trail-here calc-trail-display calc-trail-in calc-trail-out
+    calc-trail-next calc-trail-previous calc-trail-first calc-trail-last
+    calc-trail-forward calc-trail-backward calc-trail-isearch-forward
+    calc-trail-isearch-backward calc-trail-marker calc-trail-kill))
+
+(defun emacsvox-calc--trail-window ()
+  "Return a window showing this stack's trail."
+  (and (buffer-live-p calc-trail-buffer) (get-buffer-window calc-trail-buffer)))
+
+(defun emacsvox-calc--trail-row (icon &optional cursor)
+  "Read the selected trail line with ICON, using point for a CURSOR move."
+  (when (buffer-live-p calc-trail-buffer)
+    (with-current-buffer calc-trail-buffer
+      (if (zerop (buffer-size))
+          (emacsvox-icon icon)
+        (save-excursion
+          (unless cursor (goto-char calc-trail-pointer))
+          (when (eobp) (forward-line -1))
+          (let ((emacsvox-aural-submission-module 'calc))
+            (tts-with-punctuations 'all
+              (emacsvox-speak--present-physical-line
+               nil (list (emacsvox-aural-compatibility-icon icon))))))))))
+
+(defun emacsvox-calc--trail (original &rest args)
+  "Report the actual trail change after ORIGINAL returns with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (not emacsvox-calc--running)
+                  (memq command emacsvox-calc--trail-commands)
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let ((window (selected-window))
+            (visible (emacsvox-calc--trail-window))
+            (old (and (markerp calc-trail-pointer) (marker-position calc-trail-pointer)))
+            (tick (and (buffer-live-p calc-trail-buffer)
+                       (buffer-chars-modified-tick calc-trail-buffer)))
+            (emacsvox-calc--running t))
+        (prog1 (apply original args)
+          (pcase command
+            ('calc-trail-display
+             (let ((shown (emacsvox-calc--trail-window)))
+               (unless (eq visible shown)
+                 (emacsvox-icon (if shown 'open-object 'close-object)))))
+            ('calc-trail-in
+             (when (and (not (eq window (selected-window))) (derived-mode-p 'calc-trail-mode))
+               (emacsvox-calc--trail-row 'select-object t)))
+            ('calc-trail-out
+             (when (and (not (eq window (selected-window))) (derived-mode-p 'calc-mode))
+               (emacsvox-calc--present (current-buffer) 'select-object)))
+            ((or 'calc-trail-marker 'calc-trail-kill)
+             (when (and (buffer-live-p calc-trail-buffer)
+                        (not (equal tick (buffer-chars-modified-tick calc-trail-buffer))))
+               (emacsvox-calc--trail-row
+                (if (eq command 'calc-trail-kill) 'delete-object 'modified-object))))
+            (_
+             (when (and (markerp calc-trail-pointer)
+                        (marker-buffer calc-trail-pointer)
+                        (or (eq command 'calc-trail-here)
+                            (not (equal old (marker-position calc-trail-pointer)))))
+               (emacsvox-calc--trail-row 'select-object)))))))))
+
+(dolist (command emacsvox-calc--trail-commands)
+  (advice-add command :around #'emacsvox-calc--trail))
 
 (provide 'emacsvox-calc)
 
