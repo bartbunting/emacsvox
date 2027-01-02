@@ -37,7 +37,7 @@
 (require 'emacsvox-input-protection)
 (require 'calc)
 
-;;;   speak output 
+;;; Speak Calc results
 
 (defvar emacsvox-calc--running nil
   "Non-nil while the outer Calc command owns result feedback.")
