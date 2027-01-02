@@ -106,7 +106,7 @@ Todo builds one string for all marked tasks in their original order."
       (setq args (cons (emacsvox-todo--restored-text (car args)) (cdr args))))
     ;; Todo distinguishes a move within the category from inserting an
     ;; item by testing whether the priority command was interactive.
-    (if (eq ems--interactive-fn-name 'todo-set-item-priority)
+    (if (ems-interactive-p 'todo-set-item-priority)
         (apply #'funcall-interactively original args)
       (apply original args))))
 
@@ -536,6 +536,36 @@ plain names and may list the categories in a different order."
 
 (dolist (command emacsvox-todo--toggles)
   (advice-add command :around #'emacsvox-todo--toggle))
+
+(defconst emacsvox-todo--edits
+  '(todo-raise-item-priority todo-lower-item-priority todo-set-item-priority
+    todo-move-item todo-item-done todo-item-undone todo-delete-item
+    todo-archive-done-item todo-unarchive-items todo-insert-item todo-edit-item))
+
+(defun emacsvox-todo--edit (original &rest args)
+  "Confirm one completed task edit by ORIGINAL with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (memq command emacsvox-todo--edits))
+        (apply original args)
+      ;; The priority advice needs the marker to preserve interactive moves.
+      (unless (eq command 'todo-set-item-priority) (ems-interactive-p command))
+      (let ((source (current-buffer))
+            (tick (buffer-chars-modified-tick))
+            (item (when (eq command 'todo-edit-item) (todo-item-string))))
+        (prog1 (apply original args)
+          (when (or (and (eq command 'todo-unarchive-items) (not (buffer-live-p source)))
+                    (and (buffer-live-p source)
+                         (with-current-buffer source
+                           (and (/= tick (buffer-chars-modified-tick))
+                                (not (and item (equal item (todo-item-string))))))))
+            (cond
+             ((eq command 'todo-delete-item) (emacsvox-icon 'delete-object))
+             ((and (eq command 'todo-move-item) (eq major-mode 'todo-mode))
+              (emacsvox-todo--row 'modified-object t))
+             (t (emacsvox-icon 'modified-object)))))))))
+
+(dolist (command emacsvox-todo--edits)
+  (advice-add command :around #'emacsvox-todo--edit '((depth . -10))))
 
 (defvar emacsvox--batch-save-observer)
 (declare-function emacsvox--present-save "emacsvox-advice-windows")

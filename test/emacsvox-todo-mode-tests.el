@@ -599,4 +599,27 @@
          (when (and (buffer-live-p view) (not (eq view source)))
            (kill-buffer view)))))))
 
+(ert-deftest emacsvox-todo-edit-cues-follow-the-real-change ()
+  "Check completion, priority changes, a cancelled deletion and the insertion line."
+  (emacsvox-todo-test--with-file
+   '(("Orchard" "Apples" "Pears" "Plums"))
+   (lambda ()
+     (should-not (cadr (emacsvox-test--command-output #'todo-raise-item-priority)))
+     (dolist (command '(todo-lower-item-priority todo-set-item-priority
+                        todo-raise-item-priority todo-item-done))
+       (let ((out (emacsvox-test--command-output
+                   command (when (eq command 'todo-set-item-priority) 3))))
+         (should (string-search "modified-object" (car out)))
+         (should (= 1 (length (cadr out))))))
+     (should (= 1 (todo-get-count 'done)))
+     (should (= 2 (todo-get-count 'todo)))
+     (cl-letf (((symbol-function 'todo-y-or-n-p) (lambda (&rest _) nil)))
+       (should-not (cadr (emacsvox-test--command-output #'todo-delete-item))))
+     (cl-letf (((symbol-function 'todo-y-or-n-p) (lambda (&rest _) t)))
+       (should (string-search "delete-object"
+                              (car (emacsvox-test--command-output #'todo-delete-item)))))
+     (should (= 1 (todo-get-count 'todo)))
+     (goto-char (point-max))
+     (should-not (cadr (emacsvox-test--command-output #'todo-item-done))))))
+
 (provide 'emacsvox-todo-mode-tests)
