@@ -182,4 +182,33 @@
       (should-not
        (string-search "325178" (car (emacsvox-test--command-output #'emacsvox-speak-line)))))))
 
+(ert-deftest emacsvox-calc-copies-protection-in-stack-order ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(970316 521770 970316))
+    (calc-renumber-stack)
+    (overlay-put (make-overlay 5 11) 'secret t)
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-enter -3) "970316")
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-enter) "970316")
+    (let ((out (emacsvox-test--command-output #'calc-enter 3)))
+      (should (= 8 (calc-stack-size)))
+      (emacsvox-test--check-live-only out "970316"))
+    (calc-refresh)
+    (calc-cursor-stack-index 3)
+    (should (string-search "970316" (nth 2 (emacsvox-test--command-output #'emacsvox-speak-line))))))
+
+(ert-deftest emacsvox-calc-rolls-protected-values-without-marking-neighbours ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(970316 63552 11775))
+    (calc-renumber-stack)
+    (overlay-put (make-overlay 5 11) 'secret t)
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-roll-down 0) "970316")
+    (let ((out (emacsvox-test--command-output #'calc-roll-down)))
+      (should (= 63552 (calc-top)))
+      (should (string-search "63552" (nth 2 out))))
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-roll-up 2) "970316")))
+
 (provide 'emacsvox-calc-tests)

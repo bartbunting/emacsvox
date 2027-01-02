@@ -133,7 +133,7 @@
 
 (advice-add 'calc-do :around #'emacsvox--advice-calc-do-around)
 
-;;; Copies from the trail
+;;; Copies on the stack and in the trail
 
 (defvar-local emacsvox-calc--marks nil
   "Speech marks keyed by the stack entry while Calc retains it.")
@@ -178,6 +178,60 @@
       (let ((start (point)))
         (calc-cursor-stack-index (1- level))
         (emacsvox-calc--mark start (1- (point)) marks)))))
+
+(defvar emacsvox-calc--copying nil
+  "Order in which a stack command will push the values it reads.")
+(defvar emacsvox-calc--copies nil
+  "Speech marks of entries read by the current stack command.")
+
+(defun emacsvox-calc--remember (&optional count level selection)
+  "Capture marks for COUNT entries from LEVEL in Calc's list order."
+  ;; A second read with SELECTION set to full only records undo data.
+  (when (and emacsvox-calc--copying (null selection))
+    ;; Calc returns each group from the deepest entry to the top.
+    (let* ((first (or level 1))
+           (entries (nthcdr (+ calc-stack-top first -1) calc-stack))
+           group)
+      (save-excursion
+        (unless calc-executing-macro (calc-cursor-stack-index (1- first)))
+        (dotimes (_ (or count 1))
+          (let ((entry (pop entries)))
+            (push (if calc-executing-macro
+                      (and emacsvox-calc--marks (gethash entry emacsvox-calc--marks))
+                    (let ((end (1- (point))))
+                      (forward-line (- (nth 1 entry)))
+                      (emacsvox-calc--copy-marks (point) end)))
+                  group))))
+      (setq emacsvox-calc--copies (nconc emacsvox-calc--copies group)))))
+
+(defun emacsvox-calc--restore (values &optional level _selections)
+  "Protect the new entries after Calc pushes VALUES at LEVEL."
+  (when (and emacsvox-calc--copies
+             (= (length values) (length emacsvox-calc--copies)))
+    (let ((marks (if (eq emacsvox-calc--copying 'reverse)
+                     emacsvox-calc--copies (nreverse emacsvox-calc--copies))))
+      (setq emacsvox-calc--copies nil)
+      (cl-loop for properties in marks for index from (or level 1)
+               when properties do (emacsvox-calc--mark-entry index properties)))))
+
+(advice-add 'calc-top-list :after #'emacsvox-calc--remember)
+(advice-add 'calc-push-list :after #'emacsvox-calc--restore)
+
+(defun emacsvox-calc--duplicate (original count)
+  "Keep marks on entries duplicated by ORIGINAL with COUNT."
+  (let ((emacsvox-calc--copying 'normal) (emacsvox-calc--copies nil))
+    (funcall original count)))
+
+(defun emacsvox-calc--roll (original arg)
+  "Keep marks when ORIGINAL rolls the stack or reverses it with zero ARG."
+  (let ((emacsvox-calc--copying (if (eq arg 0) 'reverse 'normal))
+        (emacsvox-calc--copies nil))
+    (funcall original arg)))
+
+(advice-add 'calc-enter :around #'emacsvox-calc--duplicate)
+(with-eval-after-load 'calc-misc
+  (dolist (command '(calc-roll-up calc-roll-down))
+    (advice-add command :around #'emacsvox-calc--roll)))
 
 (defun emacsvox-calc--trail-yank (original arg)
   "Preserve the selected trail value when ORIGINAL pushes it with ARG."
