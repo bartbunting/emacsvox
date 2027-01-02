@@ -157,6 +157,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Leave background calculations quiet. In Todo, stay in place
    and explain when all categories would be skipped or the view
    has no items to number.
+   Explain the missing step or helper for Emacsvox commands.
+   Record newly found issues that also occur without Emacsvox
+   and leave their behaviour unchanged.
    Leave Calendar's diary refresh behaviour unchanged.
    Leave Org's handling of zero-length sparse tree matches unchanged.
    Confirm new announcements, voices, tones, icons
@@ -166,12 +169,27 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    listening checks. Listen to [[*Calendar movement and diary entries][Calendar and the diary]],
    [[*Alarms and appointments][appointments]] and [[*Locations and dates in Calendar][sunrise and video searches]].
    Check [[*World clock and timestamp conversions][time conversions]] and [[*Todo tasks and categories][Todo categories and edits]]
-   by ear. Continue with the other specialist tools.
+   by ear. Listen to [[*Calc stack and trail][Calc]], [[*Pocket calculator][Calculator]], [[*Entering and navigating Maths][Maths]] and
+   [[*Page boundaries and marks][page changes]]. Continue with Gnuplot, Mermaid and OCR.
 3. Reconcile the manual with the Vertico sole match setting, Shell,
    EWW, EPUB, Markdown, Notmuch and spelling. The manual covers
    live speech, record redaction and the [[*Reviewing recorded voices][recorder status tip]].
    Run the full unit, integration, graphical and documentation
    checks on the finished branch. Run the listening checks separately.
+
+** Checks before the diagram merge
+
+At =6f06cb283= the Emacs 31 batch suite passed 7,540 tests,
+skipped 898 and reported two failures. Regenerating the aural
+reference updated the Markdown rule count for successful and
+refused cuts. The aural audit and its unit test then passed.
+(=7d7a2e6ac=)
+
+Agent Shell 1.1.22 introduced four annotation faces that need
+separate review. The binding overlap check passed. Run the
+adjacent block and diagram explorer tests together. A direct
+source navigation test used to leave the temporary repeat map
+active for the next command. (=377320b72=)
 
 ** Earlier checks
 
@@ -10937,6 +10955,114 @@ filtered list can fail because Todo returns no item text there.
 In the category table, raising the first category and lowering
 the last also signalled errors. Numbering could stay on when
 the first task was marked. These cases remain in Todo Mode.
+
+* Calculations and spoken mathematics
+
+** Calc stack and trail
+
+An operation invoked outside Calc could read a line of unrelated text.
+An empty stack gave a line motion error. A stacked fraction sometimes
+gave only a tone. Interactive calculations now read the complete top
+entry from the changed stack, using Calc's one-line notation when
+needed. Removing the last entry reports an empty stack. A keyboard
+macro gives one final result. Check a reversed stack, a fraction such
+as ~11:13~ and three sign changes in one macro. Embedded formulas
+need separate checks. (=0f7c16515=)
+
+Follow the selected trail entry, including ~t h~, then move in and
+out of the trail. Listen for a single destination on a successful
+move and no repeat at a boundary. Check deletion, display, direct
+and dispatched entry and exit, including a second visible Calc
+window. An invalid dispatch used to announce an opening.
+(=b34601d3d=, =28aac0406=)
+
+** Quick Calc and protected operands
+
+Quick Calc used to rely on message speech. Check ~6*7~ with message
+speech on and off. Listen for one answer and check the result in
+the clipboard or buffer. Try a filter that transforms or refuses
+a copy. Check the next calculation using the previous answer.
+(=b9500c824=, =69b00e80d=)
+
+Compare two identical numbers, one marked private. Try a numeric
+and an algebraic prompt, a copy from the trail, repeated copies
+on the stack, rotation, undo, redo, Last Arguments and a keyboard
+macro. Check the live answer separately from recorded answers,
+history and copies. Repeat with muted text. These checks cover
+ordinary stack operations and derived arithmetic answers.
+(=52d81a477=, =c87ed7300=, =981269bfc=, =351a53e33=)
+
+** Pocket calculator
+
+Listen to the welcome and each answer before the next electric
+prompt. Check both quit commands. Enter digits, a decimal, an
+exponent and brackets, with typing echo on and off. Test ~1234+5678+~
+and a shorter answer after a long display. Calculator used to read
+past the new end of the buffer. Backspace should identify the
+removed digit, operator or result. Check an empty display too.
+(=938bb567a=, =085334b55=, =861f364df=)
+
+Check a refused operation, empty register and repeated clear.
+Listen to register previews, number base, angle units, precision
+and grouping. In binary, seven should read as “Binary 111”.
+Ordinary paste, arithmetic, totals, averages, copies and saved
+registers carry speech marks. Compare equal public and private
+values and overwrite a private register with a public value.
+With a prefix, paste feeds individual keystrokes to the command
+loop. That route cannot carry the original text properties.
+(=ced74448f=, =dff98ae61=, =27cbdf869=, =88fa3be53=)
+
+** Calculator issues reproduced without Emacsvox
+
+In Calc on both versions, undo after a keyboard macro that deleted
+the top entry signalled an unbound ~saved-stack-top~. Last Arguments
+retrieved the value. With three trail entries, ~t [~ landed on the
+second entry. Use ~t p~ to reach the first.
+
+In Calculator on both versions, saving register ~a~ after ~5+~
+stored the operator. On Emacs 30.2, calling the quit command with
+Calculator already closed also signalled an error.
+
+** Entering and navigating Maths
+
+The local helper split a label and expression across separate
+pages and produced blank pages. Listen for “Numerator three x”
+together and check each direction at a boundary. Check the last
+character of a plain expression, a Calc selection and AUCTeX
+equations with escaped dollars and display delimiters. Point and
+the clipboard should stay in place. (=4bbdb40e3=, =80a201655=)
+
+Several rapid requests could reach the helper as one command.
+The client now waits for each answer before sending the next
+request. Check two expressions followed by two moves. Try a
+private expression and a muted image description in EWW. Review
+both the initial answer and later moves. (=68e75d9be=, =98a92d317=)
+
+Navigate before entering an expression, kill the output buffer,
+restart and try a missing helper. The Emacs-launched Node server
+listens on loopback. The client waits for its readiness message
+before connecting. Check unavailable dependencies and a busy port.
+A replacement server needs the readiness message and a response
+for each request. Restart if a request stops responding. Very
+long input split across several network reads needs further
+testing. (=1e45da953=, =7fce32c16=)
+
+Tests used a private local port with the locked MathJax 3.2.2 and
+Speech Rule Engine 3.3.3 packages. Listen to the pauses and voices
+separately.
+
+** Page boundaries and marks
+
+Reading a page changed the mark, even on a failed move at the
+start. Reading now finds the page bounds without setting a mark.
+Check a selection across page changes and compare both mark rings.
+Moving to the end reports the bottom once. Repeating the command
+there used to read the last answer in Spoken Math. (=6c775b067=)
+
+Graphical Emacs 30.2 and 31.0.90 each passed all 200 tests for
+core migration, speech, Calc, Calculator and Maths from source.
+A fresh graphical Emacs 31 passed all 200 with compiled modules.
+The batch runs each passed 183 and skipped 17 graphical checks.
 
 * IRC monitoring
 

@@ -31,7 +31,7 @@ to data or privacy to the top. Run focused tests with each fix.
 Allow roughly a fifth of the work for the remaining command
 checks, listening and manual review. This estimate gives more
 weight to everyday commands and shared speech behaviour. The
-[[file:speech-audit-packages.org][package index]] separates 35 specialist integrations from the
+[[file:speech-audit-packages.org][package index]] separates 32 specialist integrations from the
 follow-ups in other areas. The terminal audit runs separately.
 
 /Earlier counts on 22 December 2026/
@@ -520,8 +520,11 @@ session could change it.
 Listen to [[file:speech-audit-2.org::*World clock and timestamp conversions][the world clock and time conversions]], [[file:speech-audit-2.org::*Todo tasks and categories][Todo navigation]]
 and [[file:speech-audit-2.org::*Speech marks on Todo items][task edits]]. Retest [[file:speech-audit-2.org::*Todo issues reproduced without Emacsvox][Todo issues]] after Emacs upgrades.
 
-Also check =calc=, =calculator=, =maths=, =gnuplot=, =mermaid=,
-=ocr=, =gmaps= and =omaps=.
+Listen to [[file:speech-audit-2.org::*Calc stack and trail][Calc stack changes]], [[file:speech-audit-2.org::*Quick Calc and protected operands][Quick Calc answers]], [[file:speech-audit-2.org::*Pocket calculator][Calculator prompts]],
+[[file:speech-audit-2.org::*Entering and navigating Maths][Maths navigation]] and [[file:speech-audit-2.org::*Page boundaries and marks][page changes]]. Retest [[file:speech-audit-2.org::*Calculator issues reproduced without Emacsvox][calculator issues]]
+after Emacs upgrades.
+
+Check =gnuplot=, =mermaid=, =ocr=, =gmaps= and =omaps=.
 
 ** Media, sound controls and audio marks
 

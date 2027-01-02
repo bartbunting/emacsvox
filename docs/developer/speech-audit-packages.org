@@ -4,8 +4,8 @@
 
 * How much is left
 
-At =ec8964015=, 35 integration files still need command checks.
-Another 44 have specific follow-ups and 158 need listening, live
+At =6f06cb283=, 32 integration files still need command checks.
+Another 44 have specific follow-ups and 161 need listening, live
 tools or checks after upgrades. These groups describe the next
 step for each file. Work on shared speech behaviour and settings
 can affect many packages at once.
@@ -27,10 +27,10 @@ manual updates, listening and verification.
 
 ** [[file:speech-audit-priorities.org::*Dates, calculations and accessible graphics][Dates, calculations and accessible graphics]]
 
-Check arithmetic, plots, diagrams, text recognition, place
+Check plots, diagrams, text recognition, place
 details, reviews and opening hours.
 
-[[file:../../lisp/integrations/emacsvox-calc.el][calc]], [[file:../../lisp/integrations/emacsvox-calculator.el][calculator]], [[file:../../lisp/integrations/emacsvox-maths.el][maths]], [[file:../../lisp/integrations/emacsvox-gnuplot.el][gnuplot]],
+[[file:../../lisp/integrations/emacsvox-gnuplot.el][gnuplot]],
 [[file:../../lisp/integrations/emacsvox-mermaid.el][mermaid]], [[file:../../lisp/integrations/emacsvox-ocr.el][ocr]], [[file:../../lisp/integrations/gmaps.el][gmaps]], [[file:../../lisp/integrations/omaps.el][omaps]].
 
 ** [[file:speech-audit-priorities.org::*Media, sound controls and audio marks][Media, sound controls and audio marks]]
@@ -105,6 +105,14 @@ Check the date and location used for searches. In Todo, check
 category jumps, marked tasks, editing and filtered lists.
 
 [[file:../../lisp/integrations/emacsvox-calendar.el][calendar]], [[file:../../lisp/integrations/emacsvox-todo-mode.el][todo-mode]].
+
+** [[file:speech-audit-2.org::*Calculations and spoken mathematics][Calculations and spoken mathematics]]
+
+Listen to stack changes, typed digits, quick answers and
+mathematical expressions. Try rapid moves through a fraction
+and check a private result in Recent Feedback.
+
+[[file:../../lisp/integrations/emacsvox-calc.el][calc]], [[file:../../lisp/integrations/emacsvox-calculator.el][calculator]], [[file:../../lisp/integrations/emacsvox-maths.el][maths]].
 
 ** [[file:speech-audit-priorities.org::*Windows, Help, shortcuts and lists][Windows, Help, shortcuts and lists]]
 
