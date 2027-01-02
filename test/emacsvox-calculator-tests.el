@@ -94,32 +94,6 @@
       (nreverse events)
       '((icon select-object) summary)))))
 
-(ert-deftest emacsvox-calculator-backspace-feedback-precedes-one-call ()
-  "Calculator backspace gives feedback before calling the original once."
-  (with-temp-buffer
-    (insert "9")
-    (let ((ems--interactive-fn-name 'calculator-backspace)
-          (calls 0)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-                 (lambda (operation)
-                   (push (list 'edit operation) events)))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (char) (push (list 'char char) events))))
-        (should
-         (eq
-          'result
-          (emacsvox--advice-calculator-backspace-around
-           (lambda ()
-             (setq calls (1+ calls))
-             (push 'original events)
-             'result)))))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((edit deletion) (char 57) original))))))
-
 (ert-deftest emacsvox-calculator-copy-reports-the-result-once ()
   "Exercise the calculator's copy key before and after entering a sum."
   (require 'emacsvox-test-speech)
@@ -251,6 +225,41 @@
         (should (= 4 (car calculator-stack)))
         (should (string-search "q {4 " (car out)))
         (should (= 1 (length (cadr out))))))))
+
+(ert-deftest emacsvox-calculator-backspace-reports-the-removed-entry ()
+  (emacsvox-calculator-test--session
+    (calculator)
+    (should-not (cadr (emacsvox-calculator-test--key "DEL")))
+    (execute-kbd-macro "76")
+    (let ((out (emacsvox-calculator-test--key "DEL")))
+      (should (equal calculator-curnum "7"))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "q {6 " (car out))))
+    (execute-kbd-macro "+")
+    (let ((out (emacsvox-calculator-test--key "DEL")))
+      (should (= 7 (car calculator-stack)))
+      (should (string-search "q {plus " (car out))))
+    (calculator-reset)
+    (execute-kbd-macro "123 ")
+    (let ((out (emacsvox-calculator-test--key "DEL")))
+      (should (= 1 (length calculator-saved-list)))
+      (should-not calculator-stack)
+      (should (string-search "q {123 " (car out)))
+      (should-not (string-match-p "bracket\\|space\\|Calc" (car out))))))
+
+(ert-deftest emacsvox-calculator-backspace-respects-protected-digits ()
+  (emacsvox-calculator-test--session
+    (calculator)
+    (let ((voice-lock-mode t))
+      (execute-kbd-macro "97")
+      (overlay-put (make-overlay (1- (point)) (point)) 'secret t)
+      (let ((wire (car (emacsvox-calculator-test--key "DEL"))))
+        (should (string-search "q {dot " wire))
+        (should-not (string-search "q {7 " wire)))
+      (overlay-put (make-overlay (1- (point)) (point)) 'personality 'inaudible)
+      (let ((out (emacsvox-calculator-test--key "DEL")))
+        (should (= 1 (length (cadr out))))
+        (should-not (string-match-p "^[lq] " (car out)))))))
 
 (provide 'emacsvox-calculator-tests)
 ;;; emacsvox-calculator-tests.el ends here

@@ -35,6 +35,7 @@
 
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-input-protection)
 (require 'calculator)
 
 ;;;   helpers 
@@ -205,12 +206,36 @@ announcing the destination."
       (emacsvox-icon ',(cadr spec))
       (emacsvox-calculator-summarize))))
 
-(defun emacsvox--advice-calculator-backspace-around (orig-fun &rest args)
-  "Speak character you're deleting."
-  (when (ems-interactive-p 'calculator-backspace)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (preceding-char)))
-  (apply orig-fun args))
+(defun emacsvox-calculator--removed (before number)
+  "Identify the digit or stack entry removed from BEFORE.
+NUMBER is the input that was still being typed."
+  (when before
+    (let* ((previous (replace-regexp-in-string " \\[[0-9/]+\\]\\'" "" before))
+           (after (emacsvox-calculator--value))
+           (removed (cond
+                     ((and number (not (string-empty-p previous)))
+                      (substring previous -1))
+                     ((and after (string-prefix-p (concat after " ") previous))
+                      (substring previous (1+ (length after))))
+                     (t previous))))
+      (emacsvox--deletion-text (emacsvox-aural--mask-passwords removed)))))
+
+(defun emacsvox--advice-calculator-backspace-around (original &rest args)
+  "Report only a digit or stack entry actually removed by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'calculator-backspace))
+      (apply original args)
+    (let ((number calculator-curnum) (stack calculator-stack)
+          (before (and (eq calculator-buffer (current-buffer))
+                       (emacsvox-calculator--value))))
+      (prog1 (apply original args)
+        (when (and (eq calculator-buffer (current-buffer))
+                   (or (not (equal number calculator-curnum))
+                       (not (eq stack calculator-stack))))
+          (if-let* ((text (emacsvox-calculator--removed before number)))
+              (emacsvox-aural-submit
+               text :module 'calculator :occasion 'edit :facts '(:edit-operation deletion)
+               :interruption-policy 'lane :delivery-policy (when calculator-electric-mode 'ordered))
+            (emacsvox-speak-edit-operation 'deletion)))))))
 
 (advice-add
  'calculator-backspace :around
