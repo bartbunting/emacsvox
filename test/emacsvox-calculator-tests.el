@@ -123,6 +123,8 @@
      (let* ((calculator-electric-mode nil) (calculator-restart-other-mode nil)
             (calculator-buffer nil) (calculator-saved-list nil) (calculator-saved-ptr 0)
             (calculator-registers nil) (calculator-deg nil) (calculator-input-radix nil)
+            (calculator-radix-grouping-mode t) (calculator-radix-grouping-digits 4)
+            (calculator-eng-extra nil) (calculator-number-digits 3)
             (calculator-output-radix nil) (calculator-display-fragile nil)
             (calculator-curnum nil) (calculator-stack nil) (calculator-stack-display nil)
             (calculator-last-opXY nil) (calculator-displayers (copy-tree calculator-displayers))
@@ -377,6 +379,28 @@
              (should-not (string-search "63801954" (car out))))
             (_ (should-not (emacsvox-aural--marked-string-p preview))
                (should (string-search "63801954" (nth 2 out))))))))))
+
+(ert-deftest emacsvox-calculator-announces-the-final-number-format-once ()
+  (emacsvox-calculator-test--session
+    (calculator)
+    (let ((inhibit-message nil))
+      (dolist (emacsvox-speak-messages '(t nil))
+        (calculator-reset)
+        (execute-kbd-macro "7=")
+        (pcase-dolist
+            (`(,key ,expected)
+             '(("B" "Binary  111") ("B" nil) ("i O" "Input Octal")
+               ("o X" "Output Hexadecimal") ("'" "Digit grouping off")
+               ("{" "5 digits per group") ("}" "4 digits per group")
+               ("'" "Digit grouping on") ("D" "Decimal  7") ("D" "Degrees")
+               ("D" "Radians") ("{" "2 decimal places") ("}" "3 decimal places")
+               ("'" "Engineering notation") ("\"" "Standard display")))
+          (let ((out (emacsvox-calculator-test--key key)))
+            (if (not expected)
+                (should-not (cadr out))
+              (should (= 1 (length (cadr out))))
+              (should (string-search expected (car out)))
+              (should-not (string-match-p "Calc\\|greater than" (car out))))))))))
 
 (provide 'emacsvox-calculator-tests)
 ;;; emacsvox-calculator-tests.el ends here

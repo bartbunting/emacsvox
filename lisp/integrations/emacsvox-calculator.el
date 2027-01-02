@@ -458,22 +458,74 @@ NUMBER is the input that was still being typed."
 
 (advice-add 'calculator-quit :around #'emacsvox--advice-calculator-quit-around)
 
+(defconst emacsvox-calculator--settings
+  '(calculator-radix-mode calculator-radix-input-mode calculator-radix-output-mode
+    calculator-dec/deg-mode calculator-rotate-displayer calculator-rotate-displayer-back
+    calculator-displayer-prev calculator-displayer-next)
+  "Commands that change the interpretation or presentation of numbers.")
+
+(defun emacsvox-calculator--base (radix)
+  "Return the spoken name of RADIX."
+  (pcase radix ('bin "Binary") ('oct "Octal") ('hex "Hexadecimal") (_ "Decimal")))
+
+(defun emacsvox-calculator--settings-state ()
+  "Capture Calculator's display settings before and after a command."
+  (list calculator-input-radix calculator-output-radix calculator-deg
+        (car calculator-displayers) calculator-number-digits calculator-eng-extra
+        calculator-radix-grouping-mode calculator-radix-grouping-digits))
+
+(defun emacsvox-calculator--setting (target old)
+  "Describe the setting changed by TARGET from OLD."
+  (pcase target
+    ('calculator-radix-input-mode
+     (concat "Input " (emacsvox-calculator--base calculator-input-radix)))
+    ('calculator-radix-output-mode
+     (concat "Output " (emacsvox-calculator--base calculator-output-radix)))
+    ('calculator-radix-mode (emacsvox-calculator--base calculator-output-radix))
+    ('calculator-dec/deg-mode
+     (cond ((or (nth 0 old) (nth 1 old)) "Decimal")
+           (calculator-deg "Degrees")
+           (t "Radians")))
+    ((or 'calculator-rotate-displayer 'calculator-rotate-displayer-back)
+     (cond ((not calculator-output-radix)
+            (if (eq (caar calculator-displayers) 'calculator-eng-display)
+                "Engineering notation" (cadar calculator-displayers)))
+           (calculator-radix-grouping-mode "Digit grouping on")
+           (t "Digit grouping off")))
+    (_ (cond (calculator-output-radix
+              (format "%d digits per group" calculator-radix-grouping-digits))
+             ((/= calculator-number-digits (nth 4 old))
+              (format "%d decimal %s" calculator-number-digits
+                      (if (= calculator-number-digits 1) "place" "places")))))))
+
+(defun emacsvox-calculator--setting-around (original &rest args)
+  "Describe the final display once after ORIGINAL changes a setting with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command emacsvox-calculator--settings)
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let* ((before (emacsvox-calculator--settings-state))
+             (outer (bound-and-true-p emacsvox--message-presenter))
+             (emacsvox--message-presenter
+              (lambda (arguments text)
+                (or (member (car arguments) '("Using %s." "Digit grouping mode %s."))
+                    (and outer (funcall outer arguments text))))))
+        (prog1 (apply original args)
+          (when (and (eq calculator-buffer (current-buffer))
+                     (not (equal before (emacsvox-calculator--settings-state))))
+            (emacsvox-calculator--present nil (emacsvox-calculator--setting command before))))))))
+
+(dolist (command emacsvox-calculator--settings)
+  (advice-add command :around #'emacsvox-calculator--setting-around))
+
 (defun emacsvox--advice-calculator-update-display-after (&rest _)
   "Announce the first display and leave calculation updates to their commands."
-  (when (and (buffer-live-p calculator-buffer)
-             (eq calculator-buffer (current-buffer)))
-    (cond
-     (emacsvox-calculator--opening
-      (setq emacsvox-calculator--opening nil)
-      (emacsvox-aural-submit
-       "Welcome to the pocket calculator." :module 'calculator :occasion 'navigation
-       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object))
-       :delivery-policy 'ordered :interruption-policy 'lane))
-     ((memq ems--interactive-fn-name
-            '(calculator-radix-mode calculator-radix-input-mode calculator-radix-output-mode
-              calculator-dec/deg-mode calculator-rotate-displayer calculator-rotate-displayer-back
-              calculator-displayer-prev calculator-displayer-next))
-      (emacsvox-calculator-summarize)))))
+  (when (and emacsvox-calculator--opening (eq calculator-buffer (current-buffer)))
+    (setq emacsvox-calculator--opening nil)
+    (emacsvox-aural-submit
+     "Welcome to the pocket calculator." :module 'calculator :occasion 'navigation
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object))
+     :delivery-policy 'ordered :interruption-policy 'lane)))
 
 (advice-add
  'calculator-update-display :after
