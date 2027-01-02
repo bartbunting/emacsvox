@@ -274,5 +274,27 @@
         (should-not (process-live-p process))
         (should-not (buffer-live-p server))))))
 
+(ert-deftest emacsvox-maths-protects-eww-alternative-text-and-skips-nonimages ()
+  (require 'eww)
+  (emacsvox-maths-test--session
+    (with-temp-buffer
+      (eww-mode)
+      (let ((inhibit-read-only t) (shr-inhibit-images t))
+        (shr-insert-document
+         '(div nil (p nil "Before")
+               (img ((src . "https://example.invalid/math.png") (alt . "74531286")))
+               (p nil "After"))))
+      (goto-char (point-min))
+      (cl-letf (((symbol-function 'read-from-minibuffer)
+                 (lambda (&rest _) (ert-fail "Unexpected expression prompt"))))
+        (should-error (emacsvox-maths-speak-alt) :type 'user-error))
+      (goto-char (text-property-not-all (point-min) (point-max) 'shr-alt nil))
+      (overlay-put (make-overlay (point) (1+ (point))) 'secret t)
+      (should (emacsvox-aural--marked-string-p (emacsvox-maths-guess-input)))
+      (should (equal '("enter: 74531286")
+                     (cadr (emacsvox-maths-test--exchange #'emacsvox-maths-speak-alt))))
+      (emacsvox-test--check-live-only
+       (emacsvox-maths-test--receive "(exp \"74531286\")") "74531286"))))
+
 (provide 'emacsvox-maths-tests)
 ;;; emacsvox-maths-tests.el ends here

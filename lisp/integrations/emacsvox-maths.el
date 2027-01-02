@@ -313,6 +313,20 @@ incomplete parse, that is expected to be caught by the caller."
            (setq emacsvox-maths--requests nil)
            (signal (car err) (cdr err))))))))
 
+(defun emacsvox-maths--marks (text)
+  "Retain speech protection and explicit mutes when TEXT is reformatted."
+  (when (stringp text)
+    (append
+     (when (emacsvox-aural--marked-string-p text)
+       (list 'emacsvox-aural--password-source (emacsvox-aural--printed-mask text t)))
+     (when (cl-loop for (_ _ props) in (object-intervals text)
+                    for voice = (plist-get props 'personality)
+                    for mirror = (plist-get props 'emacsvox--overlay-personality)
+                    thereis (or (emacsvox-aural-voice-inaudible-p voice)
+                                (and (consp mirror) (equal voice (car mirror))
+                                     (emacsvox-aural-voice-inaudible-p (cdr mirror)))))
+       '(personality inaudible)))))
+
 (defun emacsvox-maths--send (command &optional input)
   "Send COMMAND in order, keeping the speech marks of its own INPUT.
 The server reads one request at a time.  Commands sent together can
@@ -322,15 +336,7 @@ arrive as one TeX expression."
   (unless (emacsvox-maths--running-p)
     (user-error "Maths disconnected. Enter the expression again with M-x emacsvox-maths-enter"))
   (let* ((process (emacsvox-maths-client-process emacsvox-maths))
-         (marks (when (stringp input)
-                  (append
-                   (when (emacsvox-aural--marked-string-p input)
-                     (list 'emacsvox-aural--password-source
-                           (emacsvox-aural--printed-mask input t)))
-                   (when (cl-loop for (_ _ props) in (object-intervals input)
-                                  thereis (emacsvox-aural-voice-inaudible-p
-                                           (plist-get props 'personality)))
-                     '(personality inaudible))))))
+         (marks (emacsvox-maths--marks input)))
     (with-current-buffer (process-buffer process)
       (unless (or input emacsvox-maths--expression)
         (user-error "Enter an expression first with M-x emacsvox-maths-enter"))
@@ -567,6 +573,17 @@ Set calc-language to tex to use this feature."
                       (emacsvox-aural-source-substring begin end)
                     (emacsvox-aural-source-substring start (point))))))))))))
 
+(defun emacsvox-maths--alt ()
+  "Return alt text with the speech marks of the image at point."
+  (when-let* ((alt (get-text-property (point) 'shr-alt))
+              ((and (stringp alt) (not (string-blank-p alt))
+                    (not (equal alt "No image under point")))))
+    (let* ((start (previous-single-property-change (1+ (point)) 'shr-alt nil (point-min)))
+           (end (next-single-property-change (point) 'shr-alt nil (point-max)))
+           (source (emacsvox-aural-source-substring start end))
+           (marks (emacsvox-maths--marks (concat source alt))))
+      (if marks (apply #'propertize alt marks) alt))))
+
 (defun emacsvox-maths-guess-input ()
   "Examine current mode, text around point etc. to guess Math content to read."
   
@@ -581,13 +598,7 @@ Set calc-language to tex to use this feature."
     ((and (derived-mode-p 'tex-mode 'plain-tex-mode 'latex-mode 'ams-tex-mode 'TeX-mode 'LaTeX-mode)
           (require 'texmathp nil t))
      (emacsvox-maths-guess-tex))
-    ((and
-      (eq major-mode 'eww-mode)
-      (not
-       (string-equal
-        (get-text-property (point) 'shr-alt)
-        "No image under point")))
-     (get-text-property (point) 'shr-alt))
+    ((derived-mode-p 'eww-mode) (emacsvox-maths--alt))
     (t
      (read-from-minibuffer
       "Maths: " nil nil nil nil
@@ -687,10 +698,9 @@ Emacs online help facility to look up help on these commands.
   "Speak alt text as Maths.
 For use on Wikipedia pages  for example."
   (interactive)
-  (cl-assert (eq major-mode 'eww-mode) "Not in an EWW buffer.")
-  (let ((alt-text (get-text-property (point) 'shr-alt)))
-    (unless (string-equal alt-text "No image under point")
-      (funcall-interactively #'emacsvox-maths-enter alt-text))))
+  (if-let* (((derived-mode-p 'eww-mode)) (alt (emacsvox-maths--alt)))
+      (emacsvox-maths-enter alt)
+    (user-error "Move to an image with alternative text in EWW first")))
 
 ;;;  Advice Preview:
 
