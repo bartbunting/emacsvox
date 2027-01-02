@@ -183,6 +183,8 @@
   "Order in which a stack command will push the values it reads.")
 (defvar emacsvox-calc--copies nil
   "Speech marks of entries read by the current stack command.")
+(defvar emacsvox-calc--macro-sources nil
+  "Speech marks by original entry while a macro defers display updates.")
 
 (defun emacsvox-calc--group (count level)
   "Return marks for COUNT entries from LEVEL, deepest entry first."
@@ -192,7 +194,8 @@
       (dotimes (_ count)
         (let ((entry (pop entries)))
           (push (if calc-executing-macro
-                    (and emacsvox-calc--marks (gethash entry emacsvox-calc--marks))
+                    (or (and emacsvox-calc--marks (gethash entry emacsvox-calc--marks))
+                        (cdr (assq entry emacsvox-calc--macro-sources)))
                   (let ((end (1- (point))))
                     (forward-line (- (nth 1 entry)))
                     (emacsvox-calc--copy-marks (point) end)))
@@ -212,16 +215,39 @@
 (defvar emacsvox-calc--macro-marks nil
   "Marks in the original stack before a Calc macro updates it.")
 
+(defun emacsvox-calc--mark-trail (marks &optional start)
+  "Apply MARKS to newly appended trail values, most recent first.
+Stop at START if the macro wrote fewer lines than the stack contains."
+  (when (buffer-live-p calc-trail-buffer)
+    (with-current-buffer calc-trail-buffer
+      (save-excursion
+        (goto-char (point-max))
+        (while (and marks (> (point) (or start (point-min))))
+          (forward-line -1)
+          (when-let* ((properties (pop marks)))
+            (emacsvox-calc--mark (min (+ (point) 5) (pos-eol)) (pos-eol) properties)))))))
+
 (defun emacsvox-calc--before-macro (original &rest args)
   "Remember the stack ORIGINAL will use for its undo records with ARGS."
-  (if (or calc-executing-macro (not (derived-mode-p 'calc-mode)))
+  (if (or calc-executing-macro (< (prefix-numeric-value (cadr args)) 0)
+          (not (derived-mode-p 'calc-mode)))
       (apply original args)
     ;; The macro's undo list includes Calc's insertion row.  Calc records
     ;; it after the stack changes, while the buffer still has its old text.
-    (let ((emacsvox-calc--macro-marks
-           (let ((calc-stack-top 0))
-             (nreverse (emacsvox-calc--group (length calc-stack) 1)))))
-      (apply original args))))
+    (let* ((emacsvox-calc--macro-marks
+            (let ((calc-stack-top 0))
+              (nreverse (emacsvox-calc--group (length calc-stack) 1))))
+           (emacsvox-calc--macro-sources
+            (and (cl-some #'identity emacsvox-calc--macro-marks)
+                 (cl-mapcar #'cons calc-stack emacsvox-calc--macro-marks)))
+           (start (if (buffer-live-p calc-trail-buffer)
+                      (with-current-buffer calc-trail-buffer (point-max)) 1)))
+      (unwind-protect (apply original args)
+        (when emacsvox-calc--marks
+          (emacsvox-calc--mark-trail
+           (mapcar (lambda (entry) (gethash entry emacsvox-calc--marks))
+                   (nthcdr calc-stack-top calc-stack))
+           start))))))
 
 (with-eval-after-load 'calc-prog
   (advice-add 'calc-execute-kbd-macro :around #'emacsvox-calc--before-macro))
@@ -264,16 +290,8 @@ Last Arguments removes Calc's insertion row from macro records."
 
 (defun emacsvox-calc--last-args (_count prefix values &rest _)
   "Protect the trail when Last Arguments records VALUES with PREFIX."
-  (when-let* (((equal prefix "larg"))
-              (marks (emacsvox-calc--undo-properties values))
-              ((buffer-live-p calc-trail-buffer)))
-    (with-current-buffer calc-trail-buffer
-      (save-excursion
-        (goto-char (point-max))
-        (dolist (properties marks)
-          (forward-line -1)
-          (when properties
-            (emacsvox-calc--mark (min (+ (point) 5) (pos-eol)) (pos-eol) properties)))))))
+  (when (equal prefix "larg")
+    (emacsvox-calc--mark-trail (emacsvox-calc--undo-properties values))))
 
 (advice-add 'calc-pop-push-record-list :after #'emacsvox-calc--last-args)
 

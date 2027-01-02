@@ -243,4 +243,20 @@
     (emacsvox-test--check-live-only
      (emacsvox-test--command-output #'calc-last-args) "985372")))
 
+(ert-deftest emacsvox-calc-macro-copies-protection-to-the-stack-and-trail ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(985372))
+    (calc-renumber-stack)
+    (calc-record 985372 "old")
+    (overlay-put (make-overlay 5 11) 'secret t)
+    (let ((last-kbd-macro "\r"))
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'calc-call-last-kbd-macro) "985372"))
+    (with-current-buffer calc-trail-buffer
+      (goto-char (point-min))
+      (should (string-search "985372" (nth 2 (emacsvox-test--command-output #'emacsvox-speak-line))))
+      (forward-line 1)
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'emacsvox-speak-line) "985372"))))
+
 (provide 'emacsvox-calc-tests)
