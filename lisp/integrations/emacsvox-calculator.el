@@ -45,12 +45,39 @@
 
 ;;;   advice interactive commands 
 
-(defun emacsvox--advice-calculator-around (orig-fun &rest args)
-  "Fix while waiting for a bug-fix in Emacs."
-  (if (ems-interactive-p 'calculator)
-      (let ((header-line-format nil))
-        (apply orig-fun args))
-    (apply orig-fun args)))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-calculator--opening nil
+  "Non-nil until Calculator displays its first prompt.")
+
+(defun emacsvox--advice-calculator-around (original &rest args)
+  "Announce Calculator when ORIGINAL opens its window with ARGS.
+In electric mode, wait for the original window to return before
+announcing the destination."
+  (if (not (ems-interactive-p 'calculator))
+      (apply original args)
+    (let* ((emacsvox-calculator--opening t)
+           (electric (if calculator-restart-other-mode
+                         (not calculator-electric-mode) calculator-electric-mode))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (arguments text)
+              (or (equal (car arguments) "Hit `?' For a quick help screen.")
+                  (and outer (funcall outer arguments text))))))
+      (prog1
+          (let ((header-line-format nil))
+            (if (not electric)
+                (apply original args)
+              (let ((reader (symbol-function 'emacsvox--read-key-prompt))
+                    (emacsvox-aural-submission-delivery-policy 'ordered))
+                (cl-letf (((symbol-function 'emacsvox--read-key-prompt)
+                           (lambda (prompt)
+                             (unless (and (not prompt) (eq calculator-buffer (current-buffer)))
+                               (funcall reader prompt)))))
+                  (apply original args)))))
+        (when (and electric (not emacsvox-calculator--opening)
+                   (not (buffer-live-p calculator-buffer)))
+          (emacsvox-speak--destination 'close-object))))))
 
 (advice-add
  'calculator :around #'emacsvox--advice-calculator-around
@@ -69,10 +96,6 @@
        (advice-add
         ',target :after #',function
         '((name . ,function))))))
-
-(emacsvox-calculator--define-after-advice calculator
-  (emacsvox-icon 'open-object)
-  (message "Welcome to the pocket calculator."))
 
 (defmacro emacsvox-calculator--define-insertion-advice (target)
   "Define direct around advice that speaks text inserted by TARGET."
@@ -165,16 +188,37 @@
 (emacsvox-calculator--define-after-advice calculator-paste
   (emacsvox-icon 'yank-object))
 
-(dolist (target '(calculator-quit calculator-save-and-quit))
-  (eval
-   `(emacsvox-calculator--define-after-advice ,target
-      (emacsvox-icon 'close-object)
-      (emacsvox-speak-mode-line))))
+(defun emacsvox--advice-calculator-quit-around (original &rest args)
+  "Report a Calculator buffer actually dismissed by ORIGINAL with ARGS."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(calculator-quit calculator-save-and-quit))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let ((buffer (and (buffer-live-p calculator-buffer) calculator-buffer)))
+        (prog1 (let ((emacsvox-speak-messages nil)) (apply original args))
+          (when (and buffer (not (buffer-live-p buffer))
+                     (not calculator-electric-mode))
+            (emacsvox-speak--destination 'close-object)))))))
+
+(advice-add 'calculator-quit :around #'emacsvox--advice-calculator-quit-around)
 
 (defun emacsvox--advice-calculator-update-display-after (&rest _)
-  "Speak a new display unless a copy is already presenting the value."
-  (unless (eq ems--interactive-fn-name 'calculator-copy)
-    (emacsvox-speak-line)))
+  "Announce the first display and leave calculation updates to their commands."
+  (when (and (buffer-live-p calculator-buffer)
+             (eq calculator-buffer (current-buffer)))
+    (cond
+     (emacsvox-calculator--opening
+      (setq emacsvox-calculator--opening nil)
+      (emacsvox-aural-submit
+       "Welcome to the pocket calculator." :module 'calculator :occasion 'navigation
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object))
+       :delivery-policy 'ordered :interruption-policy 'lane))
+     ((memq ems--interactive-fn-name
+            '(calculator-paste calculator-decimal calculator-set-register
+              calculator-radix-mode calculator-radix-input-mode calculator-radix-output-mode
+              calculator-dec/deg-mode calculator-rotate-displayer calculator-rotate-displayer-back
+              calculator-displayer-prev calculator-displayer-next))
+      (emacsvox-calculator-summarize)))))
 
 (advice-add
  'calculator-update-display :after

@@ -8,6 +8,7 @@
 
 (require 'ert)
 (require 'calculator)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -27,19 +28,17 @@
     calculator-saved-up
     calculator-saved-down
     calculator-backspace
-    calculator-copy)
+    calculator-copy
+    calculator-quit)
   "Current Emacs 31 Calculator targets using direct around advice.")
 
 (defconst emacsvox-test--calculator-after-targets
-  '(calculator
-    calculator-save-on-list
+  '(calculator-save-on-list
     calculator-clear-saved
     calculator-enter
     calculator-clear
     calculator-paste
     calculator-get-register
-    calculator-quit
-    calculator-save-and-quit
     calculator-update-display)
   "Current Emacs 31 Calculator targets using direct after advice.")
 
@@ -185,6 +184,52 @@
      (equal
       (nreverse events)
       '((icon delete-object) summary)))))
+
+(defmacro emacsvox-calculator-test--session (&rest body)
+  "Exercise BODY with an isolated calculator and kill ring."
+  (declare (indent 0))
+  `(save-window-excursion
+     (skip-when (get-buffer "*calculator*"))
+     (let* ((calculator-electric-mode nil) (calculator-restart-other-mode nil)
+            (calculator-buffer nil) (calculator-saved-list nil) (calculator-saved-ptr 0)
+            (calculator-registers nil) (calculator-deg nil) (calculator-input-radix nil)
+            (calculator-output-radix nil) (calculator-display-fragile nil)
+            (calculator-curnum nil) (calculator-stack nil) (calculator-stack-display nil)
+            (calculator-last-opXY nil) (calculator-displayers (copy-tree calculator-displayers))
+            (kill-ring (list "531970")) (kill-ring-yank-pointer kill-ring)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (emacsvox-speak-messages nil))
+       (unwind-protect (progn ,@body)
+         (when (buffer-live-p calculator-buffer) (kill-buffer calculator-buffer))))))
+
+(ert-deftest emacsvox-calculator-welcomes-once-and-ignores-background-redraws ()
+  (emacsvox-calculator-test--session
+    (let ((emacsvox-speak-messages t) (inhibit-message nil))
+      (let ((out (emacsvox-test--command-output #'calculator)))
+        (should (eq (window-buffer) calculator-buffer))
+        (should (string-search "open-object" (car out)))
+        (should (string-search "pocket calculator" (car out)))
+        (should (= 1 (length (cadr out)))))
+      (should-not (cadr (emacsvox-test--command-output
+                         (lambda () (interactive) (calculator-update-display t)))))
+      (let ((out (emacsvox-test--command-output #'calculator-quit)))
+        (should-not (buffer-live-p calculator-buffer))
+        (should (string-search "close-object" (car out))))
+      ;; Emacs 30 unconditionally tries to select the old calculator buffer.
+      (when (>= emacs-major-version 31)
+        (should-not (cadr (emacsvox-test--command-output #'calculator-quit)))))))
+
+(ert-deftest emacsvox-calculator-electric-loop-delivers-before-the-next-key ()
+  (emacsvox-calculator-test--session
+    (let* ((calculator-electric-mode t) (emacsvox-speak-messages t)
+           (inhibit-message nil) (unread-command-events (string-to-list "7+6=q"))
+           (out (emacsvox-test--command-output #'calculator))
+           (wire (car out)))
+      (should (string-search "open-object" wire))
+      (should (string-search "13 " wire))
+      (should (string-search "close-object" wire))
+      (should-not (string-search "{key " wire))
+      (should-not (buffer-live-p calculator-buffer)))))
 
 (provide 'emacsvox-calculator-tests)
 ;;; emacsvox-calculator-tests.el ends here
