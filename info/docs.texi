@@ -8868,11 +8868,9 @@ Speak the C semantics of this line.
 @node emacsvox-calc
 @section emacsvox-calc
 
-This module extends the Emacs Calculator.
-Extensions are minimal.
-We force a calc-load-everything,
-And use an after advice on this function
-To fix all of calc's interactive functions
+Read the top stack entry after an interactive calculation.  A keyboard
+macro announces its final result once.  Use Calc's one-line notation
+for expressions such as stacked fractions.
 
 @node emacsvox-calculator
 @section emacsvox-calculator
