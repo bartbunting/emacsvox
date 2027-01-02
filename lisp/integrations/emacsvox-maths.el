@@ -172,21 +172,27 @@ Otherwise, Examine head of sexp, and applies associated handler to the tail."
       (cl-assert (fboundp handler) t "%s is not  a function.")
       (funcall handler (cdr sexp))))))
 
+(defun emacsvox-maths--part (part)
+  "Render one PART of a reply into the current page."
+  (if (eq (car-safe part) 'exp)
+      (mapc #'emacsvox-maths--part (cdr part))
+    (emacsvox-maths-parse part)))
+
 (defun emacsvox-maths-handle-exp (contents)
   "Handle top-level exp returned from Maths Server."
-  
   (with-current-buffer (emacsvox-maths-output emacsvox-maths)
-    (goto-char (point-max))
-    (let ((inhibit-read-only  t)
-          (start (point))
-          (end nil))
-      (mapc #'emacsvox-maths-parse contents)
-      (setq end (point))
-      (insert "\f")
+    (let ((inhibit-read-only t)
+          (start (point-max)))
       (goto-char start)
-      (display-buffer (emacsvox-maths-output emacsvox-maths))
-      (tts-with-punctuations 'some
-                             (emacsvox-speak-region start end)))))
+      (setf (emacsvox-maths-pause emacsvox-maths) nil)
+      (atomic-change-group
+        (mapc #'emacsvox-maths--part contents)
+        (when (> (point) start) (insert "\f")))
+      (unless (= (point) start)
+        (goto-char start)
+        (display-buffer (current-buffer))
+        (tts-with-punctuations 'some
+          (emacsvox-speak-region start (1- (point-max))))))))
 
 (defun emacsvox-maths-acss (acss-alist)
   "Return ACSS voice corresponding to acss-alist."
@@ -243,14 +249,13 @@ Expected: ((acss) string)."
 
 (defun emacsvox-maths-handle-error (contents)
   "Display error message."
-  (let ((msg (car contents)))
-    (tts-notify
-     (cond
-      ((string= "38" msg) "Top of tree")
-      ((string= "39" msg) "Last Node at this level")
-      ((string= "40" msg) "Bottom of tree")
-      ((string= "37" msg) "First node at this level")
-      (t msg)))))
+  (tts-notify
+   (pcase (car contents)
+     ((or "38" "UP") "Top of tree")
+     ((or "39" "RIGHT") "Last node at this level")
+     ((or "40" "DOWN") "Bottom of tree")
+     ((or "37" "LEFT") "First node at this level")
+     (msg msg))))
 
 (defun emacsvox-maths-handle-parse-error (contents)
   "Display parse-error message."
