@@ -202,6 +202,8 @@
   "Speech marks of entries read by the current stack command.")
 (defvar emacsvox-calc--macro-sources nil
   "Speech marks by original entry while a macro defers display updates.")
+(defvar emacsvox-calc--answer-marks nil
+  "Speech marks from the current input and the values being combined.")
 
 (defun emacsvox-calc--group (count level)
   "Return marks for COUNT entries from LEVEL, deepest entry first."
@@ -225,6 +227,30 @@
   (when (and emacsvox-calc--copying (null selection))
     (setq emacsvox-calc--copies
           (nconc emacsvox-calc--copies (emacsvox-calc--group (or count 1) (or level 1))))))
+
+(defun emacsvox-calc--combine (count level)
+  "Keep the strongest protection of COUNT operands from LEVEL."
+  (let ((private (plist-get emacsvox-calc--answer-marks 'emacsvox-aural--password-source))
+        (mute (plist-get emacsvox-calc--answer-marks 'personality)))
+    (dolist (marks (emacsvox-calc--group count level))
+      (let ((kind (plist-get marks 'emacsvox-aural--password-source)))
+        (when (or (not private) (eq kind 'concealed-text)) (setq private kind)))
+      (when (plist-get marks 'personality) (setq mute 'inaudible)))
+    (append (and private (list 'emacsvox-aural--password-source private))
+            (and mute '(personality inaudible)))))
+
+(defun emacsvox-calc--calculate (original count prefix values &rest args)
+  "Preserve the marks of COUNT operands in the VALUES recorded with PREFIX.
+Leave invalid indices for ORIGINAL to report with ARGS."
+  (let* ((level (or (car args) 1))
+         (emacsvox-calc--answer-marks
+          (if (and (derived-mode-p 'calc-mode) (integerp count) (> count 0)
+                   (integerp level) (> level 0) (<= (+ count level -1) (calc-stack-size)))
+              (emacsvox-calc--combine count level)
+            emacsvox-calc--answer-marks)))
+    (apply original count prefix values args)))
+
+(advice-add 'calc-pop-push-record-list :around #'emacsvox-calc--calculate)
 
 (defvar-local emacsvox-calc--undo-marks nil
   "Speech marks for lists of values retained by Calc's undo records.")
@@ -297,13 +323,22 @@ Last Arguments removes Calc's insertion row from macro records."
              (prog1 (if (eq emacsvox-calc--copying 'reverse)
                         emacsvox-calc--copies (nreverse emacsvox-calc--copies))
                (setq emacsvox-calc--copies nil))
-           (emacsvox-calc--undo-properties values))))
+           (or (emacsvox-calc--undo-properties values)
+               (and emacsvox-calc--answer-marks
+                    (make-list (length values) emacsvox-calc--answer-marks))))))
     (cl-loop for properties in marks for index from (or level 1)
              when properties do (emacsvox-calc--mark-entry index properties))))
 
 (advice-add 'calc-top-list :after #'emacsvox-calc--remember)
 (advice-add 'calc-record-undo :before #'emacsvox-calc--record-undo)
 (advice-add 'calc-push-list :after #'emacsvox-calc--restore)
+
+(defun emacsvox-calc--record (&rest _)
+  "Keep marks on the new trail line when Calc records a result."
+  (when (and emacsvox-calc--answer-marks (not calc-executing-macro))
+    (emacsvox-calc--mark-trail (list emacsvox-calc--answer-marks))))
+
+(advice-add 'calc-record :after #'emacsvox-calc--record)
 
 (defun emacsvox-calc--last-args (_count prefix values &rest _)
   "Protect the trail when Last Arguments records VALUES with PREFIX."
@@ -330,31 +365,56 @@ Last Arguments removes Calc's insertion row from macro records."
 
 (defun emacsvox-calc--trail-yank (original arg)
   "Preserve the selected trail value when ORIGINAL pushes it with ARG."
-  (let* ((stack (emacsvox-calc--stack-buffer))
-         (trail (and (markerp calc-trail-pointer) (marker-buffer calc-trail-pointer)))
-         (end (and trail (with-current-buffer trail (point-max))))
-         (marks
-          (when (and trail stack)
-            (with-current-buffer trail
-              (save-excursion
-                (goto-char calc-trail-pointer)
-                (when arg (forward-line (- (prefix-numeric-value arg))))
-                (emacsvox-calc--copy-marks (min (+ 5 (pos-bol)) (pos-eol)) (pos-eol)))))))
-    (if (not marks)
-        (funcall original arg)
-      (emacsvox-calc--run
-       (lambda ()
-         (prog1 (funcall original arg)
-           (with-current-buffer stack
-             (emacsvox-calc--mark-entry 1 marks))
+  (let ((emacsvox-calc--answer-marks
+         (when-let* (((markerp calc-trail-pointer))
+                     (trail (marker-buffer calc-trail-pointer)))
            (with-current-buffer trail
-             (when (< (+ end 5) (point-max))
-               (emacsvox-calc--mark (+ end 5) (1- (point-max)) marks)))))
-       nil (and (not emacsvox-calc--running)
-                (ems-interactive-p 'calc-trail-yank) 'select-object)))))
+             (save-excursion
+               (goto-char calc-trail-pointer)
+               (when arg (forward-line (- (prefix-numeric-value arg))))
+               (emacsvox-calc--copy-marks (min (+ 5 (pos-bol)) (pos-eol)) (pos-eol)))))))
+    (funcall original arg)))
 
 (with-eval-after-load 'calc-trail
   (advice-add 'calc-trail-yank :around #'emacsvox-calc--trail-yank))
+
+(defvar calc-alg-entry-history)
+
+(defun emacsvox-calc--entry (original &rest args)
+  "Carry marked numbers and expressions entered through ORIGINAL with ARGS."
+  (let* ((stack (emacsvox-calc--stack-buffer))
+         (depth (1+ (minibuffer-depth)))
+         (emacsvox-calc--answer-marks emacsvox-calc--answer-marks)
+         history entered
+         (minibuffer-exit-hook
+          (cons
+           (lambda ()
+             (when (and (= (minibuffer-depth) depth)
+                        (or (eq minibuffer-history-variable 'calc-alg-entry-history)
+                            (eq (current-local-map) calc-digit-map)))
+               (setq entered (minibuffer-contents-no-properties)
+                     history minibuffer-history-variable
+                     emacsvox-calc--answer-marks
+                     (emacsvox-calc--copy-marks
+                      (minibuffer-prompt-end) (point-max) emacsvox-calc--answer-marks))
+               ;; Calc may print an expression using the value of $ before
+               ;; it removes that operand from the stack.
+               (when (and (buffer-live-p stack) (string-search "$" entered))
+                 (with-current-buffer stack
+                   (let ((used (or (bound-and-true-p calc-dollar-used) 0)))
+                     (setq emacsvox-calc--answer-marks
+                           (emacsvox-calc--combine
+                            (if (> used 0) (min used (calc-stack-size)) (calc-stack-size)) 1)))))))
+           minibuffer-exit-hook)))
+    (prog1 (apply original args)
+      (when (and emacsvox-calc--answer-marks history (boundp history)
+                 (consp (symbol-value history)) (equal (car (symbol-value history)) entered))
+        (setcar (symbol-value history)
+                (emacsvox-calc--marked-copy entered emacsvox-calc--answer-marks))))))
+
+(advice-add 'calcDigit-start :around #'emacsvox-calc--entry)
+(with-eval-after-load 'calc-aent
+  (advice-add 'calc-alg-entry :around #'emacsvox-calc--entry))
 
 ;;; Quick Calc
 

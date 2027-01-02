@@ -424,4 +424,54 @@
         (should (string-search "42" (car (run "6*7"))))
         (should-not (emacsvox-aural--marked-string-p (car kill-ring)))))))
 
+(ert-deftest emacsvox-calc-keeps-a-result-private-only-when-it-uses-marked-operands ()
+  (emacsvox-calc-test--with-stack
+    (calc-push-list '(914372 213879))
+    (calc-renumber-stack)
+    (calc-cursor-stack-index 1)
+    (overlay-put (make-overlay (+ (point) 4) (pos-eol)) 'secret t)
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-change-sign) "-213879")
+    (emacsvox-test--check-live-only
+     (emacsvox-test--command-output #'calc-plus) "700493")
+    (with-current-buffer calc-trail-buffer
+      (goto-char (point-max))
+      (forward-line -1)
+      (emacsvox-test--check-live-only
+       (emacsvox-test--command-output #'emacsvox-speak-line) "700493"))
+    (calc-push-list '(35112 11122))
+    (calc-renumber-stack)
+    (let ((out (emacsvox-test--command-output #'calc-plus)))
+      (should (= 46234 (calc-top)))
+      (should (string-search "46234" (nth 2 out))))))
+
+(ert-deftest emacsvox-calc-keeps-digit-and-algebraic-prompts-private ()
+  (skip-unless (display-graphic-p))
+  (emacsvox-calc-test--with-stack
+    (let ((minibuffer-history nil) (calc-alg-entry-history nil)
+          (voice-lock-mode t) (inhibit-message nil))
+      (cl-labels ((run (command input &optional property value)
+                    (let ((unread-command-events '(13)) (last-command-event ?9))
+                      (minibuffer-with-setup-hook
+                          (lambda ()
+                            (insert input)
+                            (when property
+                              (overlay-put
+                               (make-overlay (minibuffer-prompt-end) (point-max))
+                               property value)))
+                        (emacsvox-test--command-output command)))))
+        (emacsvox-test--check-live-only (run #'calcDigit-start "14372" 'secret t) "914372")
+        (should (= (calc-top) 914372))
+        (emacsvox-test--check-live-only (run #'quick-calc "$+1") "914373")
+        (should (emacsvox-aural--marked-string-p (car calc-alg-entry-history)))
+        (with-current-buffer calc-trail-buffer
+          (goto-char (point-max))
+          (forward-line -1)
+          (emacsvox-test--check-live-only
+           (emacsvox-test--command-output #'emacsvox-speak-line) "914373"))
+        (let ((out (run #'calc-algebraic-entry "213985" 'personality 'inaudible)))
+          (should (= 213985 (calc-top)))
+          (should-not (string-search "213985" (car out))))
+        (should (string-search "12761" (car (run #'calc-algebraic-entry "12760+1"))))))))
+
 (provide 'emacsvox-calc-tests)
