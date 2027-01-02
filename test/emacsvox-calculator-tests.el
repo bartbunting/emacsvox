@@ -28,19 +28,20 @@
     calculator-close-paren
     calculator-saved-up
     calculator-saved-down
+    calculator-saved-move
+    calculator-save-on-list
+    calculator-clear-saved
+    calculator-enter
+    calculator-clear
+    calculator-paste
+    calculator-get-register
     calculator-backspace
     calculator-copy
     calculator-quit)
   "Current Emacs 31 Calculator targets using direct around advice.")
 
 (defconst emacsvox-test--calculator-after-targets
-  '(calculator-save-on-list
-    calculator-clear-saved
-    calculator-enter
-    calculator-clear
-    calculator-paste
-    calculator-get-register
-    calculator-update-display)
+  '(calculator-update-display)
   "Current Emacs 31 Calculator targets using direct after advice.")
 
 (ert-deftest emacsvox-calculator-advice-is-directly-registered ()
@@ -73,26 +74,13 @@
     (should (equal calls '(nil)))))
 
 (ert-deftest emacsvox-calculator-selection-calls-original-once ()
-  "Calculator selection summarizes after one original call."
-  (let ((ems--interactive-fn-name 'calculator-op)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-calculator-summarize)
-               (lambda () (push 'summary events))))
-      (should
-       (eq
-        'result
-        (emacsvox--advice-calculator-op-around
-         (lambda ()
-           (setq calls (1+ calls))
-           'result)))))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) summary)))))
+  "A failed selection preserves the command result and stays quiet."
+  (let ((ems--interactive-fn-name 'calculator-op) (calls 0))
+    (cl-letf (((symbol-function 'emacsvox-icon) (lambda (&rest _) (ert-fail "False success"))))
+      (should (eq 'result
+                  (emacsvox--advice-calculator-op-around
+                   (lambda () (cl-incf calls) 'result)))))
+    (should (= 1 calls))))
 
 (ert-deftest emacsvox-calculator-copy-reports-the-result-once ()
   "Exercise the calculator's copy key before and after entering a sum."
@@ -124,21 +112,6 @@
                   (should-not (string-search "Calc" wire))))))
         (when (buffer-live-p calculator-buffer)
           (kill-buffer calculator-buffer))))))
-
-(ert-deftest emacsvox-calculator-after-feedback-is-target-aware ()
-  "Only the matching Calculator after advice produces feedback."
-  (let ((ems--interactive-fn-name 'calculator-clear)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-calculator-summarize)
-               (lambda () (push 'summary events))))
-      (emacsvox--advice-calculator-enter-after)
-      (emacsvox--advice-calculator-clear-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon delete-object) summary)))))
 
 (defmacro emacsvox-calculator-test--session (&rest body)
   "Exercise BODY with an isolated calculator and kill ring."
@@ -260,6 +233,59 @@
       (let ((out (emacsvox-calculator-test--key "DEL")))
         (should (= 1 (length (cadr out))))
         (should-not (string-match-p "^[lq] " (car out)))))))
+
+(ert-deftest emacsvox-calculator-speaks-results-without-the-prompt ()
+  (emacsvox-calculator-test--session
+    (calculator)
+    (execute-kbd-macro "6+")
+    (dolist (key '("*" "RET" "SPC"))
+      (should-not (cadr (emacsvox-calculator-test--key key))))
+    (should-not calculator-saved-list)
+    (execute-kbd-macro "4")
+    (dolist (key '("=" "RET"))
+      (let ((out (emacsvox-calculator-test--key key)))
+        (should (= 10 (car calculator-stack)))
+        (should (= 1 (length (cadr out))))
+        (should (string-search "q {10 " (car out)))
+        (should-not (string-match-p "Calc\\|greater than" (car out)))))))
+
+(ert-deftest emacsvox-calculator-confirms-only-real-list-changes ()
+  (emacsvox-calculator-test--session
+    (calculator)
+    (dolist (key '("C-d" "C-c" "C-p" "C-n"))
+      (should-not (cadr (emacsvox-calculator-test--key key))))
+    (execute-kbd-macro "28 43")
+    (let ((out (emacsvox-calculator-test--key "SPC")))
+      (should (string-search "save-object" (car out)))
+      (should (= 1 (length (cadr out))))
+      (should (= 2 (length calculator-saved-list))))
+    (should-not (cadr (emacsvox-calculator-test--key "C-n")))
+    (let ((out (emacsvox-calculator-test--key "C-p")))
+      (should (string-search "select-object" (car out)))
+      (should (string-search "q {28 " (car out)))
+      (should (= 1 (length (cadr out)))))
+    (should (string-search "43 " (car (emacsvox-test--command-output #'calculator-saved-move -1))))
+    (should (string-search "delete-object" (car (emacsvox-calculator-test--key "C-c"))))
+    (should-not calculator-saved-list)
+    (should-not (cadr (emacsvox-calculator-test--key "C-c")))
+    (should (string-search "delete-object" (car (emacsvox-calculator-test--key "C-d"))))
+    (should-not calculator-stack)))
+
+(ert-deftest emacsvox-calculator-confirms-an-accepted-value ()
+  (emacsvox-calculator-test--session
+    (calculator)
+    (let ((out (emacsvox-calculator-test--key "p")))
+      (should (string-search "531970" (car out)))
+      (should (string-search "yank-object" (car out)))
+      (should (= 1 (length (cadr out)))))
+    (let ((calculator-registers '((?a . 4901.0))))
+      (dolist (letter '(?b ?a))
+        (let* ((unread-command-events (list letter))
+               (out (emacsvox-test--command-output #'calculator-get-register)))
+          (if (= letter ?b)
+              (should-not (string-search "yank-object" (car out)))
+            (should (string-search "yank-object" (car out)))
+            (should (string-search "4901" (car out)))))))))
 
 (provide 'emacsvox-calculator-tests)
 ;;; emacsvox-calculator-tests.el ends here

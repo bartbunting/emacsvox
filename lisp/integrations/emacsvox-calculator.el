@@ -84,20 +84,6 @@ announcing the destination."
  'calculator :around #'emacsvox--advice-calculator-around
  '((name . emacsvox--advice-calculator-around)))
 
-(defmacro emacsvox-calculator--define-after-advice (target &rest body)
-  "Define direct after advice for interactive Calculator TARGET using BODY."
-  (declare (indent 1))
-  (let ((function
-         (intern (format "emacsvox--advice-%s-after" target))))
-    `(progn
-       (defun ,function (&rest _)
-         ,(format "Provide spoken feedback after `%s'." target)
-         (when (ems-interactive-p ',target)
-           ,@body))
-       (advice-add
-        ',target :after #',function
-        '((name . ,function))))))
-
 (declare-function emacsvox-post-self-insert-hook "emacsvox-speak-characters")
 
 (defun emacsvox-calculator--value ()
@@ -170,41 +156,51 @@ announcing the destination."
        calculator-close-paren))
   (eval `(emacsvox-calculator--define-insertion-advice ,target)))
 
-(defmacro emacsvox-calculator--define-selection-advice (target)
-  "Define direct around advice that summarizes selection by TARGET."
-  (let ((function
-         (intern (format "emacsvox--advice-%s-around" target))))
+(defun emacsvox-calculator--operate (target icon original args)
+  "Present the result of TARGET with ICON when ORIGINAL accepts ARGS."
+  (let ((tick (and (eq calculator-buffer (current-buffer)) (buffer-chars-modified-tick)))
+        (stack calculator-stack) (input calculator-curnum)
+        (index calculator-saved-ptr)
+        ;; A save or deletion in the middle can change the list in place.
+        (size (and (memq target '(calculator-save-on-list calculator-clear calculator-clear-saved))
+                   (length calculator-saved-list))))
+    (prog1 (apply original args)
+      (when (and tick (eq calculator-buffer (current-buffer))
+                 (/= tick (buffer-chars-modified-tick))
+                 (pcase target
+                   ((or 'calculator-save-on-list 'calculator-clear-saved)
+                    (/= size (length calculator-saved-list)))
+                   ((or 'calculator-clear 'calculator-saved-up 'calculator-saved-down
+                        'calculator-saved-move)
+                    (or (not (equal input calculator-curnum))
+                        (not (equal stack calculator-stack))
+                        (/= index calculator-saved-ptr)
+                        (and size (/= size (length calculator-saved-list)))))
+                   (_ t)))
+        (emacsvox-calculator--present icon)))))
+
+(defmacro emacsvox-calculator--define-selection-advice (target icon)
+  "Announce the result of TARGET with ICON."
+  (let ((function (intern (format "emacsvox--advice-%s-around" target))))
     `(progn
        (defun ,function (orig-fun &rest args)
          ,(format "Summarize the calculator after `%s'." target)
          (if (ems-interactive-p ',target)
-             (prog1
-                 (apply orig-fun args)
-               (emacsvox-icon 'select-object)
-               (emacsvox-calculator-summarize))
+             (emacsvox-calculator--operate ',target ',icon orig-fun args)
            (apply orig-fun args)))
-       (advice-add
-        ',target :around #',function
-        '((name . ,function))))))
+       (advice-add ',target :around #',function '((name . ,function))))))
 
-(dolist
-    (target
-     '(calculator-op
-       calculator-saved-up
-       calculator-saved-down))
-  (eval `(emacsvox-calculator--define-selection-advice ,target)))
-
-(dolist
-    (spec
-     '((calculator-save-on-list save-object)
-       (calculator-clear-saved delete-object)
-       (calculator-enter select-object)
-       (calculator-clear delete-object)
-       (calculator-get-register yank-object)))
-  (eval
-   `(emacsvox-calculator--define-after-advice ,(car spec)
-      (emacsvox-icon ',(cadr spec))
-      (emacsvox-calculator-summarize))))
+(dolist (spec '((calculator-op select-object)
+                (calculator-enter select-object)
+                (calculator-saved-up select-object)
+                (calculator-saved-down select-object)
+                (calculator-saved-move select-object)
+                (calculator-save-on-list save-object)
+                (calculator-clear-saved delete-object)
+                (calculator-clear delete-object)
+                (calculator-paste yank-object)
+                (calculator-get-register yank-object)))
+  (eval `(emacsvox-calculator--define-selection-advice ,@spec)))
 
 (defun emacsvox-calculator--removed (before number)
   "Identify the digit or stack entry removed from BEFORE.
@@ -256,9 +252,6 @@ NUMBER is the input that was still being typed."
  'calculator-copy :around #'emacsvox--advice-calculator-copy-around
  '((name . emacsvox--advice-calculator-copy-around)))
 
-(emacsvox-calculator--define-after-advice calculator-paste
-  (emacsvox-icon 'yank-object))
-
 (defun emacsvox--advice-calculator-quit-around (original &rest args)
   "Report a Calculator buffer actually dismissed by ORIGINAL with ARGS."
   (let ((command ems--interactive-fn-name))
@@ -285,7 +278,7 @@ NUMBER is the input that was still being typed."
        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object))
        :delivery-policy 'ordered :interruption-policy 'lane))
      ((memq ems--interactive-fn-name
-            '(calculator-paste calculator-set-register
+            '(calculator-set-register
               calculator-radix-mode calculator-radix-input-mode calculator-radix-output-mode
               calculator-dec/deg-mode calculator-rotate-displayer calculator-rotate-displayer-back
               calculator-displayer-prev calculator-displayer-next))
