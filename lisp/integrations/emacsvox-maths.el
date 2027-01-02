@@ -80,7 +80,6 @@
 (defvar emacsvox-maths)
 (defvar emacsvox-maths-inferior-program)
 (defvar emacsvox-maths-server-program)
-(defvar calc-last-kill)
 (defvar texmathp-why)
 (declare-function texmathp "ext:texmathp" ())
 (declare-function nvm--installed-versions "ext:nvm" ())
@@ -389,15 +388,24 @@ left for next run."
 
 ;;;  Navigators:
 
-(declare-function calc-kill "calc-yank" (flag no-delete))
-;; Guess expression from Calc:
+(declare-function calc-locate-cursor-element "calc-yank" (pt))
+(declare-function calc-cursor-stack-index "calc" (&optional index))
+(declare-function calc-stack-size "calc" ())
+
 (defun emacsvox-maths-guess-calc ()
   "Guess expression to speak in calc buffers.
 Set calc-language to tex to use this feature."
-  
   (cl-assert (eq major-mode 'calc-mode) nil "This is not a Calc buffer.")
-  (calc-kill 1 'no-delete)
-  (substring (car calc-last-kill) 2))
+  (require 'calc-yank)
+  (save-excursion
+    (let ((level (max 1 (calc-locate-cursor-element (point)))))
+      (when (<= level (calc-stack-size))
+        (calc-cursor-stack-index level)
+        (when (looking-at "[ \t]*[0-9]+:[ \t]+")
+          (goto-char (match-end 0)))
+        (let ((begin (point)))
+          (calc-cursor-stack-index (1- level))
+          (string-trim (emacsvox-aural-source-substring begin (point))))))))
 
 ;; Guess expression from sage
 
@@ -412,50 +420,42 @@ Set calc-language to tex to use this feature."
 
 ;; Helper: Guess current math expression from TeX/LaTeX
 
+(defun emacsvox-maths--tex-end (closing)
+  "Find CLOSING outside comments and escaped TeX characters."
+  (catch 'found
+    (while (search-forward closing nil t)
+      (let ((pos (- (point) (length closing))))
+        (unless (save-excursion
+                  (goto-char pos)
+                  (or (nth 4 (syntax-ppss))
+                      (cl-oddp (skip-chars-backward "\\\\"))))
+          (throw 'found pos))))))
+
 (defun emacsvox-maths-guess-tex ()
   "Extract math content around point."
-  
   (cl-assert (require 'texmathp) nil "Install package auctex to get texmathp")
-  (when (texmathp)
-    (let ((delimiter (car texmathp-why))
-          (start (cdr texmathp-why))
-          (begin nil)
-          (end nil))
-      (cond
-       ;; $ and $$
-       ((or (string= "$" delimiter)
-            (string= "$$" delimiter))
-        (save-excursion
-          (goto-char start)
-          (forward-char (length delimiter))
-          (setq begin (point))
-          (skip-syntax-forward "^$")
-          (setq end (point))
-          (buffer-substring begin end)))
-       ;; \( and \[
-       ((string= "\\(" delimiter)
-        (goto-char start)
-        (setq begin (+ start  2))
-        (search-forward "\\)")
-        (setq end (- (point) 2))
-        (buffer-substring begin end))
-       ((string= "\\[" delimiter)
-        (goto-char start)
-        (setq begin (+ start  2))
-        (search-forward "\\]")
-        (setq end (- (point) 2))
-        (buffer-substring begin end))
-       ;; begin equation
-       ((string= "equation" delimiter)
-        (goto-char start)
-        (forward-char (length "\\begin{equation}"))
-        (setq begin (point))
-        (search-forward "\\end{equation}")
-        (backward-char (length "\\begin{equation}"))
-        (setq end (point))
-        (buffer-substring begin end))
-
-       (t nil)))))
+  (save-excursion
+    (save-match-data
+      (when (texmathp)
+        (let* ((delimiter (car texmathp-why)) (start (cdr texmathp-why))
+               (close (pcase delimiter
+                        ((or "$" "$$") delimiter)
+                        ("\\(" "\\)") ("\\[" "\\]")))
+               (environment (and (not close) (stringp delimiter)
+                                 (format "\\begin{%s}" delimiter)))
+               (open (if close delimiter environment)))
+          (when (and open start (<= (point-min) start (point-max)))
+            (goto-char start)
+            (when (looking-at-p (regexp-quote open))
+              (forward-char (length open))
+              (let* ((begin (point))
+                     (end (emacsvox-maths--tex-end
+                           (or close (format "\\end{%s}" delimiter)))))
+                (when end
+                  ;; An alignment needs its environment to interpret & and \\.
+                  (if (or close (member delimiter '("equation" "equation*" "displaymath" "math")))
+                      (emacsvox-aural-source-substring begin end)
+                    (emacsvox-aural-source-substring start (point))))))))))))
 
 (defun emacsvox-maths-guess-input ()
   "Examine current mode, text around point etc. to guess Math content to read."
@@ -468,8 +468,8 @@ Set calc-language to tex to use this feature."
      (emacsvox-maths-guess-calc))
     ((eq major-mode 'sage-shell:sage-mode)
      (emacsvox-maths-guess-sage))
-    ((and (memq major-mode '(tex-mode plain-tex-mode latex-mode ams-tex-mode))
-          (featurep 'texmathp))
+    ((and (derived-mode-p 'tex-mode 'plain-tex-mode 'latex-mode 'ams-tex-mode 'TeX-mode 'LaTeX-mode)
+          (require 'texmathp nil t))
      (emacsvox-maths-guess-tex))
     ((and
       (eq major-mode 'eww-mode)
