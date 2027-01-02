@@ -692,12 +692,24 @@ When on a close delimiter, speak matching delimiter after a small delay. "
     (emacsvox-icon 'large-movement)
     (emacsvox-speak-line)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (forward-page backward-page)
-    "Speak the page after moving."
-  (let ((emacsvox-aural-submission-occasion 'navigation)
-        (emacsvox-speak--passage-icon 'scroll))
-    (emacsvox-speak-page)))
+(defun emacsvox--advice-page-around (original &rest args)
+  "Read the page reached by ORIGINAL with ARGS, or report the end."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(forward-page backward-page))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let ((start (point)))
+        (prog1 (apply original args)
+          (unless (= start (point))
+            (let ((emacsvox-aural-submission-occasion 'navigation)
+                  (emacsvox-speak--passage-icon 'scroll))
+              (if (eobp)
+                  (emacsvox-aural--submit-passage
+                   (emacsvox-get-current-percentage-verbosely) 'scroll)
+                (emacsvox-speak-page)))))))))
+
+(dolist (command '(forward-page backward-page))
+  (advice-add command :around #'emacsvox--advice-page-around '((name . emacsvox))))
 
 (require 'emacsvox-advice-windows)
 

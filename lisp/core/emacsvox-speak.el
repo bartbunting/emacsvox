@@ -1161,9 +1161,12 @@ Negative prefix arg will read from start of current page to point. "
     (let ((orig (point))
           (start nil)
           (end nil))
-      (mark-page)
-      (setq start (point))
-      (setq end (mark))
+      ;; Use the same bounds as mark-page without pushing or activating a mark.
+      (save-match-data
+        (forward-page)
+        (setq end (point))
+        (forward-page -1)
+        (setq start (point)))
       (cond
        ((null arg))
        ((> arg 0) (setq start orig))

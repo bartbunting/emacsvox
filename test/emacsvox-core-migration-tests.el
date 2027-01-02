@@ -178,7 +178,6 @@
     backward-sentence forward-sentence
     forward-paragraph backward-paragraph
     forward-list backward-list up-list backward-up-list down-list
-    forward-page backward-page
     scroll-up scroll-down scroll-up-command scroll-down-command
     scroll-up-line scroll-down-line
     find-file-other-window
@@ -211,6 +210,8 @@
     (downcase-word :around emacsvox--advice-downcase-word-around)
     (capitalize-word :around emacsvox--advice-capitalize-word-around)
     (forward-button :around emacsvox--advice-forward-button-around)
+    (forward-page :around emacsvox--advice-page-around)
+    (backward-page :around emacsvox--advice-page-around)
     (backward-button :around emacsvox--advice-backward-button-around)
     (forward-sexp :around emacsvox--advice-forward-sexp-around)
     (backward-sexp :around emacsvox--advice-backward-sexp-around)
@@ -1900,6 +1901,47 @@
       (delete-process tts-speaker-process)
       (kill-buffer origin)
       (kill-buffer target))))
+
+(ert-deftest emacsvox-core-page-speech-preserves-the-selection-and-mark-rings ()
+  (require 'emacsvox-test-speech)
+  (dolist (active '(nil t))
+    (with-temp-buffer
+      (insert "First page\n\fSecond page\n\fLast page\n")
+      (goto-char (point-min))
+      (set-marker (mark-marker) 4)
+      (let ((transient-mark-mode t) (mark-active active)
+            (mark-ring nil) (global-mark-ring nil))
+        (dolist (command '(emacsvox-speak-page backward-page forward-page forward-page
+                           forward-page forward-page backward-page))
+          (let ((out (emacsvox-test--command-output command)))
+            (should (= 4 (mark t)))
+            (should (eq mark-active active))
+            (should-not mark-ring)
+            (should-not global-mark-ring)
+            (when (eq command 'emacsvox-speak-page)
+              (should (bobp))
+              (should (string-search "First page" (car out))))))))))
+
+(ert-deftest emacsvox-core-page-speech-follows-motion-once ()
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "First page\n\fLast page\n\f")
+    (goto-char (point-min))
+    (should-not (cadr (emacsvox-test--command-output #'backward-page)))
+    (let ((out (emacsvox-test--command-output #'forward-page)))
+      (should (looking-at-p "Last page"))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "Last page" (car out))))
+    (let ((out (emacsvox-test--command-output #'forward-page)))
+      (should (eobp))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "bottom" (car out)))
+      (should-not (string-search "Last page" (car out))))
+    (should-not (cadr (emacsvox-test--command-output #'forward-page)))
+    (let ((out (emacsvox-test--command-output #'backward-page)))
+      (should (= 1 (length (cadr out))))
+      (should (string-search "Last page" (car out))))
+    (should-not (cadr (emacsvox-test--command-output #'backward-page 0)))))
 
 (provide 'emacsvox-core-migration-tests)
 ;;; emacsvox-core-migration-tests.el ends here
