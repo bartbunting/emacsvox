@@ -253,5 +253,26 @@
       (when (buffer-live-p output) (kill-buffer output))
       (kill-buffer draft))))
 
+(ert-deftest emacsvox-maths-failed-launch-does-not-connect-or-leave-a-server ()
+  (let ((emacsvox-maths nil)
+        (emacsvox-maths-inferior-program (expand-file-name invocation-name invocation-directory))
+        (emacsvox-maths-server-program (symbol-file 'emacsvox-maths-start))
+        process server)
+    (pcase-dolist (`(,failure ,help) '(("Cannot find module mathjax" "npm ci")
+                                      ("listen EADDRINUSE" "port 5000")))
+      (cl-letf (((symbol-function 'make-comint-in-buffer)
+                 (lambda (_name buffer &rest _)
+                   (setq server buffer
+                         process (make-pipe-process :name "failed-maths" :buffer buffer :noquery t))
+                   (with-current-buffer buffer (insert failure))
+                   buffer))
+                ((symbol-function 'open-network-stream)
+                 (lambda (&rest _) (ert-fail "Connected after a failed launch"))))
+        (should (string-search help (error-message-string
+                                     (should-error (emacsvox-maths-start) :type 'user-error))))
+        (should-not emacsvox-maths)
+        (should-not (process-live-p process))
+        (should-not (buffer-live-p server))))))
+
 (provide 'emacsvox-maths-tests)
 ;;; emacsvox-maths-tests.el ends here

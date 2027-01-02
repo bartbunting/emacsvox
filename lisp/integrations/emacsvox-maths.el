@@ -386,6 +386,53 @@ left for next run."
   "NodeJS implementation of math-server.")
 (declare-function emacsvox--report-process-start "emacsvox-advice-messages" (text module &optional facts))
 
+(defun emacsvox-maths--await-server (process)
+  "Confirm that PROCESS owns the listening socket before connecting."
+  (let ((deadline (+ (float-time) 5)) status)
+    (while (and (not status) (process-live-p process) (< (float-time) deadline))
+      (accept-process-output process 0.1 nil t)
+      (with-current-buffer (process-buffer process)
+        (save-excursion
+          (goto-char (point-min))
+          (when (re-search-forward
+                 (regexp-opt '("Math server running at port 5000" "EADDRINUSE"
+                               "Cannot find module" "MODULE_NOT_FOUND")) nil t)
+            (setq status (match-string-no-properties 0))))))
+    (cond
+     ((equal status "EADDRINUSE")
+      (user-error "Maths port 5000 is busy. Close the other Maths server before restarting"))
+     ((member status '("Cannot find module" "MODULE_NOT_FOUND"))
+      (user-error "Maths needs its Node packages. Run npm ci in js/node and restart Maths"))
+     ((not (and (process-live-p process) (equal status "Math server running at port 5000")))
+      (user-error "Maths did not start. Check the Node installation and run M-x emacsvox-maths-restart")))))
+
+(defun emacsvox-maths--connect ()
+  "Start the local Maths helper and connect only after it is listening."
+  (let ((server (generate-new-buffer "*Server-Maths*"))
+        (stream (generate-new-buffer "*Client-Math*"))
+        (process-environment (copy-sequence process-environment))
+        process client connected)
+    (unwind-protect
+        (progn
+          (setenv "EMACSVOX_MATHS_LOCAL" "1")
+          (make-comint-in-buffer "Server-Maths" server emacsvox-maths-inferior-program nil
+                                 emacsvox-maths-server-program)
+          (setq process (get-buffer-process server))
+          (emacsvox-maths--await-server process)
+          (setq client (open-network-stream "Client-Math" stream "127.0.0.1" 5000))
+          (set-process-filter client #'emacsvox-maths-process-filter)
+          (setq emacsvox-maths
+                (make-emacsvox-maths
+                 :output (emacsvox-maths-setup-output)
+                 :server-buffer server :server-process process
+                 :client-process client :client-buffer stream))
+          (setq connected t))
+      (unless connected
+        (dolist (buffer (list stream server))
+          (when (buffer-live-p buffer)
+            (when-let* ((proc (get-buffer-process buffer))) (delete-process proc))
+            (kill-buffer buffer)))))))
+
 (defun emacsvox-maths--running-p ()
   "Return non-nil if both ends of the current session are live."
   (and emacsvox-maths
@@ -406,18 +453,8 @@ left for next run."
                  (file-readable-p emacsvox-maths-server-program))
       (user-error "Maths needs math-server.js. Check emacsvox-maths-server-program"))
     (when emacsvox-maths (emacsvox-maths-shutdown))
-    (let* ((server (make-comint "Server-Maths" emacsvox-maths-inferior-program nil
-                                emacsvox-maths-server-program))
-           (process (get-buffer-process server))
-           (command ems--interactive-fn-name))
-      (accept-process-output process 1.0 nil 'just-this-one)
-      (let ((client (open-network-stream "Client-Math" "*Client-Math*" "localhost" 5000)))
-        (setq emacsvox-maths
-              (make-emacsvox-maths
-               :output (emacsvox-maths-setup-output)
-               :server-buffer server :server-process process
-               :client-process client :client-buffer (process-buffer client)))
-        (set-process-filter client #'emacsvox-maths-process-filter))
+    (let ((command ems--interactive-fn-name))
+      (emacsvox-maths--connect)
       (when (and (memq command '(emacsvox-maths-start emacsvox-maths-restart))
                  (emacsvox-maths--running-p) (ems-interactive-p command))
         (emacsvox--report-process-start "Started Maths server and client." 'maths)))))

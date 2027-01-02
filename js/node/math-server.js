@@ -102,7 +102,9 @@ handlers.root = function(expr, socket) {
   writeSpeech(socket, sre.move('HOME'));
 };
 
-// Start a TCP Server on port 5000
+// Emacs launches its own local helper. Keep the standalone server's
+// existing host selection when it is started from the command line.
+const host = process.env.EMACSVOX_MATHS_LOCAL === '1' ? '127.0.0.1' : undefined;
 net.createServer(function(socket) {
      // Identify this client
      socket.name = socket.remoteAddress + ':' + socket.remotePort;
@@ -136,7 +138,6 @@ net.createServer(function(socket) {
      });
 
    })
-    .listen(5000);
-
-// Put a friendly message on the terminal of the server.
-console.log('Math server running at port 5000\n');
+    .listen(5000, host, function() {
+      console.log('Math server running at port 5000\n');
+    });
